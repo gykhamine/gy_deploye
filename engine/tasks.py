@@ -258,10 +258,20 @@ def executer_document_tache(doc_id):
 # crée la table, met à jour TacheImport en temps réel.
 # ─────────────────────────────────────────────────────────────
 
+class ImportAnnule(BaseException):
+    """Levée par progression_cb quand l'utilisateur a annulé l'import. BaseException exprès : les « except Exception » des
+    importeurs (qui avalent les erreurs du rappel de progression) ne l'interceptent pas, et la transaction en cours est annulée."""
+
+
+def _import_annule(tache_id):
+    from .models import TacheImport
+    return TacheImport.objects.filter(id=tache_id, statut="annule").exists()
+
+
 @shared_task(name="engine.importer_fichier_async")
 def importer_fichier_async(tache_id: int, chemin_fichier: str,
                             feuille=None, separateur=None, encodage=None,
-                            type_stockage="sql", mode_restauration="copie", url_source=None, jeton_chiffre=None):
+                            type_stockage="sql", mode_restauration="copie", url_source=None, jeton_chiffre=None, conserver_fichier=False, nom_table=None):   # nom_table : nom choisi avant l'import ; conserver_fichier : import de plusieurs onglets, le fichier sert encore aux suivants (supprimé par importer_feuilles_async)
     from django.utils import timezone
     from .models import TacheImport, Entreprise
 
@@ -271,11 +281,21 @@ def importer_fichier_async(tache_id: int, chemin_fichier: str,
         logger.warning(_gt("rg6.msg.118"), tache_id)
         return
 
+    if tache.statut == "annule":   # annulée avant le démarrage : on ne lit rien, on supprime juste le fichier déposé
+        if chemin_fichier and not url_source and not conserver_fichier:
+            try:
+                os.remove(chemin_fichier)
+            except OSError:
+                pass
+        return
+
     tache.statut = "en_cours"
     tache.progression = 0
     tache.save(update_fields=["statut", "progression"])
 
     def progression_cb(pct: int):
+        if _import_annule(tache_id):
+            raise ImportAnnule()
         TacheImport.objects.filter(id=tache_id).update(progression=pct)
 
     try:
@@ -316,13 +336,20 @@ def importer_fichier_async(tache_id: int, chemin_fichier: str,
                 progression_cb=progression_cb,
                 type_stockage=type_stockage if type_stockage in ("sql", "nosql") else "sql",
                 mode_restauration=mode_restauration if mode_restauration in ("copie", "remplacer") else "copie",
+                nom_table=nom_table or None,
             )
         finally:
             fichier.close()
             try:
-                os.remove(chemin_fichier)
+                if not conserver_fichier: os.remove(chemin_fichier)
             except OSError:
                 pass
+
+        if _import_annule(tache_id):   # annulation arrivée après le dernier rappel de progression : on retire ce qui vient d'être créé
+            from . import suppression_masse
+            groupe = table.groupe
+            suppression_masse.supprimer_tables(suppression_masse.tables_du_groupe(groupe) if groupe else [table], groupe)
+            raise ImportAnnule()
 
         if url_source:
             from .maj_table import _parts
@@ -336,6 +363,8 @@ def importer_fichier_async(tache_id: int, chemin_fichier: str,
         tache.erreur = " ".join(getattr(table, "avertissements_restauration", []) or [])[:2000]
         tache.save(update_fields=["statut", "progression", "table", "groupe", "termine_le", "erreur"])
 
+    except ImportAnnule:   # annulée par l'utilisateur : le statut « annule » est déjà posé par la vue
+        logger.info("Import %s annulé.", tache_id)
     except Exception as exc:
         logger.exception("Task file import error %s.", tache_id)
         tache.statut = "echec"
@@ -344,6 +373,22 @@ def importer_fichier_async(tache_id: int, chemin_fichier: str,
         tache.save(update_fields=["statut", "erreur", "termine_le"])
     finally:
         _fermer_connexion_db()
+
+
+@shared_task(name="engine.importer_feuilles_async")
+def importer_feuilles_async(tache_ids, chemin_fichier, feuilles, noms=None, **options):   # noms : un nom de table choisi par onglet (même ordre que feuilles), '' = nom par défaut
+    """Plusieurs onglets Excel cochés : le fichier est déposé une seule fois, puis chaque onglet est importé tour à tour par
+    importer_fichier_async (une TacheImport par onglet : progression, annulation et erreurs restent indépendantes)."""
+    try:
+        noms = list(noms or [])
+        for i, (tache_id, feuille) in enumerate(zip(tache_ids, feuilles)):
+            importer_fichier_async(tache_id, chemin_fichier, feuille=feuille, conserver_fichier=True,
+                                   nom_table=(noms[i] if i < len(noms) else "") or None, **options)
+    finally:
+        try:
+            os.remove(chemin_fichier)
+        except OSError:
+            pass
 
 
 # ─────────────────────────────────────────────────────────────
@@ -375,11 +420,16 @@ def synchroniser_connexion_externe_async(tache_id: int, connexion_id: int, nom_t
         logger.warning(_gt("rg6.msg.118"), tache_id)
         return
 
+    if tache.statut == "annule":   # annulée avant le démarrage
+        return
+
     tache.statut = "en_cours"
     tache.progression = 0
     tache.save(update_fields=["statut", "progression"])
 
     def progression_cb(pct: int):
+        if _import_annule(tache_id):
+            raise ImportAnnule()
         TacheImport.objects.filter(id=tache_id).update(progression=pct)
 
     try:
@@ -391,6 +441,12 @@ def synchroniser_connexion_externe_async(tache_id: int, connexion_id: int, nom_t
             progression_cb=progression_cb,
         )
 
+        if _import_annule(tache_id):   # annulation arrivée après le dernier rappel de progression : on retire ce qui vient d'être créé
+            from . import suppression_masse
+            groupe = table.groupe
+            suppression_masse.supprimer_tables(suppression_masse.tables_du_groupe(groupe) if groupe else [table], groupe)
+            raise ImportAnnule()
+
         tache.statut = "termine"
         tache.progression = 100
         tache.table = table
@@ -398,6 +454,8 @@ def synchroniser_connexion_externe_async(tache_id: int, connexion_id: int, nom_t
         tache.termine_le = timezone.now()
         tache.save(update_fields=["statut", "progression", "table", "groupe", "termine_le"])
 
+    except ImportAnnule:   # annulée par l'utilisateur : le statut « annule » est déjà posé par la vue
+        logger.info("Import %s annulé.", tache_id)
     except Exception as exc:
         logger.exception(_gt("rg6.msg.120"), tache_id)
         tache.statut = "echec"

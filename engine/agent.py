@@ -626,7 +626,7 @@ def executer_document(doc) -> "DocumentGenere":
     else:
         donnees = dict(doc.parametres or {})
 
-    timeout = table.timeout_execution_secondes if table else 30
+    timeout = table.timeout_execution_secondes if table else 1000
 
     from .executor import parse_modules_autorises, DEFAULT_MODULES_AUTORISES_DOCUMENT
     from .models import ConfigurationIA

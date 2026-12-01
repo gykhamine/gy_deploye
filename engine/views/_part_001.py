@@ -704,7 +704,18 @@ def api_tables(request):
             tables_qs = [t for t in tables_qs if t.id not in _fermees]
         tables_liste = list(tables_qs)
         lot = _lot_serialisation_tables(tables_liste)   # nombre de lignes / dernière du groupe : 3 requêtes au lieu de 2-3 par table
-        return JsonResponse({"tables": [_serialiser_table(t, lot) for t in tables_liste]})
+        if request.GET.get("groupes") != "1":
+            return JsonResponse({"tables": [_serialiser_table(t, lot) for t in tables_liste]})
+        # ?groupes=1 (sélecteurs des analyses, BI, IA, partages) : un groupe est UNE table, sous le nom du groupe — ses parties ne sont plus listées.
+        from ..vue_groupe import nom_vue, regrouper
+        sortie = []
+        for t in regrouper(tables_liste):
+            d = _serialiser_table(t, lot)
+            d["nom"], d["parties_ids"] = nom_vue(t), getattr(t, "_parties_ids", [t.id])
+            if d["nombre_lignes_groupe"] is not None:
+                d["nombre_lignes"] = d["nombre_lignes_groupe"]
+            sortie.append(d)
+        return JsonResponse({"tables": sortie})
 
     if request.method == "POST":
         # La création de table est une action agent/admin : un client (lecteur)
@@ -825,6 +836,27 @@ def api_importer_fichier(request):
         jeton_chiffre = source_en_ligne.chiffrer_jeton(jeton)   # le jeton en clair ne va ni dans Celery ni en base
     nom = fichier.name if fichier else (url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or url)[:200]   # nom provisoire d'un lien (remplacé par celui du fichier téléchargé)
 
+    def _net(brut):   # nom de table choisi avant l'import : espaces normalisés, 120 caractères au plus (limite du modèle)
+        return " ".join(str(brut or "").split())[:120]
+    try:
+        noms_feuilles = json.loads(request.POST.get("noms_feuilles") or "{}")   # {onglet: nom} (Excel)
+    except ValueError:
+        noms_feuilles = {}
+    if not isinstance(noms_feuilles, dict):
+        noms_feuilles = {}
+    nom_unique = _net(request.POST.get("nom_table"))   # CSV / JSON / Parquet : une seule table
+
+    feuilles = [f for f in request.POST.getlist("feuille") if f]   # plusieurs onglets cochés : le fichier est déposé une fois, une tâche (donc une table) par onglet
+    if len(feuilles) > 1 and chemin:
+        taches = [TacheImport.objects.create(entreprise=entreprise, utilisateur=request.user, nom_fichier=nom, statut="en_attente") for _ in feuilles]
+        _taches.importer_feuilles_async.delay(
+            [t_.id for t_ in taches], chemin, feuilles,
+            noms=[_net(noms_feuilles.get(f)) for f in feuilles],
+            separateur=separateur, encodage=encodage, type_stockage=type_stockage, mode_restauration=mode_restauration,
+        )
+        return JsonResponse({"taches": [{"tache_id": t_.id, "nom_fichier": f"{nom} — {f}"} for t_, f in zip(taches, feuilles)]}, status=202)
+    feuille = feuilles[0] if feuilles else None
+
     tache = TacheImport.objects.create(
         entreprise=entreprise,
         utilisateur=request.user,
@@ -837,6 +869,7 @@ def api_importer_fichier(request):
         feuille=feuille, separateur=separateur, encodage=encodage,
         type_stockage=type_stockage, mode_restauration=mode_restauration,
         url_source=url or None, jeton_chiffre=jeton_chiffre,
+        nom_table=_net(noms_feuilles.get(feuille)) or nom_unique or None,
     )
     return JsonResponse({"tache_id": tache.id, "nom_fichier": nom}, status=202)
 
@@ -879,6 +912,12 @@ def api_importer_fichier_feuilles(request):
             fichier.seek(0)
         except Exception:
             pass
+
+    # Nombre de lignes affiché dans la modal d'import (pas pour un export de la plateforme : son résumé a déjà le sien)
+    if not reponse["export_fidele"]:
+        from .. import import_fichier as _imp
+        reponse["lignes"] = _imp.compter_lignes(
+            fichier, separateur=request.POST.get("separateur") or None, encodage=request.POST.get("encodage") or None)
 
     if not est_excel:
         return JsonResponse(reponse)

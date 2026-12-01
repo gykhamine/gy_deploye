@@ -110,6 +110,26 @@ def lire_noms_feuilles(fichier_django) -> list:
             pass
 
 
+def compter_lignes(fichier_django, separateur=None, encodage=None) -> dict:
+    """Nombre de lignes de données, affiché dans la modal d'import AVANT l'import (même lecture que l'import : même nombre).
+    Retourne {"": n} pour un fichier à une seule table (CSV, JSON, Parquet) ou {feuille: n} pour un classeur Excel.
+    Dictionnaire vide si le fichier ne peut pas être lu (l'erreur réelle est alors donnée par l'import lui-même)."""
+    ext = _ext(fichier_django)
+    try:
+        fichier_django.seek(0)
+        if ext in ("xlsx", "xls"):
+            feuilles = pd.read_excel(fichier_django, dtype=str, engine=_moteur_excel(ext), sheet_name=None)
+            return {str(nom): int(len(df)) for nom, df in feuilles.items() if nom != "_gy_meta"}
+        return {"": int(len(_lire_dataframe(fichier_django, separateur=separateur, encodage=encodage)))}
+    except Exception:
+        return {}
+    finally:
+        try:
+            fichier_django.seek(0)
+        except Exception:
+            pass
+
+
 # ── Lecture du DataFrame (pandas) ────────────────────────────────────────────
 
 def _a_caracteres_remplaces(df) -> bool:
@@ -465,6 +485,7 @@ def importer_fichier_vers_table(
     progression_cb=None,   # callable(pct: int) ou None
     type_stockage="sql",   # "sql" (EAV, historique) ou "nosql" (JSON, voir nosql_store.py)
     mode_restauration="copie",   # export fidèle seulement : "copie" (nouvelle table) ou "remplacer" (restauration sur place de la table native)
+    nom_table=None,   # nom choisi par l'utilisateur avant l'import (sinon : nom du fichier, plus l'onglet pour Excel) ; sans effet sur un export fidèle
 ) -> TableDynamique:
     """Lit le fichier et crée TableDynamique + champs + lignes.
 
@@ -516,6 +537,8 @@ def importer_fichier_vers_table(
     nom_base = os.path.splitext(nom_fichier)[0][:120] or t("engine/import_fichier.py:g:510:58")
     if feuille and ext in ("xlsx", "xls"):
         nom_base = f"{nom_base} — {feuille}"[:120]
+    if nom_table:   # renommage demandé en amont : remplace le nom par défaut (les parties d'un gros fichier s'en déduisent : « nom (partie 1/3) »)
+        nom_base = " ".join(str(nom_table).split())[:120] or nom_base
 
     description_base = (
         tf("engine/import_fichier.py:g:515:9", v1=nom_fichier)
@@ -707,9 +730,12 @@ def _inserer_lignes_pandas(table, champs, dataframe, colonnes, nb_lignes, prog_c
     from .models import Bloc
 
     nb_champs = len(champs)
-    # bulk_create des Enregistrement
+    # bulk_create des Enregistrement. prog_cb(0) = point de contrôle d'annulation (le rappel lève ImportAnnule si l'utilisateur
+    # a annulé) : sans lui, l'annulation n'était vue qu'après cette étape, souvent longue sur un gros fichier.
+    prog_cb(0)
     enregistrements = [Enregistrement(table=table) for _ in range(nb_lignes)]
     Enregistrement.objects.bulk_create(enregistrements)
+    prog_cb(0)
     enregistrements = list(table.enregistrements.order_by("id"))
 
     valeurs_batch = []

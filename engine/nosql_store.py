@@ -168,8 +168,12 @@ def inserer_lignes_dataframe(table, champs, dataframe, colonnes, nb_lignes, prog
     finale du fichier JSON (pas une par ligne, pour rester rapide sur de
     gros volumes)."""
     from .models import Enregistrement  # noqa: E402 (import tardif, évite tout cycle)
+    if prog_cb:
+        prog_cb(0)   # point de contrôle d'annulation (le rappel lève ImportAnnule, un BaseException : il n'est pas avalé)
     enregistrements = [Enregistrement(table=table) for _ in range(nb_lignes)]
     Enregistrement.objects.bulk_create(enregistrements)
+    if prog_cb:
+        prog_cb(0)
     enregistrements = list(table.enregistrements.order_by("id"))
 
     for i, (_, ligne) in enumerate(dataframe.iterrows()):
@@ -178,6 +182,8 @@ def inserer_lignes_dataframe(table, champs, dataframe, colonnes, nb_lignes, prog
         for champ, colonne in zip(champs, colonnes):
             valeurs[champ.slug] = coercer_valeur(champ, ligne[colonne])
         enr.valeurs_json = valeurs
+        if prog_cb and (i + 1) % 500 == 0:   # avant : aucun point de contrôle entre le début et la fin, l'import allait au bout puis était supprimé
+            prog_cb(int((i + 1) / nb_lignes * 90))
     Enregistrement.objects.bulk_update(enregistrements, ["valeurs_json"], batch_size=2000)
 
     if prog_cb:

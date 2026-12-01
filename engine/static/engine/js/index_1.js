@@ -503,6 +503,17 @@ if(btnToggleSidebar && sidebarElem){
   sidebarOverlay.onclick = fermerSidebar;
 }
 // Rafraîchir la liste des tables
+// Entrée de la liste : le NOM (lisible en entier, sur toute la largeur) au-dessus, la barre de boutons (ⓘ ✎ ▦ Aa ⤴…) en dessous.
+window.gyRangerEntreeTable = (div) => {
+  const boutons = [...div.children].filter(el => el.tagName === "BUTTON");
+  const nom = document.createElement("div"); nom.className = "item-nom";
+  [...div.childNodes].filter(n => !boutons.includes(n)).forEach(n => nom.appendChild(n));
+  const barre = document.createElement("div"); barre.className = "item-actions";
+  boutons.forEach(b => barre.appendChild(b));
+  div.appendChild(nom);
+  if(boutons.length) div.appendChild(barre);
+  return div;
+};
 // ⓘ à gauche de chaque entrée de la liste des tables : un nom trop long coupe le nombre de lignes / colonnes ; ce bouton les affiche dans un popup.
 window.gyBoutonInfoTable = (htmlNom, htmlDetail) => {
   const b = document.createElement("button");
@@ -595,7 +606,7 @@ async function _rafraichirTablesUnique(){
       modeVue="table"; tableActive=t.slug; afficherTable(t.slug); rafraichirTables();
       if(window.innerWidth <= 768) fermerSidebar();
     };
-    conteneur.appendChild(div);
+    conteneur.appendChild(window.gyRangerEntreeTable(div));   // nom au-dessus, boutons en dessous
   }
   if(window.dessinerGroupesConteneurs) await window.dessinerGroupesConteneurs(conteneur, rc.conteneurs);  // groupes (= une table) et conteneurs (index_7.js)
 }
@@ -615,6 +626,15 @@ const importChampFeuille = document.getElementById("import-champ-feuille");
 const importChampSeparateur = document.getElementById("import-champ-separateur");
 const importChampEncodage = document.getElementById("import-champ-encodage");
 const importSelectFeuille = document.getElementById("import-feuille");
+const importFeuillesCases = document.getElementById("import-feuilles-cases");   // onglets Excel à cocher (plusieurs possibles)
+function _feuillesCochees(){ return [...importFeuillesCases.querySelectorAll(".import-case-feuille:checked")].map(c => c.value); }
+function _dessinerCasesFeuilles(noms){
+  importFeuillesCases.innerHTML = noms.length > 1 ? `<label style="display:block;margin-bottom:4px;font-weight:600;cursor:pointer"><input type="checkbox" id="import-tout-cocher" style="width:auto"> ${tj("engine/static/engine/js/index_1.js:import_tout_cocher")}</label>` : "";
+  importFeuillesCases.innerHTML += noms.map(n => `<label style="display:block;margin:2px 0;cursor:pointer"><input type="checkbox" class="import-case-feuille" style="width:auto" value="${escapeHtml(n)}" ${noms.length === 1 ? "checked" : ""}> ${escapeHtml(n)}</label>`).join("");
+  const tout = document.getElementById("import-tout-cocher");
+  if(tout) tout.onchange = () => importFeuillesCases.querySelectorAll(".import-case-feuille").forEach(c => c.checked = tout.checked);
+  importFeuillesCases.style.display = noms.length ? "" : "none";
+}
 const importSelectSeparateur = document.getElementById("import-separateur");
 const importSelectEncodage = document.getElementById("import-encodage");
 const importSelectStockage = document.getElementById("import-stockage");
@@ -627,10 +647,82 @@ let _exportFideleDetecte = null;   // résumé serveur d'un export de la platefo
 function _extFichier(nom){
   return (nom.split(".").pop() || "").toLowerCase();
 }
+// ── Nom de la table (renommable avant l'import) et nombre de lignes ─────────────────────────────────────────────────
+const importChampNoms = document.getElementById("import-champ-noms");
+const importNomsLignes = document.getElementById("import-noms-lignes");
+let _importLignes = null;      // null : comptage en cours ; sinon {"": n} (fichier simple) ou {onglet: n} (Excel) ; {} : illisible
+let _importNomsSaisis = {};    // noms tapés par l'utilisateur, par onglet ("" pour un fichier à une seule table)
+let _apercuSeq = 0;            // ignore les réponses d'aperçu périmées (séparateur changé plusieurs fois de suite)
+function _nomTableParDefaut(cle){
+  const base = (_fichierEnAttente ? _fichierEnAttente.name : "").replace(/\.[^.]+$/, "").slice(0, 120);
+  return cle ? (base + " — " + cle).slice(0, 120) : base;
+}
+function _libelleNbLignes(n){
+  return Number(n) === 1 ? tj("engine/static/engine/js/index_1.js:import_nb_lignes_1") : tj("engine/static/engine/js/index_1.js:import_nb_lignes", {v1: Number(n).toLocaleString()});
+}
+function _clesNomsImport(){   // une clé par table qui sera créée : "" (fichier simple) ou le nom de chaque onglet coché ; rien pour un export de la plateforme
+  if(!_fichierEnAttente || _exportFideleDetecte) return [];
+  const ext = _extFichier(_fichierEnAttente.name);
+  return (ext === "xlsx" || ext === "xls") ? _feuillesCochees() : [""];
+}
+function _dessinerNoms(){
+  const cles = _clesNomsImport();
+  importChampNoms.style.display = cles.length ? "" : "none";
+  importNomsLignes.innerHTML = "";
+  cles.forEach(cle => {
+    const ligne = document.createElement("div");
+    ligne.style.cssText = "margin-bottom:8px";
+    if(cle){
+      const et = document.createElement("div");
+      et.style.cssText = "font-size:11px;color:var(--muted);margin-bottom:2px";
+      et.textContent = tj("engine/static/engine/js/index_1.js:import_nom_onglet", {v1: cle});
+      ligne.appendChild(et);
+    }
+    const champ = document.createElement("input");
+    champ.type = "text"; champ.maxLength = 120; champ.style.cssText = "width:100%;box-sizing:border-box";
+    champ.value = (cle in _importNomsSaisis) ? _importNomsSaisis[cle] : _nomTableParDefaut(cle);
+    champ.oninput = () => { _importNomsSaisis[cle] = champ.value; };
+    ligne.appendChild(champ);
+    const nb = document.createElement("div");
+    nb.style.cssText = "font-size:11px;color:var(--muted);margin-top:2px";
+    nb.textContent = _importLignes === null ? tj("engine/static/engine/js/index_1.js:import_nb_lignes_calcul") : ((cle in _importLignes) ? _libelleNbLignes(_importLignes[cle]) : "");
+    ligne.appendChild(nb);
+    importNomsLignes.appendChild(ligne);
+  });
+}
+function _nomsChoisis(){   // {clé: nom} — un champ vidé retombe sur le nom par défaut
+  const r = {};
+  _clesNomsImport().forEach(cle => { r[cle] = String(_importNomsSaisis[cle] || "").trim() || _nomTableParDefaut(cle); });
+  return r;
+}
+// Aperçu d'un CSV : seul le comptage des lignes en dépend (séparateur et encodage choisis) ; la modale ne l'attend pas pour s'ouvrir.
+async function _apercuCsv(fichier){
+  const seq = ++_apercuSeq;
+  _importLignes = null; _dessinerNoms();
+  try{
+    const fd = new FormData();
+    fd.append("fichier", fichier);
+    fd.append("separateur", importSelectSeparateur.value);
+    fd.append("encodage", importSelectEncodage.value);
+    const res = await api("/api/tables/importer-fichier/feuilles/", {method:"POST", body: fd});
+    if(seq !== _apercuSeq || _fichierEnAttente !== fichier) return;
+    _importLignes = res.lignes || {};
+  } catch(e){
+    if(seq !== _apercuSeq || _fichierEnAttente !== fichier) return;
+    _importLignes = {};
+  }
+  _dessinerNoms();
+}
+importFeuillesCases.addEventListener("change", _dessinerNoms);   // onglet coché / décoché : une rangée de plus / de moins
+[importSelectSeparateur, importSelectEncodage].forEach(s => s.addEventListener("change", () => {
+  if(_fichierEnAttente && _extFichier(_fichierEnAttente.name) === "csv") _apercuCsv(_fichierEnAttente);
+}));
 function fermerModalImport(){
   modalImportFond.style.display = "none";
   _fichierEnAttente = null;
   _exportFideleDetecte = null;
+  _importLignes = null; _importNomsSaisis = {}; _apercuSeq++;
+  importChampNoms.style.display = "none";
   inputFichierImport.value = "";
   importErreur.style.display = "none";
   importErreur.textContent = "";
@@ -702,6 +794,9 @@ async function ouvrirModalImport(fichier){
 
   // Réinitialiser les dropdowns
   importSelectFeuille.innerHTML = tj("engine/static/engine/js/index_1.js:557:36");
+  _dessinerCasesFeuilles([]);
+  _importLignes = null; _importNomsSaisis = {};
+  _dessinerNoms();
   importSelectSeparateur.value = "auto";
   importSelectEncodage.value = "auto";
 
@@ -721,14 +816,18 @@ async function ouvrirModalImport(fichier){
       for(const nom of (res.feuilles || [])){
         importSelectFeuille.innerHTML += `<option value="${escapeHtml(nom)}">${escapeHtml(nom)}</option>`;
       }
+      _dessinerCasesFeuilles(res.feuilles || []);
       importChampFeuille.querySelector("label").textContent = tj("engine/static/engine/js/index_1.js:lbl_feuille_onglet_excel");
+      _importLignes = res.lignes || {};
       if(!_afficherBlocFidele(res)){ _refuse = true; }
+      _dessinerNoms();   // après _afficherBlocFidele : un export de la plateforme garde son nom et n'a pas de renommage
       if(_exportFideleDetecte) importChampFeuille.style.display = "none";   // export de la plateforme : pas de choix d'onglet
       else if(!res.feuilles || res.feuilles.length === 0){
         afficherErreurImport(tj("engine/static/engine/js/index_1.js:579:31"));
       }
     } catch(e){
       importChampFeuille.querySelector("label").textContent = tj("engine/static/engine/js/index_1.js:lbl_feuille_onglet_excel");
+      _importLignes = {}; _dessinerNoms();
       afficherErreurImport(tj("engine/static/engine/js/index_1.js:583:29"));
     }
   }
@@ -739,11 +838,17 @@ async function ouvrirModalImport(fichier){
       const fd = new FormData();
       fd.append("fichier", fichier);
       const res = await api("/api/tables/importer-fichier/feuilles/", {method:"POST", body: fd});
+      _importLignes = res.lignes || {};
       if(!_afficherBlocFidele(res)){ _refuse = true; }
+      _dessinerNoms();
     } catch(e){
+      _importLignes = {}; _dessinerNoms();
       afficherErreurImport(tj("engine/static/engine/js/index_1.js:645:29"));
     }
   }
+
+  // CSV : nombre de lignes compté en arrière-plan (la modale s'ouvre tout de suite)
+  if(estCsv) _apercuCsv(fichier);
 
   // Si format non reconnu : on laisse l'utilisateur tenter mais on prévient
   if(!estExcel && !estCsv && !estJson && !estParquet){
@@ -834,10 +939,15 @@ btnConfirmerImport.onclick = async () => {
   const modeRestauration = (_exportFideleDetecte && _exportFideleDetecte.existante && _radioMode) ? _radioMode.value : "copie";
   if(modeRestauration === "remplacer" &&
      !await GY.confirmer(tj("engine/static/engine/js/index_1.js:737:16", {v1: _exportFideleDetecte.existante.nb_lignes, v2: _exportFideleDetecte.existante.nom, v3: _exportFideleDetecte.nb_lignes}))) return;
-  const feuille = importSelectFeuille.value;
+  const feuilles = importChampFeuille.style.display === "none" ? [] : _feuillesCochees();   // onglets cochés (vide : CSV, JSON, Parquet ou export de la plateforme)
+  if(importChampFeuille.style.display !== "none" && !_exportFideleDetecte && importFeuillesCases.querySelector(".import-case-feuille") && !feuilles.length){ afficherErreurImport(tj("engine/static/engine/js/index_1.js:import_cocher_une")); return; }
+  const feuille = feuilles[0] || importSelectFeuille.value;
   const separateur = importSelectSeparateur.value;
   const encodage = importSelectEncodage.value;
   const typeStockage = importSelectStockage ? importSelectStockage.value : "sql";
+
+  const noms = _nomsChoisis();                // {clé: nom} — vide pour un export de la plateforme
+  const lignesImport = _importLignes || {};   // nombre de lignes connu avant l'import, repris dans la notification de suivi
 
   btnConfirmerImport.disabled = true;
   btnConfirmerImport.textContent = tj("engine/static/engine/js/index_1.js:678:37");
@@ -847,10 +957,12 @@ btnConfirmerImport.onclick = async () => {
 
   const donneesForm = new FormData();
   donneesForm.append("fichier", fichier);
-  if(feuille) donneesForm.append("feuille", feuille);
+  if(feuilles.length > 1) feuilles.forEach(f => donneesForm.append("feuille", f)); else if(feuille) donneesForm.append("feuille", feuille);
   if(separateur) donneesForm.append("separateur", separateur);
   if(encodage) donneesForm.append("encodage", encodage);
   donneesForm.append("type_stockage", typeStockage);
+  if("" in noms) donneesForm.append("nom_table", noms[""]);
+  else if(Object.keys(noms).length) donneesForm.append("noms_feuilles", JSON.stringify(noms));
   if(_exportFideleDetecte) donneesForm.append("mode_restauration", modeRestauration);
 
   try{
@@ -858,8 +970,15 @@ btnConfirmerImport.onclick = async () => {
     // avec {tache_id} et le worker Celery fait le vrai travail.
     const res = await api("/api/tables/importer-fichier/", {method:"POST", body: donneesForm});
     fermerModalImport();
-    // Polling jusqu'à la fin de la tâche
-    await _pollerImport(res.tache_id, res.nom_fichier);
+    // Notification de suivi : nom choisi + nombre de lignes de CHAQUE table (un onglet = une table)
+    const taches = res.taches || [{tache_id: res.tache_id, nom_fichier: res.nom_fichier}];
+    taches.forEach((tc, i) => {
+      const cle = feuilles.length > 1 ? feuilles[i] : (feuille || "");
+      if(noms[cle] === undefined) return;
+      tc.nom_fichier = noms[cle] + (lignesImport[cle] != null ? " — " + _libelleNbLignes(lignesImport[cle]) : "");
+    });
+    // Polling jusqu'à la fin de la tâche (plusieurs onglets cochés : une tâche par onglet, suivies l'une après l'autre)
+    await _pollerImports(taches);
   } catch(e) {
     if(e && e.message) afficherErreurImport(e.message);
     btnConfirmerImport.disabled = false;
@@ -869,18 +988,37 @@ btnConfirmerImport.onclick = async () => {
   }
 };
 
+const _importsAnnules = new Set();   // tâches annulées par l'utilisateur dans cette page (retour immédiat)
+let _importsActifs = 0;              // tâches d'import encore suivies : les boutons ne sont libérés qu'à la dernière
+function _libererBoutonsImport(){
+  btnConfirmerImport.disabled = false;
+  btnConfirmerImport.textContent = tj("engine/static/engine/js/index_1.js:731:41");
+  btnImporterFichier.textContent = tj("engine/static/engine/js/index_1.js:732:41");
+  btnImporterFichier.disabled = false;
+}
+// Import de plusieurs tables (onglets, tables cochées) : UNE notification avec SON bouton « Annuler » par table, toutes
+// visibles en même temps. Annuler une table ne touche pas aux autres (une TacheImport par table côté serveur).
+function _pollerImports(taches){
+  return Promise.all((taches || []).map(tc => _pollerImport(tc.tache_id, tc.nom_fichier)));
+}
 async function _pollerImport(tacheId, nomFichier){
-  // Affiche une notification persistante pendant l'import
+  _importsActifs++;
+  try{ await _pollerImportUne(tacheId, nomFichier); }
+  finally{ if(--_importsActifs <= 0){ _importsActifs = 0; _libererBoutonsImport(); } }
+}
+async function _pollerImportUne(tacheId, nomFichier){
   const toastId = "import-" + tacheId;
-  _afficherToastImport(toastId, nomFichier, 0);
+  _afficherToastImport(toastId, nomFichier, 0, "", tacheId);
   let tentatives = 0;
-  const MAX = 360; // 6 min max
+  const MAX = 360; // 6 min max d'activité (le temps passé « en attente » derrière les autres tables ne compte pas)
   while(tentatives < MAX){
-    await new Promise(r => setTimeout(r, 2000));
-    tentatives++;
+    await new Promise(r => setTimeout(r, _importsAnnules.has(tacheId) ? 0 : 2000));
+    if(_importsAnnules.has(tacheId)){ _importsAnnules.delete(tacheId); return; }   // déjà annulé et signalé par _annulerImport
     let d;
-    try{ d = await api("/api/import/" + tacheId + "/statut/"); } catch(e){ continue; }
-    _afficherToastImport(toastId, nomFichier, d.progression, d.diagnostic);
+    try{ d = await api("/api/import/" + tacheId + "/statut/"); } catch(e){ tentatives++; continue; }
+    if(_importsAnnules.has(tacheId)) continue;   // annulé pendant la requête : le tour suivant sort
+    if(d.statut !== "en_attente") tentatives++;
+    _afficherToastImport(toastId, nomFichier, d.progression, d.diagnostic, tacheId);
     if(d.fini){
       _supprimerToastImport(toastId);
       if(d.statut === "termine" && d.table){
@@ -890,19 +1028,15 @@ async function _pollerImport(tacheId, nomFichier){
         modeVue = "dashboard"; tableActive = d.table.slug;
         afficherTableauBord(d.table.slug);
         if(window.innerWidth <= 768) fermerSidebar();
+      } else if(d.statut === "annule"){
+        notifierSucces(tj("engine/static/engine/js/index_1.js:import_annule"));
       } else {
         notifierErreur(d.erreur || tj("engine/static/engine/js/index_1.js:728:37"));
       }
-      btnConfirmerImport.disabled = false;
-      btnConfirmerImport.textContent = tj("engine/static/engine/js/index_1.js:731:41");
-      btnImporterFichier.textContent = tj("engine/static/engine/js/index_1.js:732:41");
-      btnImporterFichier.disabled = false;
       return;
     }
   }
   _supprimerToastImport(toastId);
-  btnConfirmerImport.disabled = false; btnConfirmerImport.textContent = tj("engine/static/engine/js/index_1.js:738:74");
-  btnImporterFichier.textContent = tj("engine/static/engine/js/index_1.js:739:37"); btnImporterFichier.disabled = false;
   notifierErreur(tj("engine/static/engine/js/index_1.js:740:19"));
 }
 // Titre des vues d'analyse : nom + groupe (les analyses portent sur TOUTES les tables du groupe).
@@ -917,20 +1051,44 @@ function _messageImportTermine(d){
     : tj("engine/static/engine/js/index_1.js:751:8", {v1: d.table.nom, v2: d.table.nombre_lignes});
 }
 
-function _afficherToastImport(id, nom, pct, diagnostic){
+function _afficherToastImport(id, nom, pct, diagnostic, tacheId){
   let el = document.getElementById("toast-import-" + id);
   if(!el){
+    let pile = document.getElementById("pile-toasts-import");   // colonne unique : une notification par table, empilées
+    if(!pile){
+      pile = document.createElement("div");
+      pile.id = "pile-toasts-import";
+      pile.style.cssText = "position:fixed;bottom:70px;right:16px;z-index:8000;display:flex;flex-direction:column;gap:8px;max-height:70vh;overflow-y:auto";
+      document.body.appendChild(pile);
+    }
     el = document.createElement("div");
     el.id = "toast-import-" + id;
-    el.style.cssText = "position:fixed;bottom:70px;right:16px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 14px;min-width:220px;z-index:8000;font-size:12px";
-    document.body.appendChild(el);
+    el.style.cssText = "background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 14px;min-width:220px;font-size:12px";
+    pile.appendChild(el);
   }
   el.innerHTML = `<div style="color:var(--text);margin-bottom:6px">${tj("engine/static/engine/js/index_1.js:862:68", {v1: nom})}</div>
     <div style="background:var(--border);border-radius:3px;height:4px">
       <div style="background:var(--accent);width:${pct}%;height:4px;border-radius:3px;transition:width .4s"></div>
     </div>
     <div style="color:var(--muted);margin-top:4px">${pct}%</div>
-    ${diagnostic ? `<div style="color:var(--texte-erreur,#ff8a80);margin-top:6px;max-width:320px;overflow-wrap:break-word">${escapeHtml(diagnostic)}</div>` : ""}`;
+    ${diagnostic ? `<div style="color:var(--texte-erreur,#ff8a80);margin-top:6px;max-width:320px;overflow-wrap:break-word">${escapeHtml(diagnostic)}</div>` : ""}
+    ${tacheId ? `<button type="button" data-annuler-import="${tacheId}" style="margin-top:8px;background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text);cursor:pointer;padding:3px 10px;font-size:12px">${tj("engine/static/engine/js/index_1.js:import_annuler")}</button>` : ""}`;
+  const btnAnnuler = el.querySelector("[data-annuler-import]");
+  if(btnAnnuler) btnAnnuler.onclick = () => _annulerImport(tacheId, btnAnnuler);
+}
+// Annulation : le serveur marque la tâche « annule » ; le polling en cours le voit et ferme le suivi.
+async function _annulerImport(tacheId, bouton){
+  bouton.disabled = true;
+  bouton.textContent = tj("engine/static/engine/js/index_1.js:import_annulation");
+  try{
+    await api("/api/import/" + tacheId + "/annuler/", {method:"POST"});
+    // Le serveur a déjà posé « annule » : on ferme le suivi TOUT DE SUITE au lieu d'attendre le prochain sondage (2 s) ;
+    // le worker s'arrête et défait son travail en arrière-plan.
+    _importsAnnules.add(tacheId);
+    _supprimerToastImport("import-" + tacheId);
+    notifierSucces(tj("engine/static/engine/js/index_1.js:import_annule"));
+  }
+  catch(e){ bouton.disabled = false; bouton.textContent = tj("engine/static/engine/js/index_1.js:import_annuler"); }   // api() affiche déjà l'erreur
 }
 function _supprimerToastImport(id){
   const el = document.getElementById("toast-import-" + id);
@@ -958,6 +1116,7 @@ function rendreActionsTable(table, slug){
   document.getElementById("sidebar-actions-table").innerHTML = `
     <div class="barre-outils-actions">
       <button id="btn-modules-menu" style="font-size:12px;padding:4px 8px" title="${tj("engine/static/engine/js/index_1.js:modules_titre")}">${tj("engine/static/engine/js/index_1.js:modules_bouton")}</button>
+      <button id="btn-syntheses-menu" style="font-size:12px;padding:4px 8px" title="${tj("engine/static/engine/js/index_1.js:syntheses_titre")}">${tj("engine/static/engine/js/index_1.js:syntheses_bouton")}</button>
       <div style="display:flex;align-items:center;gap:4px">
         <span style="color:var(--muted);font-size:11px">${tj("engine/static/engine/js/index_1.js:815:58")}</span>
         <input id="input-echantillon" type="number" min="1" max="50" value="${table.taille_echantillon ?? 5}" style="width:48px;padding:4px 6px">
@@ -994,6 +1153,7 @@ function rendreActionsTable(table, slug){
 
   // Bouton « Modules » de la sidebar (onglet « Actions »).
   document.querySelector("#btn-modules-menu").onclick = () => { window.location.href = `/tables/${table.id}/modules/`; };
+  document.querySelector("#btn-syntheses-menu").onclick = () => { window.location.href = `/tables/${table.id}/syntheses/`; };
   document.querySelector("#btn-prompt-rapport").onclick = () => ouvrirModalPrompt(table);
   const btnCarte = document.querySelector("#btn-carte-table");
   if (btnCarte) btnCarte.onclick = () => ouvrirModalCarte(table);
@@ -7093,7 +7253,7 @@ function ouvrirModalPrompt(table){
   document.getElementById("modal-prompt-table-nom").textContent = table.nom;
   document.getElementById("modal-prompt-texte").value = table.prompt_rapport || "";
   document.getElementById("modal-prompt-texte-document").value = table.prompt_rapport_document || "";
-  document.getElementById("modal-prompt-timeout-execution").value = table.timeout_execution_secondes ?? 30;
+  document.getElementById("modal-prompt-timeout-execution").value = table.timeout_execution_secondes ?? 1000;
   document.getElementById("modal-prompt-timeout-inference").value = table.timeout_inference_secondes ?? 120;
   document.getElementById("modal-prompt-fond").style.display = "flex";
   document.getElementById("modal-prompt-fond").dataset.tableId = table.id;
@@ -7107,7 +7267,7 @@ document.getElementById("btn-enregistrer-prompt").onclick = async (ev) => {
   const tableId = document.getElementById("modal-prompt-fond").dataset.tableId;
   const prompt_rapport = document.getElementById("modal-prompt-texte").value;
   const prompt_rapport_document = document.getElementById("modal-prompt-texte-document").value;
-  const timeout_execution_secondes = parseInt(document.getElementById("modal-prompt-timeout-execution").value, 10) || 30;
+  const timeout_execution_secondes = parseInt(document.getElementById("modal-prompt-timeout-execution").value, 10) || 1000;
   const timeout_inference_secondes = parseInt(document.getElementById("modal-prompt-timeout-inference").value, 10) || 120;
   ev.target.textContent = "…";
   try {

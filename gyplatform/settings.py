@@ -232,7 +232,7 @@ from engine.stockage import SYSTEME as _SYSTEME, rapatrier as _rapatrier   # tou
 def _config_base():
     from urllib.parse import unquote, urlparse
     url = os.environ.get("DATABASE_URL", "").strip()
-    choix = os.environ.get("GYPLATFORM_BASE", "auto").strip().lower()
+    choix = os.environ.get("GYPLATFORM_BASE", "postgresql").strip().lower()
     if choix == "auto":
         choix = "postgresql" if (url.startswith(("postgres://", "postgresql://")) or os.environ.get("GYPLATFORM_PG_NOM")) else "sqlite"
     if choix == "sqlite_par_entreprise":
@@ -246,9 +246,9 @@ def _config_base():
             nom, utilisateur, mdp = unquote(u.path.lstrip("/")), unquote(u.username or ""), unquote(u.password or "")
             hote, port = u.hostname or "localhost", str(u.port or "")
         else:
-            nom, utilisateur = os.environ.get("GYPLATFORM_PG_NOM", ""), os.environ.get("GYPLATFORM_PG_UTILISATEUR", "")
-            mdp, hote = os.environ.get("GYPLATFORM_PG_MOT_DE_PASSE", ""), os.environ.get("GYPLATFORM_PG_HOTE", "localhost")
-            port = os.environ.get("GYPLATFORM_PG_PORT", "")
+            nom, utilisateur = os.environ.get("GYPLATFORM_PG_NOM", "gykhamine"), os.environ.get("GYPLATFORM_PG_UTILISATEUR", "gykhamine")
+            mdp, hote = os.environ.get("GYPLATFORM_PG_MOT_DE_PASSE", "85159512Dieu"), os.environ.get("GYPLATFORM_PG_HOTE", "localhost")
+            port = os.environ.get("GYPLATFORM_PG_PORT", "5432")
         return choix, {"ENGINE": "django.db.backends.postgresql", "NAME": nom, "USER": utilisateur, "PASSWORD": mdp,
                        "HOST": hote, "PORT": port, "CONN_MAX_AGE": 60, "OPTIONS": {}}
     return choix, {

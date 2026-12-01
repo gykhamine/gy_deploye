@@ -35,5 +35,8 @@ venv-agentgy/
 .DS_Store
 Thumbs.db
 
+
+/gyplatform/
+settings.py
 # Configuration de l'installateur : contient le jeton GitHub, jamais sur GitHub.
 installer.conf

@@ -87,6 +87,26 @@ def tables_generales(tables):
     return resultat
 
 
+def regrouper(tables):
+    """Même règle que `tables_generales`, mais sur une liste DÉJÀ filtrée (droits, tables système, tables fermées) : l'ancre est la
+    première partie encore visible, nommée comme le groupe, et porte `_parties_ids` (toutes les parties visibles, pour retrouver la
+    table ouverte quand c'est une autre partie que l'ancre). Les tables hors groupe passent telles quelles, dans le même ordre."""
+    membres = {}
+    for t in tables:
+        if t.groupe_id:
+            membres.setdefault(t.groupe_id, []).append(t)
+    resultat, vus = [], set()
+    for t in tables:
+        if not t.groupe_id:
+            resultat.append(t)
+        elif t.groupe_id not in vus:
+            vus.add(t.groupe_id)
+            parts = sorted(membres[t.groupe_id], key=lambda x: (x.partie_index is None, x.partie_index or 0, x.id))
+            parts[0]._nom_vue, parts[0]._parties_ids = t.groupe.nom, [x.id for x in parts]
+            resultat.append(parts[0])
+    return resultat
+
+
 def ids_du_groupe(table_id):
     """Ids de toutes les parties du groupe de `table_id` (ou [table_id] si elle n'est pas groupée) — pour exclure un groupe entier."""
     from .models import TableDynamique

@@ -25,7 +25,7 @@
 
   function options(liste, actuelle) {
     return liste.map(function (t) {
-      return '<option value="' + t.id + '"' + (t.id === actuelle ? " selected" : "") + ">" + esc(t.nom) + "</option>";
+      return '<option value="' + t.id + '"' + (t.id === actuelle || (t.parties_ids || []).indexOf(actuelle) >= 0 ? " selected" : "") + ">" + esc(t.nom) + "</option>";
     }).join("");
   }
 
@@ -34,7 +34,8 @@
     var systeme = tables.filter(function (t) { return t.systeme || t.source_systeme; });
     var tri = function (a, b) { return String(a.nom).localeCompare(String(b.nom), "fr", {sensitivity: "base"}); };
     ordinaires.sort(tri); systeme.sort(tri);
-    var presente = tables.some(function (t) { return t.id === courant; });
+    var est = function (t) { return t.id === courant || (t.parties_ids || []).indexOf(courant) >= 0; };   // table ouverte = le groupe entier
+    var presente = tables.some(est);
     var html = presente ? "" : '<option value="' + courant + '" selected>' + esc(document.title.split(" — ").pop() || ("#" + courant)) + "</option>";
     if (ordinaires.length) html += '<optgroup label="' + esc(T("38:44")) + '">' + options(ordinaires, courant) + "</optgroup>";
     if (systeme.length) html += '<optgroup label="' + esc(T("39:44")) + '">' + options(systeme, courant) + "</optgroup>";
@@ -46,7 +47,7 @@
       tj("engine/static/engine/js/selecteur_table_page.js:46:8") + esc(T("45:78")) + '">' + html + "</select>";
     bloc.querySelector("select").addEventListener("change", function (ev) {
       var id = parseInt(ev.target.value, 10);
-      if (id && id !== courant) location.href = m[1] + id + suffixe;
+      var cur = tables.filter(est)[0]; if (id && !(cur && cur.id === id)) location.href = m[1] + id + suffixe;
     });
     return bloc;
   }
@@ -70,7 +71,7 @@
   }
 
   function demarrer() {
-    fetch("/api/tables/?systeme=1", {credentials: "same-origin"})
+    fetch("/api/tables/?systeme=1&groupes=1", {credentials: "same-origin"})
       .then(function (r) { return r.ok ? r.json() : {tables: []}; })
       .then(function (d) { var t = d.tables || []; if (t.length) placer(construire(t)); })
       .catch(function () { /* facultatif : la page fonctionne sans le sélecteur */ });

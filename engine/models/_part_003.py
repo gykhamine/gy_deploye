@@ -1079,6 +1079,19 @@ class SyntheseRedigee(models.Model):
     archive_le = models.DateTimeField(null=True, blank=True)
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)
+    # ── Contrôle du document (norme professionnelle) : référence, version, classification, diffusion, circuit de relecture, vérification QR ──
+    CLASSIFICATIONS = ("public", "interne", "confidentiel", "restreint")
+    CLASSIFICATION_CHOICES = [(c, c.capitalize()) for c in CLASSIFICATIONS]
+    reference = models.CharField(max_length=60, blank=True, default="")            # attribuée UNE fois, à la première finalisation
+    version = models.PositiveIntegerField(default=0)                                # dernière version FINALISÉE (0 = jamais finalisée)
+    classification = models.CharField(max_length=12, choices=CLASSIFICATION_CHOICES, default="interne")
+    diffusion = models.CharField(max_length=300, blank=True, default="")           # liste de diffusion (texte libre)
+    historique = models.JSONField(default=list, blank=True)                         # [{version, action, date, par, sha256}]
+    relecteur = models.ForeignKey("MembreEntreprise", on_delete=models.SET_NULL, null=True, blank=True, related_name="syntheses_relues")
+    relu_le = models.DateTimeField(null=True, blank=True)
+    approbateur = models.ForeignKey("MembreEntreprise", on_delete=models.SET_NULL, null=True, blank=True, related_name="syntheses_approuvees")
+    approuvee_le = models.DateTimeField(null=True, blank=True)
+    code_verification = models.CharField(max_length=32, null=True, blank=True, unique=True)   # pour le QR : la page publique de vérification
 
     class Meta:
         ordering = ["-modifie_le", "-id"]

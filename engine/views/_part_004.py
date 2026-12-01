@@ -577,7 +577,7 @@ def _ident_libelle(identifiant):
 
 def _serialiser_widget_bi(w):
     return {
-        "id": w.id, "titre": w.titre, "description": w.description, "couleur": w.couleur or "",
+        "id": w.id, "titre": w.titre, "description": w.description, "couleur": w.couleur or "", "couleur_texte": w.couleur_texte or "",
         "type_widget": w.type_widget,
         "graphique": _serialiser_graphique_bi(w.graphique) if w.graphique_id else None,
         "kpi_id": w.kpi_id,
@@ -596,13 +596,41 @@ def _serialiser_widget_bi(w):
     }
 
 
-def _serialiser_tableau_bord_bi(t, avec_widgets=True):
+AJUSTEMENTS_FOND_BI = ("remplir", "ajuster", "etirer", "mosaique")
+FOND_BI_MAX_CARACTERES = 2_000_000   # sous la limite d'un corps de requête Django (2,5 Mo) : l'image est réduite côté navigateur avant l'envoi
+
+
+def _verifier_image_fond_bi(valeur):
+    """Image de fond d'un tableau de bord : "" (retirer) ou data URL base64 d'une image PNG/JPEG/WebP/GIF réelle (signature vérifiée,
+    pas de SVG). Retourne (valeur_nettoyée, message_erreur) ; une seule des deux est renseignée."""
+    import base64, binascii, re
+    if valeur in (None, ""):
+        return "", ""
+    if not isinstance(valeur, str) or len(valeur) > FOND_BI_MAX_CARACTERES:
+        return "", t("engine/views/_part_004.py:fond_image_trop_lourde")
+    m = re.match(r"^data:image/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$", valeur)
+    if not m:
+        return "", t("engine/views/_part_004.py:fond_image_invalide")
+    try:
+        brut = base64.b64decode(m.group(2), validate=True)
+    except (binascii.Error, ValueError):
+        return "", t("engine/views/_part_004.py:fond_image_invalide")
+    signatures = {"png": (b"\x89PNG\r\n\x1a\n",), "jpeg": (b"\xff\xd8\xff",), "gif": (b"GIF87a", b"GIF89a"), "webp": (b"RIFF",)}
+    if not brut.startswith(signatures[m.group(1)]) or (m.group(1) == "webp" and brut[8:12] != b"WEBP"):
+        return "", t("engine/views/_part_004.py:fond_image_invalide")
+    return valeur, ""
+
+
+def _serialiser_tableau_bord_bi(t, avec_widgets=True, avec_fond=True):
     data = {
         "id": t.id, "nom": t.nom, "description": t.description,
         "colonnes_grille": t.colonnes_grille, "ordre": t.ordre,
         "table_source_id": t.table_source_id,
         "visible_client": t.visible_client,
+        "fond_ajustement": t.fond_ajustement or "remplir",
     }
+    if avec_fond:   # l'image (lourde) ne voyage que dans le détail d'un tableau, pas dans la liste
+        data["image_fond"] = t.image_fond or ""
     if avec_widgets:
         widgets = t.widgets.select_related("graphique").prefetch_related("champs_cibles").order_by("ordre_z", "id")
         data["widgets"] = [_serialiser_widget_bi(w) for w in widgets]
@@ -778,7 +806,7 @@ def api_tableaux_bord_bi(request, table_id):
             # disposition (visible_client) — jamais d'édition, voir POST plus
             # bas (bloqué par _interdit_lecteur) et le template en lecture seule.
             tableaux = tableaux.filter(visible_client=True)
-        return JsonResponse({"tableaux_bord_bi": [_serialiser_tableau_bord_bi(t) for t in tableaux]})
+        return JsonResponse({"tableaux_bord_bi": [_serialiser_tableau_bord_bi(t, avec_fond=False) for t in tableaux]})
 
     if request.method == "POST":
         _bloque = _interdit_lecteur(request)
@@ -829,6 +857,14 @@ def api_tableau_bord_bi_detail(request, tableau_id):
     for champ in ("nom", "description", "colonnes_grille", "ordre", "visible_client"):
         if champ in corps:
             setattr(tableau_bord, champ, bool(corps[champ]) if champ == "visible_client" else corps[champ])
+    # Image de fond + son ajustement (mise en forme pure : aucun recalcul). image_fond "" = retirer l'image.
+    if "image_fond" in corps:
+        image, erreur = _verifier_image_fond_bi(corps["image_fond"])
+        if erreur:
+            return JsonResponse({"erreur": erreur}, status=400)
+        tableau_bord.image_fond = image
+    if "fond_ajustement" in corps and corps["fond_ajustement"] in AJUSTEMENTS_FOND_BI:
+        tableau_bord.fond_ajustement = corps["fond_ajustement"]
     tableau_bord.save()
     return JsonResponse({"tableau_bord_bi": _serialiser_tableau_bord_bi(tableau_bord)})
 

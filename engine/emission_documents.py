@@ -494,6 +494,16 @@ def octets_figes(d):
     return octets
 
 
+def _donnees_verification_synthese(code):
+    """Même contrat que donnees_verification, pour une synthèse rédigée FINALISÉE (une synthèse rouverte n'a plus de PDF valide : None)."""
+    from .models import SyntheseRedigee
+    d = SyntheseRedigee.objects.select_related("entreprise").filter(code_verification=code, statut=SyntheseRedigee.STATUT_FINALISEE).first()
+    if d is None:
+        return None
+    return {"reference": f"{d.reference} v{d.version}", "entite": d.entreprise.nom, "titre": d.titre, "lieu": "",
+            "date_emission": d.finalisee_le, "statut": "emis", "empreinte": d.empreinte_sha256, "motif_annulation": "", "remplace_par": ""}
+
+
 def donnees_verification(code):
     """Ce que la page PUBLIQUE a le droit de montrer pour un code, ou None. Jamais le contenu du document :
     seulement ce qui prouve son existence et son authenticité (référence, date, lieu, entité, statut, empreinte)."""
@@ -501,7 +511,9 @@ def donnees_verification(code):
     if not code or len(code) > 32:
         return None
     d = DocumentAdministratif.objects.select_related("entreprise").filter(code_verification=code).first()
-    if d is None or d.statut in (DocumentAdministratif.STATUT_BROUILLON, DocumentAdministratif.STATUT_SOUMIS):
+    if d is None:
+        return _donnees_verification_synthese(code)       # le même QR sert aux synthèses rédigées finalisées
+    if d.statut in (DocumentAdministratif.STATUT_BROUILLON, DocumentAdministratif.STATUT_SOUMIS):
         return None
     remplace_par = d.corrections.filter(statut=DocumentAdministratif.STATUT_EMIS).values_list("reference", flat=True).first()
     return {

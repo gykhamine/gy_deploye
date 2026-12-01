@@ -807,6 +807,12 @@ class TableauBordBI(models.Model):
     # pas en pixels, pour rester responsive quelle que soit la taille écran.
     colonnes_grille = models.PositiveIntegerField(default=12)
     ordre = models.PositiveIntegerField(default=0)
+    # Image de fond du canevas (comme la « page background » de Power BI) : data URL base64 (« data:image/jpeg;base64,… »), donc
+    # uniquement du texte en base, jamais de fichier sur disque. Vide = pas d'image. Tant qu'une image est posée, les cartes
+    # (graphiques, KPI, textes libres) sont transparentes à l'écran.
+    image_fond = models.TextField(blank=True, default="")
+    # Ajustement de l'image : « remplir » (cover), « ajuster » (contain), « etirer » (100 % × 100 %), « mosaique » (répétée).
+    fond_ajustement = models.CharField(max_length=10, blank=True, default="remplir")
     visible_client = models.BooleanField(
         default=False,
         verbose_name=tl("engine/models/_part_004.py:805:23"),
@@ -868,6 +874,9 @@ class WidgetGraphiqueBI(models.Model):
     # Couleur de la carte du widget « #rrggbb » (vide = apparence normale) : en-tête et cadre à l'écran, cadre + teinte dans le PDF.
     # Ne touche jamais au rendu interne du graphique ou de la carte. Voir couleur_colonne.py.
     couleur = models.CharField(max_length=9, blank=True, default="")
+    # Couleur du TEXTE d'un KPI ou d'une zone de texte libre « #rrggbb » (vide = couleur du thème) : évite le conflit de couleur
+    # avec l'image de fond du tableau de bord. Mise en forme pure, aucun recalcul.
+    couleur_texte = models.CharField(max_length=9, blank=True, default="")
     description = models.TextField(
         blank=True, default="",
         help_text=tl("engine/models/_part_004.py:g:911:19"),

@@ -38,7 +38,7 @@
       </div>
       <div id="ce-import" style="display:none;margin-top:14px;border-top:1px solid var(--border);padding-top:12px">
         <div class="champ-item"><label>${tj("engine/static/engine/js/index_7.js:40:41")}</label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="ce-table" style="flex:1;min-width:160px"></select><button id="ce-lister">${tj("engine/static/engine/js/index_7.js:41:146")}</button></div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><div id="ce-table" style="flex:1;min-width:160px;max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:6px 10px"></div><button id="ce-lister">${tj("engine/static/engine/js/index_7.js:41:146")}</button></div></div>
         <div id="ce-apercu" style="overflow-x:auto;margin-top:8px"></div>
         <div class="modal-actions" style="justify-content:flex-start"><button id="ce-voir" disabled>${tj("engine/static/engine/js/index_7.js:43:102")}</button><button class="principal" id="ce-importer" disabled>${tj("engine/static/engine/js/index_7.js:43:169")}</button></div>
         <div style="font-size:11px;color:var(--muted)">${tj("engine/static/engine/js/index_7.js:44:57")}</div>
@@ -80,22 +80,26 @@
       await api("/api/connexions-externes/" + courante.id + "/", {method: "DELETE"});
       liste = liste.filter(c => c.id !== courante.id); choisir(null);
     });
+    const cochees = () => [...f.querySelectorAll(".ce-case:checked")].map(c => c.value);   // tables distantes cochées
     $("ce-lister").onclick = (ev) => occupe(ev.currentTarget, async () => {
       const {tables: noms} = await api("/api/connexions-externes/" + courante.id + "/tables/");
-      $("ce-table").innerHTML = noms.map(n => `<option>${E(n)}</option>`).join("");
-      $("ce-voir").disabled = $("ce-importer").disabled = !noms.length;
+      $("ce-table").innerHTML = (noms.length > 1 ? `<label style="display:block;margin-bottom:4px;font-weight:600;cursor:pointer"><input type="checkbox" id="ce-tout" style="width:auto"> ${tj("engine/static/engine/js/index_7.js:ce_tout_cocher")}</label>` : "") +
+        noms.map(n => `<label style="display:block;margin:2px 0;cursor:pointer"><input type="checkbox" class="ce-case" style="width:auto" value="${E(n)}" ${noms.length === 1 ? "checked" : ""}> ${E(n)}</label>`).join("");
+      const majBoutons = () => { $("ce-voir").disabled = $("ce-importer").disabled = !cochees().length; };
+      $("ce-table").onchange = (e) => { if(e.target.id === "ce-tout") f.querySelectorAll(".ce-case").forEach(c => c.checked = e.target.checked); majBoutons(); };
+      majBoutons();
       if(!noms.length) notifierErreur(tj("engine/static/engine/js/index_7.js:87:40"));
     });
     $("ce-voir").onclick = (ev) => occupe(ev.currentTarget, async () => {
-      const r = await api("/api/connexions-externes/" + courante.id + "/apercu/?table=" + encodeURIComponent($("ce-table").value));
+      const r = await api("/api/connexions-externes/" + courante.id + "/apercu/?table=" + encodeURIComponent(cochees()[0]));   // aperçu de la première table cochée
       const cel = (t, v) => `<${t} style="text-align:left;padding:2px 8px;white-space:nowrap;border-bottom:1px solid var(--border)">${E(v)}</${t}>`;
       $("ce-apercu").innerHTML = `<table style="font-size:11px;border-collapse:collapse"><tr>${r.colonnes.map(c => cel("th", c)).join("")}</tr>` +
         r.lignes.slice(0, 5).map(l => `<tr>${l.map(v => cel("td", v)).join("")}</tr>`).join("") + "</table>";
     });
     $("ce-importer").onclick = (ev) => occupe(ev.currentTarget, async () => {
-      const res = await api("/api/connexions-externes/" + courante.id + "/importer/", {method: "POST", body: JSON.stringify({table: $("ce-table").value})});
+      const res = await api("/api/connexions-externes/" + courante.id + "/importer/", {method: "POST", body: JSON.stringify({tables: cochees()})});
       f.remove();
-      await _pollerImport(res.tache_id, res.nom_fichier);
+      await _pollerImports(res.taches);   // une tâche par table cochée : une notification + un bouton Annuler par table
     });
     choisir(null);
   }
@@ -378,7 +382,7 @@
       if(window.gyBoutonColonnesTable && slug) div.prepend(window.gyBoutonColonnesTable(slug));   // ▦ colonnes + types, après le ⓘ
       if(window.gyBoutonInfoTable) div.prepend(window.gyBoutonInfoTable(txt, detailPopup || detail));   // ⓘ à gauche (toujours en tête, avant ⤴)
       div.onclick = () => { modeVue = "table"; tableActive = slug; afficherTable(slug); rafraichirTables(); if(window.innerWidth <= 768) fermerSidebar(); };
-      liste.appendChild(div);
+      liste.appendChild(window.gyRangerEntreeTable ? window.gyRangerEntreeTable(div) : div);   // nom au-dessus, boutons en dessous
     };
     // Détail complet d'une table (lignes + colonnes) pour le popup ⓘ : lu dans la liste des tables déjà chargée.
     const detailTable = (slug, repli) => { const x = (typeof tables !== "undefined" ? tables : []).find(y => y.slug === slug); return x ? tj("engine/static/engine/js/index_1.js:527:67", {v1: x.nombre_lignes, v2: (x.champs || []).length, v3: ""}) : repli; };

@@ -853,6 +853,7 @@ def _dessiner_fond_page(cfg):
 
     def _peindre(canvas_, doc_rl):
         largeur, hauteur = doc_rl.pagesize
+        numero_ici = numeroter and not getattr(canvas_, "_gy_numero_differe", False)     # canvas qui numérote lui-même (« Page n / N ») : pas de numéro ici
         if couleur_fond != colors.white:
             canvas_.saveState()
             canvas_.setFillColor(couleur_fond)
@@ -876,7 +877,7 @@ def _dessiner_fond_page(cfg):
                 while len(_txt_pied) > 3 and canvas_.stringWidth(_txt_pied, _pol("normal"), 6.5 if largeur < 12 * cm else 8) > _place:
                     _txt_pied = _txt_pied[:-2].rstrip() + "…"
                 canvas_.drawCentredString(largeur / 2, y, _txt_pied)
-            if numeroter:
+            if numero_ici:
                 canvas_.drawRightString(largeur - 0.6 * cm, y, _ptf("engine/reports/_part_001.py:pdf:873:63", v1=doc_rl.page))
             canvas_.restoreState()
 

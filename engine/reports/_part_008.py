@@ -11,6 +11,8 @@ Blocs du corps (TYPES_BLOCS_SYNTHESE) :
   * rédaction    : commentaire (ce que la personne constate), explication (comment lire le résultat), à retenir (la conclusion) ;
   * analyse      : une carte de l'analyse (ou seulement certains de ses éléments : un graphique, un tableau…) + une légende facultative.
 Une carte est repérée par son titre (« Titre#n », n = rang parmi les titres identiques), un élément par son genre et son rang (t0, g1, p0…).
+Rubriques éditables (RUBRIQUES_SYNTHESE) : introduction, sommaire (vide = table des matières automatique), problématiques, objectifs, méthodologie,
+conclusion, recommandations — chacune avec son titre ; un bloc « analyse » porte en plus un commentaire propre (encadré sous l'analyse).
 Si l'analyse change et que la carte n'existe plus, le PDF le dit en une ligne au lieu d'échouer.
 """
 from engine.i18n import t as _pt, tf as _ptf
@@ -27,11 +29,15 @@ from ._part_001 import (  # noqa
 )
 from ._part_003 import _elements_kpis_table  # noqa
 from ._part_004 import _elements_dashboard_bi, _elements_analyses_donnees  # noqa
-from ._part_005 import _html, _tableau_simple, _decor_document, MAX_TITRE, MAX_TEXTE_BLOC, MAX_BLOCS  # noqa
+from ._part_005 import _html, _tableau_simple, _decor_document, MAX_TITRE, MAX_TEXTE_BLOC, MAX_BLOCS, bloc_verification  # noqa
+from . import _synthese_pro as _sp  # noqa
 from ._part_007 import (  # noqa
     SECTIONS_RAPPORT_GENERAL_IDS, sections_rapport_general, _styles_rg, _bloc_structure, _blocs_analyses, _skills_executes,
     _bloc_statistiques, _bloc_groupes, _bloc_anova, _bloc_factoriel, _bloc_series,
+    _theme_garde, _coordonnees_garde, _chemin_logo_garde, _table_des_matieres_rg, _DocRapportGeneral, _NIVEAUX_TITRES_RG,
 )
+from ._part_001 import _polices_entete, _hex_ou_repli  # noqa
+from ._page_garde import peintre_page_garde as _peintre_garde_syn  # noqa
 from ..vue_groupe import nom_vue as _nom_vue_syn, table_generale as _table_generale_syn  # noqa: E402
 from reportlab.lib.enums import TA_JUSTIFY  # noqa: E402
 from reportlab.platypus import KeepTogether, PageBreak, SimpleDocTemplate, Spacer  # noqa: E402
@@ -41,11 +47,15 @@ _log = _logging.getLogger(__name__)
 
 CONTEXTE_SYNTHESE = "courrier"          # entête officiel, cachet et signatures : les réglages des documents administratifs
 TYPE_SIGNATURE_SYNTHESE = "synthese"    # une signature réservée à certains types de documents ne s'imprime pas sur une synthèse
-TYPES_BLOCS_TEXTE = ("titre", "sous_titre", "paragraphe", "commentaire", "explication", "a_retenir", "liste", "tableau", "saut_page")
+RUBRIQUES_SYNTHESE = ("introduction", "sommaire", "problematique", "objectifs", "methodologie", "conclusion", "recommandations",
+                      "resume", "contexte", "limites", "glossaire", "references", "annexes")   # rubriques éditables du rapport manuel
+RUBRIQUES_EN_LISTE = frozenset({"problematique", "objectifs", "recommandations", "references"})   # une ligne = un point numéroté
+TYPES_BLOCS_TEXTE = ("titre", "sous_titre", "paragraphe", "commentaire", "explication", "a_retenir", "liste", "tableau", "saut_page") + RUBRIQUES_SYNTHESE
 TYPES_BLOCS_SYNTHESE = TYPES_BLOCS_TEXTE + ("analyse",)
 SECTIONS_SYNTHESE = tuple(i for i in SECTIONS_RAPPORT_GENERAL_IDS if i != "synthese")   # la synthèse automatique reste celle du rapport général
 SECTIONS_AVEC_BANDEAU = frozenset({"dashboards", "skills", "bi"})   # ces sections ouvrent chaque analyse par le bandeau de l'entreprise : jamais proposé comme contenu
 MAX_CARTE, MAX_ELEMENTS_BLOC, MAX_LEGENDE = 200, 60, 300
+_NIVEAUX_TITRES_RG.update({"SynSection": 0, "SynTitre": 0, "SynSousTitre": 1})   # titres du rapport manuel : signets et table des matières, comme le rapport général
 DUREE_CACHE_CATALOGUE = 300     # secondes : l'aperçu du catalogue n'est pas recalculé à chaque clic ; le PDF, lui, relit toujours les données actuelles
 MAX_ENTREES_CACHE = 24
 
@@ -78,10 +88,11 @@ def normaliser_corps_synthese(brut):
                 if isinstance(e, str) and _RE_ELEMENT.match(e) and e not in elements:
                     elements.append(e)
             blocs.append({"type": "analyse", "section": section, "carte": carte, "elements": elements[:MAX_ELEMENTS_BLOC],
-                          "legende": " ".join(str(b.get("legende") or "").split())[:MAX_LEGENDE], "avec_titre": b.get("avec_titre") is not False})
+                          "legende": " ".join(str(b.get("legende") or "").split())[:MAX_LEGENDE], "avec_titre": b.get("avec_titre") is not False,
+                          "commentaire": str(b.get("commentaire") or "").replace("\r\n", "\n").strip()[:MAX_TEXTE_BLOC]})
         else:
             texte = str(b.get("texte") or "").replace("\r\n", "\n").strip()[:MAX_TEXTE_BLOC]
-            if not texte and genre != "saut_page":
+            if not texte and genre not in ("saut_page", "sommaire"):      # un sommaire vide = sommaire automatique (table des matières navigable)
                 continue
             blocs.append({"type": genre, "texte": "" if genre == "saut_page" else texte})
         if len(blocs) >= MAX_BLOCS:
@@ -390,6 +401,10 @@ def _styles_synthese(couleurs):
                                     textColor=texte, spaceBefore=18, spaceAfter=6),
         "meta": ParagraphStyle("SynMeta", parent=base["Normal"], fontName=_pol("normal"), fontSize=9, leading=12, alignment=TA_CENTER,
                                textColor=colors.HexColor("#6b7280"), spaceAfter=12),
+        "rubrique": ParagraphStyle("SynSection", parent=base["Normal"], fontName=_pol("gras"), fontSize=13.5, leading=17, textColor=couleurs["accent"],
+                                   spaceBefore=16, spaceAfter=6, keepWithNext=1),
+        "rubrique_hors_table": ParagraphStyle("SynSommaireTitre", parent=base["Normal"], fontName=_pol("gras"), fontSize=13.5, leading=17,
+                                              textColor=couleurs["accent"], spaceBefore=16, spaceAfter=6, keepWithNext=1),
         "titre": ParagraphStyle("SynTitre", parent=base["Normal"], fontName=_pol("gras"), fontSize=12, leading=15, textColor=couleurs["accent"],
                                 spaceBefore=12, spaceAfter=5, keepWithNext=1),
         "sous_titre": ParagraphStyle("SynSousTitre", parent=base["Normal"], fontName=_pol("gras_italique"), fontSize=10.5, leading=14,
@@ -430,6 +445,23 @@ def _esc_syn(texte):
     return escape(str(texte))
 
 
+def _elements_rubrique(b, largeur, couleurs, styles, composeur):
+    """Rubrique éditable : son titre (repéré dans la table des matières), puis son texte. Problématiques, objectifs et recommandations : un point numéroté
+    par ligne. Sommaire : les lignes saisies, ou — si rien n'est saisi — la table des matières navigable du document."""
+    genre, texte = b["type"], b["texte"]
+    titre = _pt(f"engine/reports/_part_008.py:rubrique_{genre}")
+    if genre == "sommaire":
+        sortie = [Paragraph(_esc_syn(titre), styles["rubrique_hors_table"])]
+        if texte:
+            return sortie + [Paragraph(_html(l.strip()), styles["liste"]) for l in texte.split("\n") if l.strip()]
+        _t, aide, toc = _table_des_matieres_rg(composeur.st, largeur)
+        return sortie + [aide, Spacer(1, 0.2 * cm), toc]
+    sortie = [Paragraph(_esc_syn(titre), styles["rubrique"])]
+    if genre in RUBRIQUES_EN_LISTE:
+        return sortie + [Paragraph(_html(l.strip()), styles["liste"], bulletText=f"{i}.") for i, l in enumerate([x for x in texte.split("\n") if x.strip()], 1)]
+    return sortie + [Paragraph(_html(texte), styles["paragraphe"])]
+
+
 def _elements_bloc_texte(b, largeur, couleurs, styles):
     genre, texte = b["type"], b["texte"]
     if genre == "saut_page":
@@ -457,7 +489,204 @@ def _elements_bloc_analyse(b, composeur, styles):
     sortie = list(flowables)
     if b.get("legende"):
         sortie.append(Paragraph(_html(b["legende"]), styles["legende"]))
+    if b.get("commentaire"):      # commentaire propre à cette analyse, sous elle
+        sortie.append(_encadre("commentaire", b["commentaire"], composeur.largeur, composeur.couleurs, styles))
     return sortie
+
+
+class _DocSynthese(_sp.MixinLegendes, _DocRapportGeneral):
+    """Le document du rapport général, plus les listes de figures et de tableaux (légendes numérotées)."""
+
+
+def _canvas_pagination(entreprise):
+    """Canvas « Page n / N » : mêmes réglages que le pied de page commun (numérotation voulue ou non, couleur du texte, police)."""
+    cfg = getattr(entreprise, "configuration_ia", None)
+    numeroter = bool(getattr(cfg, "numeroter_pages_document", True)) if cfg is not None else False
+    couleur = _hex_ou_repli(getattr(cfg, "couleur_texte_document", None), colors.HexColor("#6b7280"))
+    return _sp.fabriquer_canvas(numeroter, couleur, _pol("normal"), lambda n, total: _ptf("engine/reports/_part_008.py:page_sur_total", v1=n, v2=total))
+
+
+def _libelle_classification(code):
+    return _pt(f"engine/reports/_part_008.py:classif_{code}") if code in ("public", "interne", "confidentiel", "restreint") else str(code or "")
+
+
+def _ligne_reference(synthese, final):
+    """« SYN-2026-0007 · v2 · Confidentiel » (version finalisée) ; brouillon : « v2 (brouillon) · Interne » (la référence n'existe qu'à la première finalisation)."""
+    version = synthese.version if (final and synthese.version) else (synthese.version or 0) + 1
+    morceaux = [synthese.reference] if synthese.reference else []
+    morceaux.append(f"v{version}" if final else _ptf("engine/reports/_part_008.py:version_brouillon", v1=version))
+    morceaux.append(_libelle_classification(synthese.classification))
+    return " · ".join(m for m in morceaux if m)
+
+
+def _entete_courant(canvas_, doc_rl, titre):
+    """Titre du rapport en haut à gauche des pages suivantes (la référence est déjà rappelée à droite par _decor_document)."""
+    largeur, hauteur = doc_rl.pagesize
+    texte = " ".join(str(titre).split())
+    police = _pol("normal")
+    place = largeur - doc_rl.leftMargin - doc_rl.rightMargin - 7.5 * cm       # la place restante à gauche de la référence
+    while len(texte) > 3 and canvas_.stringWidth(texte, police, 8.5) > place:
+        texte = texte[:-2].rstrip() + "…"
+    canvas_.saveState()
+    canvas_.setFont(police, 8.5)
+    canvas_.setFillColor(colors.Color(0.35, 0.35, 0.35))
+    canvas_.drawString(doc_rl.leftMargin, hauteur - 0.9 * cm, texte)
+    canvas_.restoreState()
+
+
+def _date_fr(valeur):
+    """Date ISO ou datetime -> jj/mm/aaaa (vide si absente)."""
+    if not valeur:
+        return ""
+    try:
+        from django.utils import timezone
+        from datetime import datetime
+        d = valeur if isinstance(valeur, datetime) else datetime.fromisoformat(str(valeur))
+        if timezone.is_aware(d):
+            d = d.astimezone(timezone.get_current_timezone())
+        return d.strftime("%d/%m/%Y")
+    except Exception:
+        return ""
+
+
+def _nom_membre_syn(membre):
+    return (membre.utilisateur.get_full_name() or membre.utilisateur.get_username() or "") if membre is not None else ""
+
+
+def _visa(membre, date):
+    nom = _nom_membre_syn(membre)
+    return f"{nom} — {_date_fr(date)}" if nom and date else ""
+
+
+def _elements_fiches(synthese, table, largeur, couleurs, styles, date_txt, auteur, final):
+    """Fiche de contrôle du document (référence, version, statut, classification, diffusion, circuit de relecture) puis traçabilité des données
+    (table, lignes, colonnes, date d'extraction, état des chiffres). Jamais d'erreur : un compteur illisible s'affiche « — »."""
+    base = styles["discret"]
+    s_titre = ParagraphStyle("SynFicheTitre", parent=styles["titre"], fontSize=11, spaceBefore=8, spaceAfter=3)
+    s_etiquette = ParagraphStyle("SynFicheEtiquette", parent=base, fontName=_pol("gras"), fontSize=8.5, textColor=couleurs["texte"], spaceAfter=0)
+    s_valeur = ParagraphStyle("SynFicheValeur", parent=base, fontSize=8.5, textColor=couleurs["texte"], spaceAfter=0)
+    version = synthese.version if (final and synthese.version) else (synthese.version or 0) + 1
+    p = lambda cle: _pt(f"engine/reports/_part_008.py:{cle}")      # noqa: E731
+    contenu = [
+        (p("fiche_reference"), synthese.reference or p("fiche_reference_attente")),
+        (p("fiche_version"), f"{version}" if final else _ptf("engine/reports/_part_008.py:version_brouillon", v1=version)),
+        (p("fiche_date"), date_txt),
+        (p("fiche_statut"), p("fiche_statut_finalisee") if final else p("fiche_statut_brouillon")),
+        (p("fiche_classification"), _libelle_classification(synthese.classification)),
+        (p("fiche_diffusion"), synthese.diffusion),
+        (p("fiche_redige"), f"{auteur} — {_date_fr(synthese.cree_le)}" if auteur else ""),
+        (p("fiche_relu"), _visa(synthese.relecteur if synthese.relecteur_id else None, synthese.relu_le)),
+        (p("fiche_approuve"), _visa(synthese.approbateur if synthese.approbateur_id else None, synthese.approuvee_le)),
+    ]
+    sortie = [_sp.fiche_controle(p("fiche_titre"), contenu, largeur, couleurs, s_titre, s_etiquette, s_valeur)]
+    nb_lignes = nb_colonnes = None
+    try:
+        nb_lignes = table.enregistrements_groupe.count()
+        nb_colonnes = table.champs.count()
+    except Exception:
+        _log.exception(_pt("engine/reports/_part_008.py:log_tracabilite"), getattr(table, "id", None))
+    donnees = [
+        (p("trace_table"), str(_nom_vue_syn(table) or "")),
+        (p("trace_lignes"), "—" if nb_lignes is None else f"{nb_lignes}"),
+        (p("trace_colonnes"), "—" if nb_colonnes is None else f"{nb_colonnes}"),
+        (p("trace_extraction"), date_txt),
+        (p("trace_etat"), p("trace_etat_figee") if final else p("trace_etat_provisoire")),
+    ]
+    sortie.append(_sp.fiche_controle(p("trace_titre"), donnees, largeur, couleurs, s_titre, s_etiquette, s_valeur))
+    return sortie
+
+
+def _genres_exposes(b, composeur):
+    """(figures, tableaux) d'un bloc « analyse » d'après les éléments choisis ; (0, 0) si la carte n'existe plus (le PDF le dit alors en une ligne)."""
+    try:
+        carte = next((c for c in composeur.cartes(b["section"]) if c["cle"] == b["carte"]), None)
+    except Exception:
+        return 0, 0
+    if carte is None:
+        return 0, 0
+    choisis = [e for e in carte["elements"] if not b["elements"] or e["id"] in b["elements"]]
+    return sum(1 for e in choisis if e["genre"] == "graphique"), sum(1 for e in choisis if e["genre"] == "tableau")
+
+
+def _genre_expose(b, composeur):
+    """Figure (le bloc contient un graphique), sinon Tableau (il contient un tableau), sinon None (texte seul : pas de légende numérotée)."""
+    k, m = _genres_exposes(b, composeur)
+    return _sp.GENRE_FIGURE if k else (_sp.GENRE_TABLEAU if m else None)
+
+
+def _listes_legendes(corps, composeur, largeur, styles):
+    """Liste des figures et liste des tableaux, à poser après le sommaire automatique : {« flowables », « figures », « tableaux »}, ou None s'il n'y a aucune légende."""
+    genres = [_genre_expose(b, composeur) for b in corps if b["type"] == "analyse"]
+    nb_fig, nb_tab = genres.count(_sp.GENRE_FIGURE), genres.count(_sp.GENRE_TABLEAU)
+    if not nb_fig and not nb_tab:
+        return None
+    entree = ParagraphStyle("SynListeEntree", parent=styles["paragraphe"], alignment=TA_LEFT, fontSize=9.5, leading=12.5, spaceAfter=0, leftIndent=0, firstLineIndent=0)
+    flowables = []
+    if nb_fig:
+        flowables += [Paragraph(_esc_syn(_pt("engine/reports/_part_008.py:liste_figures")), styles["rubrique_hors_table"]),
+                      _sp.ListeLegendes(_sp.NOTIF_FIGURE, entree)]
+    if nb_tab:
+        flowables += [Paragraph(_esc_syn(_pt("engine/reports/_part_008.py:liste_tableaux")), styles["rubrique_hors_table"]),
+                      _sp.ListeLegendes(_sp.NOTIF_TABLEAU, entree)]
+    return {"flowables": flowables}
+
+
+def _elements_bloc_analyse_pro(b, composeur, styles, exposes, source_txt):
+    """Le bloc « analyse » habituel, plus une légende numérotée (« Figure 3 — … », « Tableau 2 — … ») et la source des données. Le commentaire du bloc
+    passe après la légende. Texte seul ou carte disparue : le bloc habituel, inchangé."""
+    genre = _genre_expose(b, composeur)
+    if genre is None:
+        return _elements_bloc_analyse(b, composeur, styles)
+    flowables = _elements_bloc_analyse(dict(b, legende="", commentaire=""), composeur, styles)
+    exposes[genre] += 1
+    s_fig, s_tab, s_source = _sp.styles_legendes(styles["legende"], styles["discret"])
+    texte = (b.get("legende") or "").strip() or b["carte"].rsplit("#", 1)[0]
+    legende = _sp.legende_numerotee(genre, exposes[genre], texte, s_fig, s_tab, s_source, source=source_txt,
+                                    etiquette=_pt("engine/reports/_part_008.py:legende_figure" if genre == _sp.GENRE_FIGURE else "engine/reports/_part_008.py:legende_tableau"))
+    sortie = (legende + flowables) if genre == _sp.GENRE_TABLEAU else (flowables + legende)       # tableau : légende au-dessus ; figure : en dessous
+    if b.get("commentaire"):
+        sortie.append(_encadre("commentaire", b["commentaire"], composeur.largeur, composeur.couleurs, styles))
+    return sortie
+
+
+def _elements_rubrique_pro(b, largeur, couleurs, styles, composeur, listes):
+    """Les rubriques habituelles, plus : glossaire (tableau terme | définition), annexes (nouvelle page), listes des figures et des tableaux après le sommaire automatique."""
+    genre, texte = b["type"], b["texte"]
+    if genre == "glossaire" and "|" in texte:
+        titre = [Paragraph(_esc_syn(_pt("engine/reports/_part_008.py:rubrique_glossaire")), styles["rubrique"])]
+        entete = _pt("engine/reports/_part_008.py:glossaire_entete")
+        tableau = _sp.tableau_pro(entete + "\n" + texte, largeur, styles["cellule"], styles["cellule_tete"], couleurs["texte"], _html)
+        return titre + ([tableau] if tableau is not None else [])
+    elements = _elements_rubrique(b, largeur, couleurs, styles, composeur)
+    if genre == "annexes":
+        return [PageBreak()] + elements
+    if genre == "sommaire" and not texte and listes:
+        return elements + [Spacer(1, 0.3 * cm)] + listes["flowables"]
+    return elements
+
+
+def _elements_bloc_texte_pro(b, largeur, couleurs, styles):
+    """Les blocs de texte habituels ; le tableau saisi est mis en page à la norme (colonnes proportionnées, nombres à droite, ligne Total)."""
+    if b["type"] == "tableau":
+        tableau = _sp.tableau_pro(b["texte"], largeur, styles["cellule"], styles["cellule_tete"], couleurs["texte"], _html)
+        return [tableau] if tableau is not None else []
+    return _elements_bloc_texte(b, largeur, couleurs, styles)
+
+
+def _elements_historique(synthese, largeur, couleurs, styles):
+    """Historique des versions (finalisations et réouvertures, avec auteur et début de l'empreinte), à la fin du rapport."""
+    historique = synthese.historique if isinstance(synthese.historique, list) else []
+    lignes = []
+    for h in historique:
+        if not isinstance(h, dict):
+            continue
+        action = _pt("engine/reports/_part_008.py:histo_finalisee" if h.get("action") == "finalisee" else "engine/reports/_part_008.py:histo_rouverte")
+        lignes.append([f"v{h.get('version', '')}", _date_fr(h.get("date")), action, h.get("par", ""), (h.get("sha256") or "")[:16]])
+    if not lignes:
+        return []
+    p = lambda cle: _pt(f"engine/reports/_part_008.py:{cle}")      # noqa: E731
+    return _sp.tableau_historique(p("histo_titre"), [p("histo_version"), p("histo_date"), p("histo_action"), p("histo_auteur"), p("histo_empreinte")],
+                                  lignes, largeur, couleurs, styles["titre"], styles["cellule"], styles["cellule_tete"])
 
 
 def generer_pdf_synthese(synthese, final=False) -> bytes:
@@ -468,35 +697,78 @@ def generer_pdf_synthese(synthese, final=False) -> bytes:
     table = synthese.table
     _police_activer(entreprise)
     tampon = io.BytesIO()
-    pdf = SimpleDocTemplate(tampon, pagesize=A4, topMargin=1.5 * cm, bottomMargin=2 * cm, leftMargin=2 * cm, rightMargin=2 * cm,
-                            title=(synthese.titre or _nom_vue_syn(table) or "")[:100])
-    elements = []
-    _bandeau_entreprise(entreprise, pdf.width, elements, contexte=CONTEXTE_SYNTHESE, modele_entete_id=synthese.modele_entete_id,
-                        membre_entete_id=synthese.auteur_id, numero_entete="")
+    pdf = _DocSynthese(tampon, pagesize=A4, topMargin=2 * cm, bottomMargin=2 * cm, leftMargin=2 * cm, rightMargin=2 * cm,
+                             title=(synthese.titre or _nom_vue_syn(table) or "")[:100])
     couleurs = _couleurs_rapport(entreprise)
     styles = _styles_synthese(couleurs)
     date_txt = (synthese.finalisee_le if final and synthese.finalisee_le else timezone.now()).astimezone(timezone.get_current_timezone()).strftime("%d/%m/%Y")
     titre = (synthese.titre or "").strip()
+    # EN-TÊTE DU RAPPORT GÉNÉRAL : page de garde (logo, titre, thème de l'entreprise), puis bandeau de l'entreprise (contexte « ia »), décor de page identique.
+    cfg = getattr(entreprise, "configuration_ia", None)
+    couleurs_garde, nom_garde = _theme_garde(entreprise, couleurs)
+    auteur = ""
+    if synthese.auteur_id:
+        auteur = (synthese.auteur.utilisateur.get_full_name() or synthese.auteur.utilisateur.get_username() or "")
+    garde = _peintre_garde_syn(
+        couleurs=couleurs_garde, polices=_polices_entete(), nom_entreprise=nom_garde, coordonnees=_coordonnees_garde(entreprise),
+        chemin_logo=_chemin_logo_garde(entreprise), libelle_type=_pt("engine/reports/_part_008.py:garde_type"),
+        intitule=titre or str(_nom_vue_syn(table) or ""), note=_ligne_reference(synthese, final),
+        reperes=[(_pt("engine/reports/_part_007.py:pdf:garde_date"), date_txt),
+                 (_pt("engine/reports/_part_008.py:garde_table"), str(_nom_vue_syn(table) or "")),
+                 (_pt("engine/reports/_part_008.py:garde_auteur"), auteur or "—")],
+        pied=(getattr(cfg, "texte_pied_page_document", "") or "").strip(),
+        couleur_fond=_hex_ou_repli(getattr(cfg, "couleur_fond_document", None), colors.white))
+    ligne_ref = _ligne_reference(synthese, final)
+    _p1, suivantes_base = _decor_document(entreprise, not final, reference=ligne_ref)     # pages suivantes : décor habituel (+ filigrane brouillon) + rappel en haut à droite
+
+    def suivantes(canvas_, doc_rl):
+        suivantes_base(canvas_, doc_rl)
+        _entete_courant(canvas_, doc_rl, titre or str(_nom_vue_syn(table) or ""))        # et le titre du rapport en haut à gauche
+
+    def premiere(canvas_, doc_rl):
+        garde(canvas_, doc_rl)
+        if not final:
+            largeur_p, hauteur_p = doc_rl.pagesize
+            canvas_.saveState()
+            canvas_.setFillColor(colors.Color(0.5, 0.5, 0.5, alpha=0.16))
+            canvas_.setFont(_pol("gras"), 84)
+            canvas_.translate(largeur_p / 2, hauteur_p / 2)
+            canvas_.rotate(45)
+            canvas_.drawCentredString(0, 0, _pt("engine/reports/_part_005.py:filigrane_brouillon"))
+            canvas_.restoreState()
+
+    elements = [Spacer(1, 1), PageBreak()]          # la page 1 est entièrement peinte par `garde`
+    _bandeau_entreprise(entreprise, pdf.width, elements, contexte="ia")
     if titre:
         elements.append(Paragraph(f"<u>{_esc_syn(titre.upper())}</u>", styles["titre_doc"]))
     elements.append(Paragraph(_esc_syn(_ptf("engine/reports/_part_008.py:meta", v1=_nom_vue_syn(table), v2=date_txt)), styles["meta"]))
     composeur = _Composeur(table)
-    for b in normaliser_corps_synthese(synthese.corps):
+    corps_normalise = normaliser_corps_synthese(synthese.corps)
+    elements += _elements_fiches(synthese, composeur.table, pdf.width, couleurs, styles, date_txt, auteur, final)      # contrôle du document + traçabilité des données
+    exposes = {_sp.GENRE_FIGURE: 0, _sp.GENRE_TABLEAU: 0}
+    listes = _listes_legendes(corps_normalise, composeur, pdf.width, styles)
+    source_txt = _ptf("engine/reports/_part_008.py:source_donnees", v1=_nom_vue_syn(table), v2=date_txt)
+    for b in corps_normalise:
         try:
             if b["type"] == "analyse":
-                elements += _elements_bloc_analyse(b, composeur, styles)
+                elements += _elements_bloc_analyse_pro(b, composeur, styles, exposes, source_txt)
+            elif b["type"] in RUBRIQUES_SYNTHESE:
+                elements += _elements_rubrique_pro(b, pdf.width, couleurs, styles, composeur, listes)
             else:
-                elements += _elements_bloc_texte(b, pdf.width, couleurs, styles)
+                elements += _elements_bloc_texte_pro(b, pdf.width, couleurs, styles)
         except Exception:
             _log.exception(_pt("engine/reports/_part_008.py:log_bloc"), b.get("type"), b.get("carte", ""))
+    elements += _elements_historique(synthese, pdf.width, couleurs, styles)
     bloc_signature = []
     _bloc_cachet_simple(entreprise, bloc_signature, contexte=CONTEXTE_SYNTHESE)
     _bloc_signatures_pied(entreprise, bloc_signature, contexte=CONTEXTE_SYNTHESE, largeur_max=pdf.width, type_document=TYPE_SIGNATURE_SYNTHESE,
                           detail=True, mention="", date_txt=date_txt)
     if bloc_signature:
         elements.append(KeepTogether(bloc_signature))
-    premiere, suivantes = _decor_document(entreprise, not final)
-    pdf.build(elements, onFirstPage=premiere, onLaterPages=suivantes)
+    url_verif = getattr(synthese, "_url_verification", "") if final else ""
+    if url_verif and synthese.reference:           # QR de vérification (même page publique que les documents administratifs émis)
+        elements.append(bloc_verification(url_verif, synthese.reference, pdf.width, couleurs["texte"]))
+    pdf.multiBuild(elements, onFirstPage=premiere, onLaterPages=suivantes, canvasmaker=_canvas_pagination(entreprise))     # plusieurs passes : numéros de page exacts dans les listes
     tampon.seek(0)
     return tampon.read()
 

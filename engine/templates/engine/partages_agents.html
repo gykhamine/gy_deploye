@@ -127,12 +127,12 @@ async function changerType(){
   try {
     let items = [];
     if(type === "table"){
-      const r = await fetch("/api/tables/?systeme=1");
+      const r = await fetch("/api/tables/?systeme=1&groupes=1");
       const d = await r.json();
       items = (d.tables || []).map(t => ({id: t.id, nom: t.nom}));
     } else if(type === "dashboard"){
       // Récupérer tous les tableaux de toutes les tables
-      const rt = await fetch("/api/tables/?systeme=1");
+      const rt = await fetch("/api/tables/?systeme=1&groupes=1");
       const dt = await rt.json();
       const reponses = await Promise.all((dt.tables || []).map(async t => {   // en parallèle : les tables système sont nombreuses
         try { return [t, await (await fetch(`/api/tables/${t.id}/tableaux-bord-bi/`)).json()]; } catch(e) { return [t, {}]; }

@@ -225,6 +225,8 @@ urlpatterns = [
     path("api/tables/<int:table_id>/syntheses/<int:synthese_id>/pdf/", views_syntheses.api_synthese_pdf, name="api_synthese_pdf"),
     path("api/tables/<int:table_id>/syntheses/<int:synthese_id>/finaliser/", views_syntheses.api_synthese_finaliser, name="api_synthese_finaliser"),
     path("api/tables/<int:table_id>/syntheses/<int:synthese_id>/rouvrir/", views_syntheses.api_synthese_rouvrir, name="api_synthese_rouvrir"),
+    path("api/tables/<int:table_id>/syntheses/<int:synthese_id>/relire/", views_syntheses.api_synthese_relire, name="api_synthese_relire"),
+    path("api/tables/<int:table_id>/syntheses/<int:synthese_id>/approuver/", views_syntheses.api_synthese_approuver, name="api_synthese_approuver"),
     path("api/tables/<int:table_id>/syntheses/<int:synthese_id>/archiver/", views_syntheses.api_synthese_archiver, name="api_synthese_archiver"),
     path("tables/<int:table_id>/modules/", views_modules.vue_modules, name="vue_modules"),
     path("modules/", views_modules.vue_modules_courant, name="vue_modules_courant"),
@@ -383,6 +385,7 @@ urlpatterns = [
     path("api/tokens/configurer/", views.api_tokens_configurer, name="api_tokens_configurer"),
     path("api/tokens/reinitialiser/", views.api_tokens_reinitialiser, name="api_tokens_reinitialiser"),
     path("api/import/<int:tache_id>/statut/", views.api_statut_import, name="api_statut_import"),
+    path("api/import/<int:tache_id>/annuler/", views.api_annuler_import, name="api_annuler_import"),
     path("api/taches-actives/", views.api_taches_actives, name="api_taches_actives"),
 
     # ── Connexions bases de données externes (PostgreSQL/MySQL/SQL Server/Oracle/MongoDB) ──

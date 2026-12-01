@@ -497,7 +497,7 @@ def api_statut_import(request, tache_id):
         "source":     tache.source,
         "nom_fichier": tache.nom_fichier,
         "erreur":     tache.erreur,
-        "fini":       tache.statut in ("termine", "echec"),
+        "fini":       tache.statut in ("termine", "echec", "annule"),
         "groupe_id":  tache.groupe_id,
     }
     if tache.statut == "termine" and tache.table:
@@ -505,6 +505,21 @@ def api_statut_import(request, tache_id):
     if tache.statut == "termine" and tache.groupe_id:
         data["groupe"] = _serialiser_groupe_tables(tache.groupe)
     return JsonResponse(data)
+
+
+@login_required
+@require_http_methods(["POST"])
+def api_annuler_import(request, tache_id):
+    """Annule un import en cours (fichier ou base externe). Le statut « annule » est lu par le worker à chaque
+    rappel de progression : il s'arrête et la transaction en cours est annulée."""
+    from django.utils import timezone
+    entreprise = _entreprise_courante(request)
+    tache = get_object_or_404(TacheImport, id=tache_id, entreprise=entreprise)
+    nb = TacheImport.objects.filter(id=tache.id, statut__in=("en_attente", "en_cours")).update(
+        statut="annule", termine_le=timezone.now(), erreur="")
+    if not nb:
+        return JsonResponse({"diagnostic": "", "erreur": _gt("engine/views/_part_009.py:annuler_import_deja_fini")}, status=409)
+    return JsonResponse({"diagnostic": "", "ok": True, "tache_id": tache.id, "statut": "annule", "fini": True})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -669,6 +684,17 @@ def api_connexion_externe_importer(request, connexion_id):
         corps = json.loads(request.body or "{}")
     except json.JSONDecodeError:
         corps = {}
+    noms = [str(n).strip() for n in (corps.get("tables") or []) if str(n).strip()]   # plusieurs tables cochées : une tâche (donc une table) par table distante
+    if noms:
+        taches = []
+        for nom_t in dict.fromkeys(noms):
+            tache = TacheImport.objects.create(
+                entreprise=entreprise, utilisateur=request.user, source=TacheImport.SOURCE_BASE_EXTERNE,
+                nom_fichier=f"{connexion.nom} — {nom_t}", connexion_externe=connexion, table_distante=nom_t, statut="en_attente",
+            )
+            _taches.synchroniser_connexion_externe_async.delay(tache.id, connexion.id, nom_t)
+            taches.append({"tache_id": tache.id, "nom_fichier": tache.nom_fichier})
+        return JsonResponse({"taches": taches}, status=202)
     nom_table = (corps.get("table") or "").strip()
     if not nom_table:
         return JsonResponse({"erreur": t("engine/views/_part_009.py:489:41")}, status=400)

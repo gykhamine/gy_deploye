@@ -44,6 +44,14 @@ def api_widget_bi_detail(request, widget_id):
         except ValueError as e:
             return JsonResponse({"erreur": str(e)}, status=400)
 
+    # Couleur du texte d'un KPI ou d'une zone de texte libre (même validation ; "" = couleur du thème). Mise en forme pure.
+    if "couleur_texte" in corps and widget.type_widget in ("kpi", "texte"):
+        from ..couleur_colonne import normaliser_couleur
+        try:
+            widget.couleur_texte = normaliser_couleur(corps["couleur_texte"])
+        except ValueError as e:
+            return JsonResponse({"erreur": str(e)}, status=400)
+
     # Zone de texte : édition du contenu/style, jamais de recalcul (rien à
     # calculer — voir tableau_bord_bi.calculer_widget).
     if widget.type_widget == "texte":

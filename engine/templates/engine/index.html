@@ -302,7 +302,7 @@
         <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px">
           <div style="flex:1">
             <label style="font-size:11px;color:var(--muted)">{% t "engine/templates/engine/index.html:280:62" %}</label>
-            <input id="modal-prompt-timeout-execution" type="number" min="1" value="30">
+            <input id="modal-prompt-timeout-execution" type="number" min="1" value="1000">
           </div>
           <div style="flex:1">
             <label style="font-size:11px;color:var(--muted)">{% t "engine/templates/engine/index.html:284:62" %}</label>
@@ -592,6 +592,13 @@
       <div id="import-nom-fichier" style="padding:8px 10px;background:var(--fond-sombre,#0f1216);border:1px solid var(--border);border-radius:6px;font-size:13px;word-break:break-all">—</div>
     </div>
 
+    <!-- Nom de la table (modifiable avant l'import) et nombre de lignes : une rangée par table à créer (un onglet Excel coché = une table) -->
+    <div class="champ-item" id="import-champ-noms" style="margin-bottom:12px;display:none">
+      <label>{% t "engine/templates/engine/index.html:import_nom_table" %}</label>
+      <div id="import-noms-lignes"></div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">{% t "engine/templates/engine/index.html:import_nom_table_aide" %}</div>
+    </div>
+
     <!-- Export de la plateforme (JSON / Excel avec manifeste) ou JSON ordinaire : table native / indépendante -->
     <div id="import-bloc-fidele" style="display:none;margin-bottom:12px;padding:10px;background:var(--fond-sombre,#0f1216);border:1px solid var(--border);border-radius:6px;font-size:12px">
       <div id="import-fidele-titre" style="font-weight:600;margin-bottom:4px"></div>
@@ -605,9 +612,10 @@
     <!-- Champ : feuille Excel (caché pour CSV) -->
     <div class="champ-item" id="import-champ-feuille" style="margin-bottom:12px;display:none">
       <label>{% t "engine/templates/engine/index.html:557:14" %}</label>
-      <select id="import-feuille">
+      <select id="import-feuille" style="display:none">
         <option value="">{% t "engine/templates/engine/index.html:559:26" %}</option>
       </select>
+      <div id="import-feuilles-cases" style="max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:6px 10px;display:none"></div>
       <div style="font-size:11px;color:var(--muted);margin-top:4px">{% t "engine/templates/engine/index.html:561:69" %}</div>
     </div>
 

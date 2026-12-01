@@ -211,13 +211,27 @@ def _action(request, table_id, synthese_id, fonction, **options):
 @login_required
 @require_http_methods(["POST"])
 def api_synthese_finaliser(request, table_id, synthese_id):
-    return _action(request, table_id, synthese_id, _syn.finaliser)
+    from django.urls import reverse
+    return _action(request, table_id, synthese_id, _syn.finaliser,
+                   construire_url=lambda code: request.build_absolute_uri(reverse("engine:verifier_document", args=[code])))     # adresse du QR
 
 
 @login_required
 @require_http_methods(["POST"])
 def api_synthese_rouvrir(request, table_id, synthese_id):
     return _action(request, table_id, synthese_id, _syn.rouvrir)
+
+
+@login_required
+@require_http_methods(["POST"])
+def api_synthese_relire(request, table_id, synthese_id):
+    return _action(request, table_id, synthese_id, _syn.relire)
+
+
+@login_required
+@require_http_methods(["POST"])
+def api_synthese_approuver(request, table_id, synthese_id):
+    return _action(request, table_id, synthese_id, _syn.approuver)
 
 
 @login_required

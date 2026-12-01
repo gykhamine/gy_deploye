@@ -137,7 +137,7 @@ def modules_modele_ia_a_jour(chaine) -> str:
         return ", ".join(sorted(DEFAULT_MODULES_AUTORISES_MODELE_IA))
     return chaine
 
-TIMEOUT_SECONDES = 120  # valeur par defaut si aucune configuration par table n'est fournie
+TIMEOUT_SECONDES = 1000  # valeur par defaut si aucune configuration par table n'est fournie
 
 
 def parse_modules_autorises(chaine: str, defaut: set) -> set:

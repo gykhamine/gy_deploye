@@ -33,6 +33,19 @@
     <button style="width:100%;margin-bottom:4px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px" id="btn-ajouter-texte">{% t "engine/templates/engine/dashboard_bi.html:34:161" %}</button>
   </div>
 
+  <div style="border-top:1px solid var(--border);padding:8px 10px 4px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em" class="edition-seule" title="{% t "engine/templates/engine/dashboard_bi.html:sb_fond_aide" %}">{% t "engine/templates/engine/dashboard_bi.html:sb_fond_titre" %}</div>
+  <div style="padding:6px 10px" class="edition-seule">
+    <input type="file" id="fichier-fond" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none">
+    <button style="width:100%;margin-bottom:4px" id="btn-fond-choisir" title="{% t "engine/templates/engine/dashboard_bi.html:sb_fond_aide" %}">{% t "engine/templates/engine/dashboard_bi.html:sb_fond_choisir" %}</button>
+    <select id="sel-fond-ajustement" style="width:100%;margin-bottom:4px;font-size:12px;display:none">
+      <option value="remplir">{% t "engine/templates/engine/dashboard_bi.html:sb_fond_remplir" %}</option>
+      <option value="ajuster">{% t "engine/templates/engine/dashboard_bi.html:sb_fond_ajuster" %}</option>
+      <option value="etirer">{% t "engine/templates/engine/dashboard_bi.html:sb_fond_etirer" %}</option>
+      <option value="mosaique">{% t "engine/templates/engine/dashboard_bi.html:sb_fond_mosaique" %}</option>
+    </select>
+    <button class="danger" style="width:100%;margin-bottom:4px;font-size:12px;display:none" id="btn-fond-retirer">{% t "engine/templates/engine/dashboard_bi.html:sb_fond_retirer" %}</button>
+  </div>
+
   <div style="border-top:1px solid var(--border);padding:8px 10px 4px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em" class="edition-seule">{% t "engine/templates/engine/dashboard_bi.html:38:174" %}</div>
   <div style="padding:6px 10px" class="edition-seule">
     <button style="width:100%;margin-bottom:4px" id="btn-nouveau-kpi">{% t "engine/templates/engine/dashboard_bi.html:40:71" %}</button>
@@ -445,11 +458,11 @@ async function init(){
     const [dataTableaux, dataGraphiques, dataTables] = await Promise.all([
       api(`/api/tables/${TABLE_ID}/tableaux-bord-bi/`),
       LECTURE_SEULE ? Promise.resolve({graphiques: []}) : api(`/api/graphiques-bi/`),   // le catalogue ne sert qu'à éditer
-      api(`/api/tables/?systeme=1`).catch(() => ({tables: []})),                                    // colonnes du filtre : facultatif
+      api(`/api/tables/?systeme=1&groupes=1`).catch(() => ({tables: []})),                                    // colonnes du filtre : facultatif
     ]);
     TABLEAUX = dataTableaux.tableaux_bord_bi;
     GRAPHIQUES = dataGraphiques.graphiques;
-    const table = dataTables.tables.find(t => t.id === TABLE_ID);
+    const table = dataTables.tables.find(t => t.id === TABLE_ID || (t.parties_ids || []).includes(TABLE_ID));
     CHAMPS_TABLE = table ? table.champs.concat(LECTURE_SEULE ? [] : champsIdentifiants(table)) : [];
     // Table non exposée au client : ses colonnes ne lui sont pas listées, donc pas de filtre croisé à proposer.
     if(LECTURE_SEULE && !CHAMPS_TABLE.length){ const barre = document.getElementById("barre-filtre"); if(barre) barre.style.display = "none"; }
@@ -490,6 +503,65 @@ async function selectionnerTableau(id){
   demarrerAutoRefresh();
 }
 
+// ── Image de fond du canevas (comme dans Power BI) ───────────────────────────────────────────────────────
+// L'image vit dans TABLEAU_ACTIF.image_fond (data URL). Tant qu'elle est posée, #canevas porte la classe « canevas-image » : seules les CARTES
+// (cadre et en-tête des graphiques, KPI et textes libres) deviennent transparentes (voir app.css) ; le dessin du graphique reste inchangé.
+const FOND_TAILLES = {remplir: ["cover", "no-repeat"], ajuster: ["contain", "no-repeat"], etirer: ["100% 100%", "no-repeat"], mosaique: ["auto", "repeat"]};
+function appliquerFondCanevas(){
+  const canevas = document.getElementById("canevas"), img = (TABLEAU_ACTIF && TABLEAU_ACTIF.image_fond) || "";
+  canevas.classList.toggle("canevas-image", !!img);
+  if(img){
+    const [taille, repete] = FOND_TAILLES[TABLEAU_ACTIF.fond_ajustement] || FOND_TAILLES.remplir;
+    canevas.style.backgroundImage = `url("${img}")`;
+    canevas.style.backgroundSize = taille; canevas.style.backgroundRepeat = repete; canevas.style.backgroundPosition = "center";
+  } else { canevas.style.backgroundImage = canevas.style.backgroundSize = canevas.style.backgroundRepeat = canevas.style.backgroundPosition = ""; }
+  const sel = document.getElementById("sel-fond-ajustement"), bRet = document.getElementById("btn-fond-retirer");
+  if(sel){ sel.style.display = img ? "" : "none"; sel.value = (TABLEAU_ACTIF && TABLEAU_ACTIF.fond_ajustement) || "remplir"; }
+  if(bRet) bRet.style.display = img ? "" : "none";
+}
+// Image choisie -> réduite dans le navigateur (le serveur n'accepte que du texte base64 de 2 Mo au plus) puis envoyée en JPEG.
+function reduireImageFond(fichier){
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(fichier), im = new Image();
+    im.onerror = () => { URL.revokeObjectURL(url); ko(new Error("lecture")); };
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      for(const cote of [1920, 1600, 1280, 1024, 800]){
+        const k = Math.min(1, cote / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+        const g = c.getContext("2d"); g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        const data = c.toDataURL("image/jpeg", 0.85);
+        if(data.length <= 1900000) return ok(data);
+      }
+      ko(new Error("lourde"));
+    };
+    im.src = url;
+  });
+}
+async function enregistrerFond(corps){
+  const r = await api(`/api/tableaux-bord-bi/${TABLEAU_ACTIF.id}/`, {method: "PATCH", body: JSON.stringify(corps)});
+  const tb = r.tableau_bord_bi || {};
+  TABLEAU_ACTIF.image_fond = tb.image_fond || ""; TABLEAU_ACTIF.fond_ajustement = tb.fond_ajustement || "remplir";
+  appliquerFondCanevas();
+}
+document.getElementById("btn-fond-choisir").onclick = () => { if(TABLEAU_ACTIF) document.getElementById("fichier-fond").click(); };
+document.getElementById("fichier-fond").onchange = async (ev) => {
+  const f = ev.target.files && ev.target.files[0]; ev.target.value = "";
+  if(!f || !TABLEAU_ACTIF) return;
+  let data;
+  try { data = await reduireImageFond(f); }
+  catch(e){ toast(tj("engine/templates/engine/dashboard_bi.html:js:" + (e && e.message === "lourde" ? "fond_trop_lourde" : "fond_illisible")), true); return; }
+  try { await enregistrerFond({image_fond: data}); toast(tj("engine/templates/engine/dashboard_bi.html:js:fond_enregistre")); } catch(e){ /* api() a déjà signalé l'erreur */ }
+};
+document.getElementById("sel-fond-ajustement").onchange = async (ev) => {
+  if(!TABLEAU_ACTIF) return;
+  try { await enregistrerFond({fond_ajustement: ev.target.value}); } catch(e){ appliquerFondCanevas(); }
+};
+document.getElementById("btn-fond-retirer").onclick = async () => {
+  if(!TABLEAU_ACTIF) return;
+  try { await enregistrerFond({image_fond: ""}); toast(tj("engine/templates/engine/dashboard_bi.html:js:fond_retiree")); } catch(e){}
+};
+
 // ── Rendu du canevas ─────────────────────────────────────────────────────
 // Espace intérieur du conteneur (marges constantes déduites) : le canevas ne le dépasse jamais, quelle que soit la taille de l'écran.
 function espaceCanevas(){
@@ -508,6 +580,7 @@ function cellWidth(){
 function renderCanevasVide(){
   const canevas = document.getElementById("canevas");
   canevas.classList.add("canevas-vide");
+  appliquerFondCanevas();
   canevas.style.minHeight = "";
   canevas.innerHTML = `<div class="vide-canevas"><div>${tj("engine/templates/engine/dashboard_bi.html:js:494:56")}<br>
     <button type="button" id="btn-vide-creer" class="principal edition-seule" style="margin-top:12px;padding:6px 14px">${tj("engine/templates/engine/dashboard_bi.html:js:495:121")}</button></div></div>`;
@@ -552,6 +625,7 @@ function renderCanevas(){
   }
   const gardeesEls = new Set(gardees.values());
   Array.from(canevas.childNodes).forEach(n => { if(!gardeesEls.has(n)) n.remove(); });
+  appliquerFondCanevas();
   if(!TABLEAU_ACTIF){ renderCanevasVide(); return; }
   const widgets = TABLEAU_ACTIF.widgets || [];
   if(!widgets.length){   // tableau par défaut encore vide : pas de canevas affiché, seulement l'invitation
@@ -583,6 +657,27 @@ function appliquerCouleurWidgetDOM(div, w){
   const titre = ent.querySelector(".widget-titre"); if(titre) titre.style.color = c ? GYCouleur.texteSur(c) : "";
   ["Top", "Right", "Bottom"].forEach(cote => { div.style["border" + cote + "Color"] = c; });
   if(!div.classList.contains("widget-bi-kpi")) div.style.borderLeftColor = c;   // le bord gauche d'un KPI garde sa couleur d'état
+  appliquerCouleurTexteWidgetDOM(div, w);
+}
+// Couleur du TEXTE d'un KPI ou d'une zone de texte libre (bouton « Aa » de l'en-tête) : évite le conflit avec l'image de fond.
+// Sans couleur choisie, le texte garde celle du thème. Les couleurs d'état (▲▼, badge) restent celles de leur sens. PATCH /api/widgets-bi/<id>/ {couleur_texte}.
+function appliquerCouleurTexteWidgetDOM(div, w){
+  if(w.type_widget !== "kpi" && w.type_widget !== "texte") return;
+  const c = w.couleur_texte || "";
+  if(c) div.style.setProperty("--couleur-texte-widget", c); else div.style.removeProperty("--couleur-texte-widget");
+  div.classList.toggle("texte-colore", !!c);
+  const titre = div.querySelector(".widget-entete .widget-titre"); if(titre && c) titre.style.color = c;
+}
+async function choisirCouleurTexteWidget(w){
+  const nom = w.titre || (w.type_widget === "kpi" ? ((kpiDuWidget(w) || {}).nom || "KPI") : "");
+  const couleur = await GYCouleur.choisir({titre: tj("engine/templates/engine/dashboard_bi.html:js:couleur_texte_fenetre", {v1: nom}), valeur: w.couleur_texte, apercu: nom || tj("engine/templates/engine/dashboard_bi.html:js:couleur_texte_apercu"), alpha: false});
+  if(couleur === null) return;
+  try {
+    const r = await api(`/api/widgets-bi/${w.id}/`, {method: "PATCH", body: JSON.stringify({couleur_texte: couleur})});
+    w.couleur_texte = (r.widget && r.widget.couleur_texte) || "";
+    const div = document.querySelector(`.widget-bi[data-id="${w.id}"]`);
+    if(div) appliquerCouleurWidgetDOM(div, w);   // remet d'abord la couleur de l'en-tête, puis celle du texte
+  } catch(e){ /* api() a déjà signalé l'erreur */ }
 }
 async function choisirCouleurWidget(w){
   const couleur = await GYCouleur.choisir({titre: tj("engine/templates/engine/dashboard_bi.html:js:570:52") + (w.titre || (w.graphique && w.graphique.nom) || "widget") + " »", valeur: w.couleur, apercu: w.titre || tj("engine/templates/engine/dashboard_bi.html:js:570:183")});
@@ -610,6 +705,13 @@ function construireWidgetDOM(w, cw){
     b.onclick = (ev) => { ev.stopPropagation(); choisirCouleurWidget(w); };
     b.onpointerdown = (ev) => ev.stopPropagation();   // un clic sur le bouton ne lance pas le glisser-déposer de l'en-tête
     ent.insertBefore(b, ent.querySelector(".btn-supprimer-widget"));
+    if(w.type_widget === "kpi" || w.type_widget === "texte"){
+      const bt = document.createElement("button");
+      bt.className = "btn-couleur-texte-widget edition-seule"; bt.title = tj("engine/templates/engine/dashboard_bi.html:js:couleur_texte_bouton"); bt.textContent = "Aa";
+      bt.onclick = (ev) => { ev.stopPropagation(); choisirCouleurTexteWidget(w); };
+      bt.onpointerdown = (ev) => ev.stopPropagation();
+      ent.insertBefore(bt, ent.querySelector(".btn-supprimer-widget"));
+    }
   }
   appliquerCouleurWidgetDOM(div, w);
   return div;
@@ -809,7 +911,7 @@ function brancherDragEtResize(div, w){
 async function suivreWidget(id){
   if(POLLING.has(id)) return;
   POLLING.add(id);
-  const MAX_TENTATIVES = 30; // ~30s
+  const MAX_TENTATIVES = 1300; // ~1040 s (0,8 s x 1300) : couvre le délai d'exécution de 1000 s par table
   let tentatives = 0;
   try {
     while(true){

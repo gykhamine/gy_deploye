@@ -509,6 +509,13 @@ body.page-dashboard_bi{--bg:#000000;--panel:#0a0a0a;--border:#2a2a2a;--text:#4aa
   body.page-dashboard_bi .widget-bi:hover .poignee-resize{background:linear-gradient(135deg,transparent 50%,var(--accent) 50%,var(--accent) 60%,transparent 60%)}
 
   body.page-dashboard_bi #canevas.canevas-vide{border:none;background:none}
+  /* Image de fond posée : SEULES les cartes deviennent transparentes (cadre, ombre, en-tête) ; le dessin du graphique reste tel quel. Une couleur de carte choisie (🎨) reste prioritaire (style en ligne). */
+  body.page-dashboard_bi #canevas.canevas-image .widget-bi{background:transparent;box-shadow:none;border-top-color:transparent;border-right-color:transparent;border-bottom-color:transparent}
+  body.page-dashboard_bi #canevas.canevas-image .widget-bi:not(.widget-bi-kpi){border-left-color:transparent}
+  body.page-dashboard_bi #canevas.canevas-image .widget-bi .widget-entete{background:transparent;border-bottom-color:transparent}
+  /* Couleur de texte choisie (bouton Aa) : valeur du KPI, unité, objectif, textes libres ; les couleurs d'état (▲▼, badge) gardent leur sens. */
+  body.page-dashboard_bi .widget-bi.texte-colore .kpi-valeur,body.page-dashboard_bi .widget-bi.texte-colore .kpi-unite,body.page-dashboard_bi .widget-bi.texte-colore .kpi-objectif,body.page-dashboard_bi .widget-bi.texte-colore .kpi-etat-vide,
+  body.page-dashboard_bi .widget-bi.texte-colore .widget-texte-titre,body.page-dashboard_bi .widget-bi.texte-colore .widget-texte-sous-titre,body.page-dashboard_bi .widget-bi.texte-colore .widget-texte-paragraphe{color:var(--couleur-texte-widget)}
   body.page-dashboard_bi #canevas.canevas-vide .vide-canevas{position:static;padding:40px 20px}
   body.page-dashboard_bi .vide-canevas{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;text-align:center;padding:20px}
 
@@ -934,6 +941,11 @@ body.page-index .item-table .gy-cols-table{padding:0 6px;margin-right:6px;font-s
   body.page-index .item-table[data-perso] .n{color:inherit;opacity:.75}
   body.page-index .item-table[data-perso] .gy-info-table, body.page-index .item-table[data-perso] .gy-cols-table, body.page-index .item-table[data-perso] .gy-app-table{color:inherit;border-color:currentColor}
   body.page-index .item-table .gy-app-table{padding:0 6px;margin-right:6px;font-size:12px;line-height:1.4;background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--accent)}
+  /* Liste des tables : nom complet lisible au-dessus, boutons en dessous */
+  body.page-index .item-table{white-space:normal;overflow:visible;text-overflow:clip}
+  body.page-index .item-table .item-nom{white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.35}
+  body.page-index .item-table .item-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+  body.page-index .item-table .item-actions button{float:none !important;margin:0 !important}
 #gy-info-table-popup.gy-popup-colonnes{max-height:min(60vh,420px);overflow-y:auto}
 #gy-info-table-popup .gy-cols-liste{border-collapse:collapse;margin-top:6px;width:100%;font-size:12px}
 #gy-info-table-popup .gy-cols-liste td{padding:3px 6px;border-top:1px solid var(--border,#2a2a2a);vertical-align:top}

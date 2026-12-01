@@ -196,6 +196,8 @@
   .sy-carte-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
   .sy-carte-actions input[type=text]{flex:1;min-width:160px}
   .sy-etiquette{font-size:12px;font-weight:600;overflow-wrap:anywhere}
+  .sy-comm{width:100%;margin-top:8px;border-left:3px solid var(--accent);resize:vertical;text-align:left}
+  .da-feuille .sy-comm{background:transparent;color:var(--doc-texte-saisie,#111);border:1px dashed var(--doc-bordure,#cbd5e1);border-left:3px solid var(--accent);border-radius:0}
   .sy-legende{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
   .sy-legende input[type=text]{flex:1;min-width:160px}
   .da-feuille .da-bloc[data-type=analyse]{border-color:var(--doc-bordure,#cbd5e1);margin:6px 0}
@@ -273,11 +275,15 @@
           <div class="da-plus-liste">
             <button type="button" id="btn-rouvrir" style="display:none">{% t "engine/templates/engine/syntheses.html:rouvrir" %}</button>
             <button type="button" id="btn-archiver" style="display:none">{% t "engine/templates/engine/syntheses.html:archiver" %}</button>
+            <button type="button" id="btn-relire" style="display:none">{% t "engine/templates/engine/syntheses.html:relire" %}</button>
+            <button type="button" id="btn-approuver" style="display:none">{% t "engine/templates/engine/syntheses.html:approuver" %}</button>
           </div>
         </details>
       </div>
-      <div class="da-ruban-champs">
+      <div class="da-ruban-champs" style="display:none">
         <div class="champ"><label for="entete-document">{% t "engine/templates/engine/syntheses.html:label_entete" %}</label><select id="entete-document" title="{% t 'engine/templates/engine/syntheses.html:a:aide_entete_choix' %}"></select></div>
+        <div class="champ"><label for="classification-document">{% t "engine/templates/engine/syntheses.html:label_classification" %}</label><select id="classification-document"></select></div>
+        <div class="champ"><label for="diffusion-document">{% t "engine/templates/engine/syntheses.html:label_diffusion" %}</label><input type="text" id="diffusion-document" maxlength="300" placeholder="{% t 'engine/templates/engine/syntheses.html:a:ph_diffusion' %}"></div>
       </div>
       <div class="da-ajout" id="zone-ajout"><span class="da-ruban-lib">{% t "engine/templates/engine/syntheses.html:ruban_inserer" %}</span></div>
     </div>
@@ -294,7 +300,7 @@
     </div>
 
     <div class="da-feuille" id="da-feuille">
-      <div id="apercu-entete"></div>
+      <div id="apercu-entete" style="display:none"></div>
       <input type="text" class="titre-doc" id="titre-document" maxlength="200" aria-label="{% t 'engine/templates/engine/syntheses.html:a:label_titre' %}" placeholder="{% t 'engine/templates/engine/syntheses.html:a:ph_titre' %}">
       <p class="sy-meta-table">{% t "engine/templates/engine/syntheses.html:table_label" %} {{ nom_table|default:table.nom }}</p>
       <div id="corps-document"></div>
@@ -334,10 +340,14 @@ async function lire(url){ try { const r = await fetch(url, {headers:{"X-CSRFToke
 
 const TABLE_ID = {{ table.id }};
 const URL_SYN = `/api/tables/${TABLE_ID}/syntheses/`;
-const TYPES_TEXTE = ["paragraphe", "titre", "sous_titre", "commentaire", "explication", "a_retenir", "liste", "tableau", "saut_page"];
+const RUBRIQUES = ["resume", "introduction", "contexte", "sommaire", "problematique", "objectifs", "methodologie", "limites", "conclusion", "recommandations", "glossaire", "references", "annexes"];   // rubriques éditables du rapport manuel
+const RUBRIQUES_LISTE = ["sommaire", "problematique", "objectifs", "recommandations", "glossaire", "references"];   // une ligne = une entrée : Entrée insère un retour à la ligne
+const TYPES_TEXTE = ["paragraphe", "titre", "sous_titre", "commentaire", "explication", "a_retenir", "liste", "tableau", "saut_page"].concat(RUBRIQUES);
 const TYPES_BLOCS = TYPES_TEXTE.map(v => [v, J("type_" + v)]);
-const PH_BLOCS = {tableau: "ph_tableau", liste: "ph_liste", commentaire: "ph_commentaire", explication: "ph_explication", a_retenir: "ph_a_retenir"};
-const LIGNES_BLOCS = {paragraphe: 5, commentaire: 4, explication: 4, a_retenir: 3, liste: 4, tableau: 4};
+const PH_BLOCS = {tableau: "ph_tableau", liste: "ph_liste", commentaire: "ph_commentaire", explication: "ph_explication", a_retenir: "ph_a_retenir",
+  introduction: "ph_introduction", sommaire: "ph_sommaire", problematique: "ph_problematique", objectifs: "ph_objectifs", methodologie: "ph_methodologie", conclusion: "ph_conclusion", recommandations: "ph_recommandations",
+  resume: "ph_resume", contexte: "ph_contexte", limites: "ph_limites", glossaire: "ph_glossaire", references: "ph_references", annexes: "ph_annexes"};
+const LIGNES_BLOCS = {paragraphe: 5, commentaire: 4, explication: 4, a_retenir: 3, liste: 4, tableau: 4, introduction: 5, sommaire: 4, problematique: 4, objectifs: 4, methodologie: 5, conclusion: 5, recommandations: 4, resume: 5, contexte: 5, limites: 4, glossaire: 4, references: 4, annexes: 5};
 const GENRES = {texte: "genre_texte", tableau: "genre_tableau", graphique: "genre_graphique", autre: "genre_autre"};
 
 let syntheses = [];
@@ -490,6 +500,9 @@ async function retourListe(){
 function depuisServeur(d){
   return {id: d.id, titre: d.titre || "", statut: d.statut || "brouillon", modele_entete: d.modele_entete || null, archive: !!d.archive,
           peut_agir: d.peut_agir !== false, finalisee_le: d.finalisee_le || "", auteur: d.auteur || "",
+          classification: d.classification || "interne", diffusion: d.diffusion || "", reference: d.reference || "", version_affichee: d.version_affichee || 1,
+          relecteur: d.relecteur || "", relu_le: d.relu_le || "", approbateur: d.approbateur || "", approuvee_le: d.approuvee_le || "",
+          peut_relire: !!d.peut_relire, peut_approuver: !!d.peut_approuver,
           corps: (d.corps && d.corps.length) ? d.corps : [{type: "paragraphe", texte: ""}]};
 }
 function rendreEtapes(){
@@ -505,9 +518,9 @@ function afficherEditeur(){
     document.body.classList.add("da-edition"); $("corps-document")._actif = null; window.scrollTo(0, 0);
   }
   $("titre-document").value = courant.titre || "";
-  remplirEntete();
+  remplirEntete(); remplirControle();
   const fige = !modifiable(), existe = !!courant.id, fin = courant.statut === "finalisee";
-  [$("titre-document"), $("entete-document")].forEach(x => x.disabled = fige);
+  [$("titre-document"), $("entete-document"), $("classification-document"), $("diffusion-document")].forEach(x => x.disabled = fige);
   const montrer = (id, v) => $(id).style.display = v ? "" : "none";
   montrer("zone-ajout", !fige);
   if (fige) fermerPicker();
@@ -516,6 +529,8 @@ function afficherEditeur(){
   montrer("btn-supprimer", existe && !fige);
   montrer("btn-rouvrir", fin && courant.peut_agir);
   montrer("btn-archiver", existe && courant.peut_agir);
+  montrer("btn-relire", existe && courant.peut_relire);
+  montrer("btn-approuver", existe && courant.peut_approuver);
   $("btn-archiver").textContent = courant.archive ? J("desarchiver") : J("archiver");
   const plus = $("da-plus");
   plus.open = false;
@@ -526,6 +541,7 @@ function afficherEditeur(){
   bandeau.innerHTML = !existe ? "" : fin
     ? `${esc(J("bandeau_finalisee", {v1: (courant.finalisee_le || "").slice(0, 10)}))} ${esc(J("bandeau_fige"))}`
     : esc(J("bandeau_brouillon"));
+  if (existe) bandeau.innerHTML += ` <small>${esc(texteControle())}</small>`;
   rendreCorps(); marquerModifie(false); rendreListe();
 }
 function nouvelle(){
@@ -562,11 +578,15 @@ function rendreBlocs(zone, corps, editable, surChangement){
         <div class="da-bloc-barre"><span class="sy-etiquette">📊 ${esc(libelleSection(b.section))} — ${esc(titreCarte(b.carte))}</span>${fleches}</div>
         <div class="sy-contenu"><p class="aide">${esc(J("chargement"))}</p></div>
         <div class="sy-legende"><input type="text" class="champ-texte" maxlength="300" placeholder="${esc(J("ph_legende"))}" value="${esc(b.legende || "")}">
-          <label class="ligne-checkbox"><input type="checkbox" ${b.avec_titre === false ? "" : "checked"}> ${esc(J("avec_titre"))}</label></div>`;
+          <label class="ligne-checkbox"><input type="checkbox" ${b.avec_titre === false ? "" : "checked"}> ${esc(J("avec_titre"))}</label></div>
+        <textarea class="sy-comm" rows="3" maxlength="5000" placeholder="${esc(J("ph_commentaire_analyse"))}">${esc(b.commentaire || "")}</textarea>`;
       const contenu = el.querySelector(".sy-contenu"), legende = el.querySelector(".sy-legende input[type=text]"), titre = el.querySelector(".sy-legende input[type=checkbox]");
       legende.disabled = titre.disabled = !editable;
       legende.oninput = () => { b.legende = legende.value; surChangement(); };
       titre.onchange = () => { b.avec_titre = titre.checked; surChangement(); };
+      const comm = el.querySelector("textarea.sy-comm");
+      comm.disabled = !editable;
+      comm.oninput = () => { b.commentaire = comm.value; ajuster(comm); surChangement(); };
       chargerSection(b.section).then(data => {
         const carte = (data.cartes || []).find(c => c.cle === b.carte);
         if (!carte){ contenu.innerHTML = `<p class="aide">${esc(J("analyse_absente"))}</p>`; return; }
@@ -602,7 +622,7 @@ function rendreBlocs(zone, corps, editable, surChangement){
         zoneTexte.oninput = ev => { b.texte = ev.target.value; ajuster(zoneTexte); surChangement(); };
         zoneTexte.onkeydown = ev => {      // Entrée en fin de bloc = nouveau paragraphe ; Retour arrière sur un bloc vide = on le retire
           const aller = n => { const z = zone.querySelectorAll(".da-bloc")[n]; if (z && z.querySelector("textarea")) z.querySelector("textarea").focus(); };
-          if (ev.key === "Enter" && !ev.shiftKey && b.type !== "liste" && zoneTexte.selectionStart === zoneTexte.value.length){
+          if (ev.key === "Enter" && !ev.shiftKey && b.type !== "liste" && !RUBRIQUES_LISTE.includes(b.type) && zoneTexte.selectionStart === zoneTexte.value.length){
             ev.preventDefault(); corps.splice(i + 1, 0, {type: "paragraphe", texte: ""}); surChangement(); rerendre(); aller(i + 1);
           } else if (ev.key === "Backspace" && !zoneTexte.value && corps.length > 1){
             ev.preventDefault(); corps.splice(i, 1); surChangement(); rerendre(); aller(Math.max(0, i - 1));
@@ -748,11 +768,11 @@ $("titre-document").oninput = ev => { if (courant){ courant.titre = ev.target.va
 $("entete-document").onchange = ev => { if (courant){ courant.modele_entete = ev.target.value ? Number(ev.target.value) : null; marquerModifie(true); majApercuEntete(); } };
 
 // ── Actions ──
-const corpsNonVide = corps => corps.filter(b => b.type === "saut_page" || b.type === "analyse" || (b.type === "tableau" ? (b.texte || "").replace(/[|\s]/g, "") : (b.texte || "").trim()));
+const corpsNonVide = corps => corps.filter(b => b.type === "saut_page" || b.type === "sommaire" || b.type === "analyse" || (b.type === "tableau" ? (b.texte || "").replace(/[|\s]/g, "") : (b.texte || "").trim()));
 async function enregistrer(){
   if (!courant) return null;
   if (!modifiable()) return courant;      // finalisée : rien à enregistrer
-  const charge = JSON.stringify({titre: courant.titre, corps: corpsNonVide(courant.corps), modele_entete: courant.modele_entete || ""});
+  const charge = JSON.stringify({titre: courant.titre, corps: corpsNonVide(courant.corps), modele_entete: courant.modele_entete || "", classification: courant.classification, diffusion: courant.diffusion});
   const d = courant.id
     ? await api(`${URL_SYN}${courant.id}/`, {method: "PUT", body: charge})
     : await api(URL_SYN, {method: "POST", body: charge});
@@ -835,6 +855,33 @@ $("btn-archiver").onclick = async () => {
     toast(J(archiver ? "archive_ok" : "desarchive_ok"));
   } catch(e){}
 };
+
+// ── Contrôle du document : classification, diffusion, référence, version, relecture, approbation ──
+const CLASSIFICATIONS = ["public", "interne", "confidentiel", "restreint"];
+function remplirControle(){
+  $("classification-document").innerHTML = CLASSIFICATIONS.map(c => `<option value="${c}">${esc(J("classif_" + c))}</option>`).join("");
+  $("classification-document").value = courant.classification || "interne";
+  $("diffusion-document").value = courant.diffusion || "";
+}
+function texteControle(){
+  const morceaux = [courant.reference ? J("ctrl_reference", {v1: courant.reference}) : J("ctrl_sans_reference"), J("ctrl_version", {v1: courant.version_affichee})];
+  if (courant.relecteur) morceaux.push(J("ctrl_relu", {v1: courant.relecteur}));
+  if (courant.approbateur) morceaux.push(J("ctrl_approuve", {v1: courant.approbateur}));
+  return "· " + morceaux.join(" · ");
+}
+$("classification-document").onchange = ev => { if (courant){ courant.classification = ev.target.value; marquerModifie(true); } };
+$("diffusion-document").oninput = ev => { if (courant){ courant.diffusion = ev.target.value; marquerModifie(true); } };
+async function viser(action, cle){
+  if (!courant || !courant.id) return;
+  try {
+    if (modifie) await enregistrer();      // le visa porte sur ce qui est à l'écran
+    courant = depuisServeur(await api(`${URL_SYN}${courant.id}/${action}/`, {method: "POST", body: "{}"}));
+    afficherEditeur(); await chargerListe();
+    toast(J(cle));
+  } catch(e){}
+}
+$("btn-relire").onclick = () => viser("relire", "relu_ok");
+$("btn-approuver").onclick = () => viser("approuver", "approuve_ok");
 
 // ── Démarrage ──
 (async function demarrer(){

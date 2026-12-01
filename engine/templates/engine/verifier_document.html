@@ -38,7 +38,7 @@
       <dt>{% t "engine/templates/engine/verifier_document.html:ref" %}</dt><dd><strong>{{ d.reference }}</strong></dd>
       <dt>{% t "engine/templates/engine/verifier_document.html:entite" %}</dt><dd>{{ d.entite }}</dd>
       <dt>{% t "engine/templates/engine/verifier_document.html:objet" %}</dt><dd>{{ d.titre }}</dd>
-      <dt>{% t "engine/templates/engine/verifier_document.html:lieu_date" %}</dt><dd>{{ d.lieu }}, {{ d.date_emission|date:"d/m/Y" }}</dd>
+      <dt>{% t "engine/templates/engine/verifier_document.html:lieu_date" %}</dt><dd>{% if d.lieu %}{{ d.lieu }}, {% endif %}{{ d.date_emission|date:"d/m/Y" }}</dd>
       {% if d.statut != "emis" %}
       <dt>{% t "engine/templates/engine/verifier_document.html:motif" %}</dt><dd>{{ d.motif_annulation }}</dd>
       {% endif %}

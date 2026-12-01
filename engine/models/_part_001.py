@@ -423,7 +423,7 @@ class TableDynamique(models.Model):
     # Couleurs des colonnes supprimées {slug: "#rrggbb"} : une colonne recréée plus tard sous le même slug retrouve sa couleur.
     couleurs_retirees = models.JSONField(blank=True, default=dict)
     timeout_execution_secondes = models.PositiveIntegerField(
-        default=30,
+        default=1000,
         help_text=tl("engine/models/_part_001.py:g:379:19"),
     )
     timeout_inference_secondes = models.PositiveIntegerField(
