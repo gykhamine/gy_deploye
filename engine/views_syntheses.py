@@ -53,6 +53,30 @@ def _contexte(request, table_id, api=True):
     return None, table_generale(table), entreprise, membre
 
 
+def _table_source(request, table, entreprise, membre):
+    """Table dont on pioche une analyse : celle de la synthèse, ou une autre table de l'entreprise passée en `?table=` (un jeu de données importé d'un
+    classeur Excel a plusieurs tables). Seules les tables que la personne a le droit de voir (un groupe = une table) sont acceptées ; None = refusée."""
+    brut = (request.GET.get("table") or "").strip()
+    if not brut or brut == str(table.id):
+        return table
+    from .models import TableDynamique
+    from .views import _table_autorisee_agent
+    try:
+        cible = TableDynamique.objects.filter(entreprise=entreprise, id=int(brut), denaturee=False).exclude(est_table_membres=True).first()
+    except ValueError:
+        return None
+    return table_generale(cible) if cible is not None and _table_autorisee_agent(membre, cible) else None
+
+
+def _tables_piochables(entreprise, membre):
+    """[{id, nom}] des tables dont on peut piocher une analyse (un groupe de tables = une seule entrée, sous le nom du groupe)."""
+    from .models import TableDynamique
+    from .views import _table_autorisee_agent
+    from .vue_groupe import tables_generales
+    qs = TableDynamique.objects.filter(entreprise=entreprise, denaturee=False).exclude(est_table_membres=True).order_by("nom")
+    return [{"id": x.id, "nom": nom_vue(x)} for x in tables_generales([x for x in qs if _table_autorisee_agent(membre, x)])]
+
+
 def _saisie(request):
     try:
         corps = json.loads(request.body or "{}")
@@ -247,15 +271,18 @@ def api_synthese_archiver(request, table_id, synthese_id):
 @login_required
 @require_http_methods(["GET"])
 def api_syntheses_catalogue(request, table_id):
-    refus, table, _entreprise, _membre = _contexte(request, table_id)
+    refus, table, entreprise, membre = _contexte(request, table_id)
     if refus:
         return refus
     from .reports import catalogue_cartes, catalogue_sections
     section = (request.GET.get("section") or "").strip()
     if not section:
-        return JsonResponse({"sections": catalogue_sections()})
+        return JsonResponse({"sections": catalogue_sections(), "tables": _tables_piochables(entreprise, membre), "table_courante": table.id})
+    source = _table_source(request, table, entreprise, membre)
+    if source is None:
+        return _introuvable()
     try:
-        donnees = catalogue_cartes(table, section, forcer=request.GET.get("rafraichir") == "1")
+        donnees = catalogue_cartes(source, section, forcer=request.GET.get("rafraichir") == "1")
     except ValueError:
         return JsonResponse({"erreur": _t("engine/views_syntheses.py:section_inconnue")}, status=400)
     return JsonResponse({"section": section, **donnees})
@@ -264,12 +291,15 @@ def api_syntheses_catalogue(request, table_id):
 @login_required
 @require_http_methods(["GET"])
 def api_syntheses_catalogue_image(request, table_id):
-    refus, table, _entreprise, _membre = _contexte(request, table_id)
+    refus, table, entreprise, membre = _contexte(request, table_id)
     if refus:
         return refus
     from .reports import image_element
+    source = _table_source(request, table, entreprise, membre)
+    if source is None:
+        raise Http404
     try:
-        octets = image_element(table, (request.GET.get("section") or "").strip(), request.GET.get("carte") or "", request.GET.get("element") or "")
+        octets = image_element(source, (request.GET.get("section") or "").strip(), request.GET.get("carte") or "", request.GET.get("element") or "")
     except ValueError:
         octets = None
     if not octets:

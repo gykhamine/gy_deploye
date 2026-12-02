@@ -3260,3 +3260,24 @@ body.page-client table.tableau-recherche th{position:sticky;top:0;z-index:2;back
 body.page-client table.tableau-recherche td{color:var(--text);text-align:left;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--border);max-width:none}
 body.page-client table.tableau-recherche tbody tr:nth-child(odd) > *,body.page-client table.tableau-recherche tbody tr:nth-child(even) > *{background:transparent}
 body.page-client table.tableau-recherche tbody tr:hover > *{background:var(--hover)}
+
+/* Coque sidebar + espace de travail des pages Documents administratifs et Synthèses : même bloc que la page BI */
+  body.da-page #app{display:flex;height:100vh;overflow:hidden}
+  body.da-page #sidebar{width:260px;flex:none;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;height:100%;overflow-y:auto;transition:transform .3s ease;z-index:100}
+  body.da-page #principal{flex:1;display:flex;flex-direction:column;min-width:0;height:100%;overflow-y:auto}
+  body.da-page #entete{display:flex;flex-direction:column;flex-shrink:0;border-bottom:1px solid var(--border);background:var(--panel);z-index:10}
+  body.da-page .entete-rangee-titre{display:flex;align-items:center;gap:8px;padding:8px 14px;min-height:48px;overflow:hidden}
+  body.da-page .entete-gauche{display:flex;align-items:center;gap:8px;flex:1;min-width:0;overflow:hidden}
+  body.da-page #entete .titre{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.da-page #marque{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;flex-shrink:0}
+  body.da-page #marque .logo-gy{width:38px;height:38px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--accent) 30%,transparent))}
+  body.da-page #btn-toggle-sidebar{flex-shrink:0;display:inline-block;background:transparent;border:1px solid var(--border);color:var(--text);font-size:16px;padding:4px 8px;border-radius:6px;cursor:pointer}
+  body.da-page #sidebar.masque{display:none}
+  body.da-page #sidebar-overlay{display:none;position:fixed;inset:0;background:color-mix(in srgb,var(--voile,#000000) 50%,transparent);z-index:99}
+  body.da-page #sidebar-overlay.ouvert{display:block}
+  @media(max-width:768px){
+    body.da-page #sidebar{position:fixed;top:0;bottom:0;left:0;transform:translateX(-100%);box-shadow:4px 0 20px color-mix(in srgb,var(--ombre,#000000) 60%,transparent)}
+    body.da-page #sidebar.ouvert{transform:translateX(0)}
+  }
+body.da-page #marque{color:var(--text);text-decoration:none}
+body.da-page #sidebar{font-size:13px}

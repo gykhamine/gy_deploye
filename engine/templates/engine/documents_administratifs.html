@@ -62,14 +62,7 @@
 
   /* ═════ Refonte « décideur » : lisible, aérée, sans jargon (classe da-page ; les règles ci-dessus restent valables) ═════ */
   body.da-page{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;--muted:color-mix(in srgb,var(--text) 62%,var(--bg));--da-rayon:14px;--da-surface:color-mix(in srgb,var(--panel) 90%,var(--text));--da-ombre:0 6px 24px color-mix(in srgb,#000 30%,transparent)}
-  body.da-page .header{padding:14px 28px;position:sticky;top:0;z-index:20}
-  body.da-page .header h1{font-size:17px;font-weight:700}
-  body.da-page .layout.da-layout{max-width:1240px;margin:28px auto 60px;padding:0 24px}
   .da-ico{font-size:18px;line-height:1}
-  .da-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:30px 34px;margin-bottom:24px;border-radius:var(--da-rayon);border:1px solid var(--border);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 24%,var(--panel)),var(--panel) 72%);box-shadow:var(--da-ombre)}
-  .da-hero h2{font-size:27px;font-weight:800;letter-spacing:-.01em;line-height:1.25;color:var(--text);margin-bottom:8px}
-  .da-hero p{font-size:15px;color:var(--muted);max-width:640px}
-  body.da-page button.da-hero-cta{font-size:16px;font-weight:700;padding:15px 30px;border-radius:12px;box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 38%,transparent)}
   .da-reglages{margin-bottom:24px;border:1px dashed var(--border);border-radius:var(--da-rayon);background:var(--panel)}
   .da-reglages>summary,.da-entete>summary,.da-plus>summary,.da-filtres-plus>summary{list-style:none;cursor:pointer}
   .da-reglages>summary::-webkit-details-marker,.da-entete>summary::-webkit-details-marker,.da-plus>summary::-webkit-details-marker,.da-filtres-plus>summary::-webkit-details-marker{display:none}
@@ -79,8 +72,6 @@
   .da-reglages>summary::after,.da-entete>summary::after{content:"▾";color:var(--muted);transition:transform .2s}
   .da-reglages[open]>summary::after,.da-entete[open]>summary::after{transform:rotate(180deg)}
   .da-reglages-contenu{padding:6px 22px 10px}
-  .da-espace{display:grid;grid-template-columns:minmax(min(300px,100%),390px) minmax(0,1fr);gap:24px;align-items:start}
-  .da-colonne-liste{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto}
   body.da-page .carte{border-radius:var(--da-rayon);padding:22px;box-shadow:var(--da-ombre);margin-bottom:20px}
   body.da-page .carte h2{font-size:13px;letter-spacing:.05em;margin-bottom:16px}
   .da-entete>summary{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px;color:var(--accent)}
@@ -121,35 +112,12 @@
   body.da-page input.champ-texte,body.da-page textarea,body.da-page .da-ligne-champs select,body.da-page .da-bloc-barre select{border-radius:10px;padding:10px 12px;font-size:14px}
   body.da-page .da-bloc{border-radius:12px;padding:14px;background:var(--da-surface)}
   body.da-page .da-ajout button{border-radius:999px;padding:6px 14px;font-size:12px}
-  .da-actions-principales,.da-actions-secondaires{display:flex;gap:8px;flex-wrap:wrap}
-  .da-actions-secondaires{margin-left:auto}
-  body.da-page .da-ruban button{padding:9px 16px;border-radius:10px;font-size:14px}
-  body.da-page .da-ruban button#btn-emettre{padding:9px 22px;font-weight:700}
-  .da-plus{position:relative}
-  .da-plus>summary{padding:10px 14px;border:1px solid var(--border);border-radius:10px;font-size:14px;color:var(--muted)}
-  .da-plus-liste{position:absolute;right:0;top:calc(100% + 8px);min-width:230px;display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:var(--da-ombre);z-index:6}
-  .da-plus-liste button{width:100%;text-align:left}
   /* ═════ Deux écrans : la liste des documents, ou UN seul document en plein champ (classe da-edition sur body) ═════ */
-  body:not(.da-edition) .da-colonne-edition{display:none}
-  body:not(.da-edition) .da-espace,body.da-edition .da-espace{grid-template-columns:minmax(0,1fr)}
-  body:not(.da-edition) .da-colonne-liste{position:static;max-height:none;width:100%;max-width:980px;margin:0 auto}
-  body:not(.da-edition) .da-colonne-liste .da-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr))}
-  body.da-edition .da-hero,body.da-edition .da-reglages,body.da-edition .da-colonne-liste{display:none}
-  /* édition : ruban + feuille forment une seule colonne centrée dans la page */
-  body.da-edition .da-espace{justify-items:center}
-  body.da-edition .da-colonne-edition{width:100%;min-width:0;max-width:880px;margin:0 auto}
   body.da-edition #carte-editeur{width:100%;max-width:880px;margin-left:auto;margin-right:auto;box-sizing:border-box}
   body.da-edition .da-feuille{width:100%;box-sizing:border-box;max-width:794px;margin-left:auto;margin-right:auto}
   body.da-edition #apercu-pdf{display:block;margin-left:auto;margin-right:auto;max-width:794px}
   body.da-page .da-liste li.da-voir-plus{justify-content:center;color:var(--accent);font-size:13px;font-weight:600;border-style:dashed;grid-column:1/-1}
   /* ═════ Éditeur façon traitement de texte : ruban collant en haut, puis la feuille blanche telle qu'elle s'imprime ═════ */
-  .da-ruban{position:sticky;top:56px;z-index:8;display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:16px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--panel) 96%,transparent);backdrop-filter:blur(8px)}
-  .da-ruban-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
-  .da-ruban-champs{display:flex;gap:10px;flex-wrap:wrap}
-  .da-ruban-champs .champ{flex:1;min-width:150px}
-  .da-ruban-champs select,.da-ruban-champs input{width:100%}
-  .da-ruban .da-ajout{align-items:center;gap:6px;margin:0}
-  .da-ruban-lib{font-size:12px;font-weight:600;color:var(--muted)}
   .da-feuille{background:var(--doc-fond,#fff);color:var(--doc-texte,#1a1a1a);max-width:794px;min-height:560px;margin:0 auto;padding:34px 54px 56px;border-radius:3px;box-shadow:0 2px 18px color-mix(in srgb,var(--ombre,#000000) 40%,transparent);font-family:Calibri,"Segoe UI",system-ui,sans-serif}
   .da-date{text-align:right;font-size:14px;color:var(--fond-releve,#1a1a1a);margin:10px 0}
   body.da-page .da-feuille input.titre-doc{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-bottom:1px dashed var(--doc-bordure,#cbd5e1);border-radius:0;text-align:center;text-transform:uppercase;text-decoration:underline;font-size:19px;padding:10px 4px;margin:14px 0 10px}
@@ -166,37 +134,114 @@
   .da-feuille .da-grille-zone,.da-feuille .da-saut{color:var(--doc-texte-discret,#444)}
   .da-feuille table.da-grille input{color:var(--doc-texte-saisie,#111)}
   .da-feuille table.da-grille th,.da-feuille table.da-grille td{border-color:var(--doc-bordure,#cbd5e1)}
-  @media (max-width:900px){.da-ruban{top:48px}.da-feuille{padding:22px 18px 40px}}
-  @media (max-width:900px){
-    body.da-page .layout.da-layout{padding:0 14px;margin-top:16px}
-    .da-espace{grid-template-columns:1fr}
-    .da-colonne-liste{position:static;max-height:none}
-    .da-hero{padding:22px}.da-hero h2{font-size:21px}
-    body.da-page button.da-hero-cta{width:100%}
-    .da-actions-secondaires{margin-left:0}
-  }
+  /* ═════ Éditeur : sidebar à gauche (comme la page des synthèses) avec les actions rangées par sections, puis la feuille blanche ═════ */
+  /* La sidebar est le même composant que sur les autres pages : colonne de 260 px sur toute la hauteur sous l'en-tête, fond du panneau, filet à droite. La page se décale à droite en mode édition. */
+  .da-outils{display:none}
+  body.da-edition .da-outils{display:block}
+  .da-outils-bloc,.da-outils .da-ajout{display:flex;flex-direction:column;gap:6px;padding:12px;margin:0}
+  .da-outils-sep,.da-outils .da-ajout{border-top:1px solid var(--border)}
+  .da-outils-titre{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:2px}
+  body.da-page .da-outils button{width:100%;text-align:left;padding:8px 10px;font-size:13px;border-radius:8px}
+  .da-outils .da-ruban-champs{display:flex;flex-direction:column;gap:10px}
+  .da-outils .da-ruban-champs .champ{margin:0}
+  .da-outils .da-ruban-champs select,.da-outils .da-ruban-champs input{width:100%}
+  .da-outils .da-ajout{display:grid;grid-template-columns:1fr 1fr}
+  .da-outils .da-ajout>.da-outils-titre,.da-outils .da-ajout>span,.da-outils .da-ajout>button:last-of-type{grid-column:1/-1}
+  .da-outils .da-ajout>span button{flex:1 1 calc(50% - 6px)}
+  body.da-page .da-outils .da-ajout button{padding:6px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (max-width:900px){.da-feuille{padding:22px 18px 40px}}
+  /* ═════ Coque commune (#sidebar + #principal, comme BI / ontologie) : tout est dans la sidebar, l'espace de travail ne garde que le document ═════ */
+  body.da-page #sidebar .da-reglages-aide{display:none}
+  body.da-page #sidebar .da-reglages{margin:0;border:0;border-top:1px solid var(--border);border-radius:0;background:transparent}
+  body.da-page #sidebar .da-reglages>summary{padding:10px 12px;gap:8px}
+  body.da-page #sidebar .da-reglages-contenu{padding:0}
+  body.da-page #sidebar .carte{background:transparent;border:0;box-shadow:none;border-radius:0;padding:10px 12px;margin:0}
+  body.da-page #sidebar .carte h2{margin-bottom:8px}
+  body.da-page #sidebar .carte>button,body.da-page #sidebar .da-nouveau-modele button,body.da-page #sidebar .da-outils-bloc a.btn{width:100%;text-align:left}
+  body.da-page #zone-document{flex:1;min-height:0;padding:20px;display:flex;flex-direction:column;align-items:center;gap:16px}
+  body.da-page #zone-document>*{width:100%;max-width:880px}
+  body.da-page #carte-editeur{background:transparent;border:0;box-shadow:none;padding:0}
+  .da-accueil{text-align:center;padding:70px 20px;color:var(--muted)}
+  .da-accueil h2{font-size:22px;font-weight:700;color:var(--text);margin-bottom:8px}
+  body.da-edition .da-accueil{display:none}
+  @media (max-width:768px){body.da-page #zone-document{padding:12px}}
 </style>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
-<script src="{% static 'engine/js/colonne_toggle.js' %}" defer></script>
 </head>
 <body class="page-configuration_documents da-page">
 
-<div class="header">{% include "engine/_marque_entete.html" %}
-</div>
+<div id="sidebar-overlay"></div>
+<div id="app">
 
-<div id="toast"></div>
+<div id="sidebar">
+  {% include "engine/_marque_entete.html" %}
 
-<div class="layout da-layout">
+  <div class="da-outils" id="da-outils">
+      <div class="da-outils-bloc">
+        <button type="button" id="btn-retour">{% t "engine/templates/engine/documents_administratifs.html:retour_liste" %}</button>
+        <button type="button" class="principal" id="btn-enregistrer">{% t "engine/templates/engine/documents_administratifs.html:enregistrer" %}</button>
+        <button type="button" class="principal" id="btn-soumettre" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:soumettre" %}</button>
+        <button type="button" class="principal" id="btn-emettre">{% t "engine/templates/engine/documents_administratifs.html:emettre" %}</button>
+      </div>
+      <div class="da-outils-bloc da-outils-sep">
+        <div class="da-outils-titre">{% t "engine/templates/engine/documents_administratifs.html:sb_reglages" %}</div>
+      <div class="da-ruban-champs">
+        <div class="champ"><label for="type-document">{% t "engine/templates/engine/documents_administratifs.html:label_type" %}</label><select id="type-document"></select></div>
+        <div class="champ"><label for="delegation-document">{% t "engine/templates/engine/documents_administratifs.html:label_delegation" %}</label><select id="delegation-document" title="{% t 'engine/templates/engine/documents_administratifs.html:aide_delegation' %}"></select></div>
+        <div class="champ"><label for="entete-document">{% t "engine/templates/engine/documents_administratifs.html:label_entete" %}</label><select id="entete-document" title="{% t 'engine/templates/engine/documents_administratifs.html:aide_entete_choix' %}"></select></div>
+        <div class="champ"><label for="lieu-document">{% t "engine/templates/engine/documents_administratifs.html:label_lieu" %}</label><input type="text" class="champ-texte" id="lieu-document" maxlength="120" placeholder="{% t 'engine/templates/engine/documents_administratifs.html:a:ph_lieu' %}"></div>
+        <div class="champ"><label for="date-document">{% t "engine/templates/engine/documents_administratifs.html:label_date" %}</label><select id="date-document"><option value="bas">{% t "engine/templates/engine/documents_administratifs.html:date_bas" %}</option><option value="haut">{% t "engine/templates/engine/documents_administratifs.html:date_haut" %}</option><option value="aucune">{% t "engine/templates/engine/documents_administratifs.html:date_aucune" %}</option></select></div>
+      </div>
+      </div>
+      <div class="da-ajout" id="zone-ajout"><div class="da-outils-titre">{% t "engine/templates/engine/documents_administratifs.html:sb_inserer" %}</div></div>
+      <div class="da-outils-bloc da-outils-sep">
+        <div class="da-outils-titre">{% t "engine/templates/engine/documents_administratifs.html:sb_exporter" %}</div>
+        <button type="button" id="btn-apercu">{% t "engine/templates/engine/documents_administratifs.html:apercu_pdf" %}</button>
+        <button type="button" id="btn-pdf">{% t "engine/templates/engine/documents_administratifs.html:telecharger_pdf" %}</button>
+        <button type="button" id="btn-imprimer">{% t "engine/templates/engine/documents_administratifs.html:imprimer" %}</button>
+      </div>
+      <div class="da-outils-bloc da-outils-sep" id="da-plus">
+        <div class="da-outils-titre">{% t "engine/templates/engine/documents_administratifs.html:plus_actions" %}</div>
+        <button type="button" id="btn-renommer" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:renommer" %}</button>
+        <button type="button" id="btn-refuser" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:refuser" %}</button>
+        <button type="button" id="btn-rappeler" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:rappeler" %}</button>
+        <button type="button" id="btn-archiver" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:archiver" %}</button>
+        <button type="button" id="btn-corriger" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:corriger" %}</button>
+        <button type="button" class="danger" id="btn-annuler" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:annuler_doc" %}</button>
+        <button type="button" class="danger" id="btn-supprimer">{% t "engine/templates/engine/documents_administratifs.html:supprimer" %}</button>
+      </div>
+      <div class="da-outils-bloc da-outils-sep"><a class="btn petit" href="/configuration-documents/">{% t "engine/templates/engine/documents_administratifs.html:lien_config" %}</a></div>
+  </div>
 
-  <!-- ── Bandeau d'accueil : l'essentiel en une phrase, un seul gros bouton ── -->
-  <section class="da-hero">
-    <div class="da-hero-texte">
-      <h2>{% t "engine/templates/engine/documents_administratifs.html:hero_titre" %}</h2>
-      <p>{% t "engine/templates/engine/documents_administratifs.html:hero_sous_titre" %}</p>
+  <!-- ── Mes documents ── -->
+  <div class="carte">
+    <h2><span class="da-ico">📁</span>{% t "engine/templates/engine/documents_administratifs.html:carte_liste" %}</h2>
+    <div class="da-filtres">
+      <input type="search" id="f-q" maxlength="100" placeholder="{% t 'engine/templates/engine/documents_administratifs.html:filtre_q_ph' %}">
+      <select id="f-statut">
+        <option value="">{% t "engine/templates/engine/documents_administratifs.html:filtre_tous_statuts" %}</option>
+        <option value="brouillon"></option><option value="soumis"></option><option value="emis"></option><option value="annule"></option>
+      </select>
+      <details class="da-filtres-plus"><summary>{% t "engine/templates/engine/documents_administratifs.html:filtres_plus" %}</summary><div class="da-filtres da-filtres-2"><select id="f-type"><option value="">{% t "engine/templates/engine/documents_administratifs.html:filtre_tous_types" %}</option></select>
+      <input type="date" id="f-du" title="{% t 'engine/templates/engine/documents_administratifs.html:filtre_du' %}">
+      <input type="date" id="f-au" title="{% t 'engine/templates/engine/documents_administratifs.html:filtre_au' %}">
+      <select id="f-archive">
+        <option value="0">{% t "engine/templates/engine/documents_administratifs.html:archives_non" %}</option>
+        <option value="1">{% t "engine/templates/engine/documents_administratifs.html:archives_oui" %}</option>
+        <option value="tout">{% t "engine/templates/engine/documents_administratifs.html:archives_tout" %}</option>
+      </select>
+    </div></details>
     </div>
-    <button type="button" class="principal da-hero-cta" id="btn-hero-nouveau">＋ {% t "engine/templates/engine/documents_administratifs.html:hero_cta" %}</button>
-  </section>
-
+    <div class="da-pied-liste"><span id="f-total"></span><button type="button" class="petit" id="btn-export">{% t "engine/templates/engine/documents_administratifs.html:export_zip" %}</button></div>
+    <ul class="da-liste" id="liste-documents"></ul>
+    <button type="button" class="principal" id="btn-nouveau">{% t "engine/templates/engine/documents_administratifs.html:nouveau" %}</button>
+    <div class="da-nouveau-modele" id="bloc-nouveau-modele" style="display:none">
+      <select id="modele-nouveau" aria-label="{% t 'engine/templates/engine/documents_administratifs.html:a:aria_modele' %}"></select>
+      <input type="text" id="modele-destinataire" maxlength="200" placeholder="{% t 'engine/templates/engine/documents_administratifs.html:a:ph_destinataire' %}">
+      <input type="text" id="modele-objet" maxlength="200" placeholder="{% t 'engine/templates/engine/documents_administratifs.html:a:ph_objet' %}">
+      <button type="button" class="principal" id="btn-nouveau-modele">{% t "engine/templates/engine/documents_administratifs.html:nouveau_depuis_modele" %}</button>
+    </div>
+  </div>
   {% if est_admin %}
   <details class="da-reglages">
     <summary><span class="da-ico">⚙️</span><span class="da-reglages-titre">{% t "engine/templates/engine/documents_administratifs.html:reglages_titre" %}</span><span class="da-reglages-aide">{% t "engine/templates/engine/documents_administratifs.html:reglages_aide" %}</span></summary>
@@ -227,6 +272,35 @@
     <p class="aide" style="margin-bottom:8px">{% t "engine/templates/engine/documents_administratifs.html:aide_modeles_entete" %}</p>
     <ul class="da-liste" id="liste-modeles-entete"></ul>
     <button type="button" class="petit" id="btn-nouveau-modele-entete">{% t "engine/templates/engine/documents_administratifs.html:nouveau_modele_entete" %}</button>
+
+    <h3 class="da-sous-titre" style="margin-top:22px">{% t "engine/templates/engine/documents_administratifs.html:titre_modeles_documents" %}</h3>
+    <p class="aide" style="margin-bottom:8px">{% t "engine/templates/engine/documents_administratifs.html:aide_modeles_documents" %}</p>
+    <ul class="da-liste" id="liste-modeles-documents"></ul>
+    <button type="button" class="petit" id="btn-nouveau-modele-document">{% t "engine/templates/engine/documents_administratifs.html:nouveau_modele_document" %}</button>
+  </div>
+
+    </div>
+  </details>
+  {% endif %}
+
+    {% include "engine/_retour_table.html" with auto=1 %}
+</div>
+
+<div id="principal">
+  <div id="entete">
+    <div class="entete-rangee-titre">
+      <div class="entete-gauche">
+        <button id="btn-toggle-sidebar" aria-label="{% t 'engine/templates/engine/documents_administratifs.html:a:colonne_bascule' %}">☰</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="zone-document">
+    <div class="da-accueil" id="da-accueil">
+      <h2>{% t "engine/templates/engine/documents_administratifs.html:hero_titre" %}</h2>
+      <p>{% t "engine/templates/engine/documents_administratifs.html:hero_sous_titre" %}</p>
+    </div>
+    {% if est_admin %}
     <div class="da-modele-editeur" id="editeur-modele-entete" style="display:none">
       <div class="da-ligne-champs">
         <div class="champ"><label for="me-nom">{% t "engine/templates/engine/documents_administratifs.html:label_nom_modele" %}</label><input type="text" class="champ-texte" id="me-nom" maxlength="100"></div>
@@ -235,11 +309,6 @@
       <div id="me-lignes"></div>
       <div class="da-actions"><button type="button" class="danger" id="btn-supprimer-modele-entete">{% t "engine/templates/engine/documents_administratifs.html:supprimer_modele" %}</button></div>
     </div>
-
-    <h3 class="da-sous-titre" style="margin-top:22px">{% t "engine/templates/engine/documents_administratifs.html:titre_modeles_documents" %}</h3>
-    <p class="aide" style="margin-bottom:8px">{% t "engine/templates/engine/documents_administratifs.html:aide_modeles_documents" %}</p>
-    <ul class="da-liste" id="liste-modeles-documents"></ul>
-    <button type="button" class="petit" id="btn-nouveau-modele-document">{% t "engine/templates/engine/documents_administratifs.html:nouveau_modele_document" %}</button>
     <div class="da-modele-editeur" id="editeur-modele-document" style="display:none">
       <div class="da-ligne-champs">
         <div class="champ"><label for="md-nom">{% t "engine/templates/engine/documents_administratifs.html:label_nom_modele" %}</label><input type="text" class="champ-texte" id="md-nom" maxlength="100"></div>
@@ -260,87 +329,12 @@
         <button type="button" class="danger" id="btn-supprimer-modele-document">{% t "engine/templates/engine/documents_administratifs.html:supprimer_modele" %}</button>
       </div>
     </div>
-  </div>
-
-    </div>
-  </details>
-  {% endif %}
-
-  <div class="da-espace">
-    <aside class="da-colonne-liste" data-colonne-laterale data-colonne-inverse="da-edition" data-libelle="{% t 'engine/templates/engine/documents_administratifs.html:colonne_bascule' %}">
-  <!-- ── Mes documents ── -->
-  <div class="carte">
-    <h2><span class="da-ico">📁</span>{% t "engine/templates/engine/documents_administratifs.html:carte_liste" %}</h2>
-    <div class="da-filtres">
-      <input type="search" id="f-q" maxlength="100" placeholder="{% t 'engine/templates/engine/documents_administratifs.html:filtre_q_ph' %}">
-      <select id="f-statut">
-        <option value="">{% t "engine/templates/engine/documents_administratifs.html:filtre_tous_statuts" %}</option>
-        <option value="brouillon"></option><option value="soumis"></option><option value="emis"></option><option value="annule"></option>
-      </select>
-      <details class="da-filtres-plus"><summary>{% t "engine/templates/engine/documents_administratifs.html:filtres_plus" %}</summary><div class="da-filtres da-filtres-2"><select id="f-type"><option value="">{% t "engine/templates/engine/documents_administratifs.html:filtre_tous_types" %}</option></select>
-      <input type="date" id="f-du" title="{% t 'engine/templates/engine/documents_administratifs.html:filtre_du' %}">
-      <input type="date" id="f-au" title="{% t 'engine/templates/engine/documents_administratifs.html:filtre_au' %}">
-      <select id="f-archive">
-        <option value="0">{% t "engine/templates/engine/documents_administratifs.html:archives_non" %}</option>
-        <option value="1">{% t "engine/templates/engine/documents_administratifs.html:archives_oui" %}</option>
-        <option value="tout">{% t "engine/templates/engine/documents_administratifs.html:archives_tout" %}</option>
-      </select>
-    </div></details>
-    </div>
-    <div class="da-pied-liste"><span id="f-total"></span><button type="button" class="petit" id="btn-export">{% t "engine/templates/engine/documents_administratifs.html:export_zip" %}</button></div>
-    <ul class="da-liste" id="liste-documents"></ul>
-    <button type="button" class="principal" id="btn-nouveau">{% t "engine/templates/engine/documents_administratifs.html:nouveau" %}</button>
-    <div class="da-nouveau-modele" id="bloc-nouveau-modele" style="display:none">
-      <select id="modele-nouveau" aria-label="{% t 'engine/templates/engine/documents_administratifs.html:a:aria_modele' %}"></select>
-      <input type="text" id="modele-destinataire" maxlength="200" placeholder="{% t 'engine/templates/engine/documents_administratifs.html:a:ph_destinataire' %}">
-      <input type="text" id="modele-objet" maxlength="200" placeholder="{% t 'engine/templates/engine/documents_administratifs.html:a:ph_objet' %}">
-      <button type="button" class="principal" id="btn-nouveau-modele">{% t "engine/templates/engine/documents_administratifs.html:nouveau_depuis_modele" %}</button>
-    </div>
-  </div>
-
-    {% include "engine/_retour_table.html" with auto=1 %}
-    </aside>
-    <main class="da-colonne-edition">
-
-  <!-- ── Éditeur façon traitement de texte : ruban (actions, réglages, insertion) puis la feuille telle qu'elle sera imprimée ── -->
+    {% endif %}
+  <!-- ── Éditeur façon traitement de texte : sidebar (actions, réglages, insertion) puis la feuille telle qu'elle sera imprimée ── -->
   <div class="carte" id="carte-editeur" style="display:none">
     <h2><span class="da-ico">✍️</span>{% t "engine/templates/engine/documents_administratifs.html:carte_editeur" %}</h2>
     <ol class="da-etapes" id="da-etapes"></ol>
     <div class="da-bandeau" id="bandeau-statut" style="display:none"></div>
-    <div class="da-ruban">
-    <div class="da-actions da-ruban-actions">
-      <button type="button" id="btn-retour">{% t "engine/templates/engine/documents_administratifs.html:retour_liste" %}</button>
-      <div class="da-actions-principales">
-      <button type="button" class="principal" id="btn-enregistrer">{% t "engine/templates/engine/documents_administratifs.html:enregistrer" %}</button>
-      <button type="button" class="principal" id="btn-soumettre" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:soumettre" %}</button>
-      <button type="button" class="principal" id="btn-emettre">{% t "engine/templates/engine/documents_administratifs.html:emettre" %}</button>
-      </div>
-      <div class="da-actions-secondaires">
-      <button type="button" id="btn-apercu">{% t "engine/templates/engine/documents_administratifs.html:apercu_pdf" %}</button>
-      <button type="button" id="btn-pdf">{% t "engine/templates/engine/documents_administratifs.html:telecharger_pdf" %}</button>
-      <button type="button" id="btn-renommer" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:renommer" %}</button>
-      <button type="button" id="btn-imprimer">{% t "engine/templates/engine/documents_administratifs.html:imprimer" %}</button>
-      <button type="button" class="danger" id="btn-supprimer">{% t "engine/templates/engine/documents_administratifs.html:supprimer" %}</button>
-      </div>
-      <details class="da-plus" id="da-plus"><summary>{% t "engine/templates/engine/documents_administratifs.html:plus_actions" %}</summary>
-        <div class="da-plus-liste">
-      <button type="button" id="btn-refuser" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:refuser" %}</button>
-      <button type="button" id="btn-rappeler" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:rappeler" %}</button>
-      <button type="button" id="btn-archiver" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:archiver" %}</button>
-      <button type="button" id="btn-corriger" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:corriger" %}</button>
-      <button type="button" class="danger" id="btn-annuler" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:annuler_doc" %}</button>
-        </div>
-      </details>
-    </div>
-      <div class="da-ruban-champs">
-        <div class="champ"><label for="type-document">{% t "engine/templates/engine/documents_administratifs.html:label_type" %}</label><select id="type-document"></select></div>
-        <div class="champ"><label for="delegation-document">{% t "engine/templates/engine/documents_administratifs.html:label_delegation" %}</label><select id="delegation-document" title="{% t 'engine/templates/engine/documents_administratifs.html:aide_delegation' %}"></select></div>
-        <div class="champ"><label for="entete-document">{% t "engine/templates/engine/documents_administratifs.html:label_entete" %}</label><select id="entete-document" title="{% t 'engine/templates/engine/documents_administratifs.html:aide_entete_choix' %}"></select></div>
-        <div class="champ"><label for="lieu-document">{% t "engine/templates/engine/documents_administratifs.html:label_lieu" %}</label><input type="text" class="champ-texte" id="lieu-document" maxlength="120" placeholder="{% t 'engine/templates/engine/documents_administratifs.html:a:ph_lieu' %}"></div>
-        <div class="champ"><label for="date-document">{% t "engine/templates/engine/documents_administratifs.html:label_date" %}</label><select id="date-document"><option value="bas">{% t "engine/templates/engine/documents_administratifs.html:date_bas" %}</option><option value="haut">{% t "engine/templates/engine/documents_administratifs.html:date_haut" %}</option><option value="aucune">{% t "engine/templates/engine/documents_administratifs.html:date_aucune" %}</option></select></div>
-      </div>
-      <div class="da-ajout" id="zone-ajout"><span class="da-ruban-lib">{% t "engine/templates/engine/documents_administratifs.html:ruban_inserer" %}</span></div>
-    </div>
     <div class="da-feuille" id="da-feuille">
       <div id="apercu-entete"></div>
       <div class="da-date" id="da-date-haut"></div>
@@ -349,14 +343,14 @@
       <div class="da-date" id="da-date-bas"></div>
       <div id="da-sceaux" style="display:flex;flex-wrap:wrap;gap:24px;justify-content:flex-end;align-items:flex-end;margin-top:18px"></div>
     </div>
-    <p class="aide" style="text-align:center;margin-top:8px"><a class="btn petit" href="/configuration-documents/">{% t "engine/templates/engine/documents_administratifs.html:lien_config" %}</a></p>
     <p class="aide" id="statut-document"></p>
     <iframe id="apercu-pdf" title="{% t 'engine/templates/engine/documents_administratifs.html:a:apercu_titre' %}" style="display:none;width:100%;height:80vh;border:1px solid var(--border);border-radius:8px;margin-top:10px;background:var(--voile-clair,#fff)"></iframe>
   </div>
-    </main>
   </div>
-
 </div>
+</div>
+
+<div id="toast"></div>
 
 {% i18n_js %}
 <script src="{% static 'engine/js/entete_officiel.js' %}"></script>
@@ -516,7 +510,7 @@ const peutEmettre = () => EST_ADMIN || !VALIDATION;                           //
 function afficherEditeur(){
   document.getElementById("carte-editeur").style.display = "block";
   if (!document.body.classList.contains("da-edition")){      // on passe de la liste à UN document : plein champ, en haut de page
-    document.body.classList.add("da-edition"); document.getElementById("corps-document")._actif = null; window.scrollTo(0, 0);
+    document.body.classList.add("da-edition"); document.getElementById("corps-document")._actif = null; window.scrollTo(0, 0); document.getElementById("principal").scrollTop = 0; document.getElementById("sidebar-overlay").click();
   }
   document.getElementById("titre-document").value = courant.titre || "";
   document.getElementById("lieu-document").value = courant.lieu || "";
@@ -766,6 +760,10 @@ function monterBoutonsBlocs(zoneAjout, zoneBlocs, obtenirCorps, editable, surCha
   autres.onclick = () => { plus.style.display = plus.style.display === "none" ? "flex" : "none"; };
   zoneAjout.appendChild(autres); zoneAjout.appendChild(plus);
 }
+(function(){      // hauteur réelle de l'en-tête : la sidebar commence juste dessous
+  const entete = document.querySelector(".header"), maj = () => document.documentElement.style.setProperty("--h-entete", (entete ? entete.offsetHeight : 57) + "px");
+  maj(); window.addEventListener("resize", maj);
+})();
 monterBoutonsBlocs(document.getElementById("zone-ajout"), document.getElementById("corps-document"),
                    () => courant && courant.corps, modifiable, () => marquerModifie(true));
 document.getElementById("titre-document").oninput = ev => { if (courant){ courant.titre = ev.target.value; marquerModifie(true); } };
@@ -791,10 +789,6 @@ async function enregistrer(){
 }
 document.getElementById("btn-nouveau").onclick = nouveauDocument;
 document.getElementById("btn-retour").onclick = retourListe;
-document.getElementById("btn-hero-nouveau").onclick = () => {
-  nouveauDocument();
-  document.getElementById("carte-editeur").scrollIntoView({behavior: "smooth", block: "start"});
-};
 document.getElementById("btn-enregistrer").onclick = async () => { try { await enregistrer(); toast(tj("engine/templates/engine/documents_administratifs.html:js:enregistre")); } catch(e){} };
 document.getElementById("btn-pdf").onclick = async () => {
   try {
@@ -1124,5 +1118,6 @@ chargerModelesDocuments().catch(() => {});
 chargerReglages().catch(() => {});
 chargerListe().catch(() => {});
 </script>
+<script src="{% static 'engine/js/sidebar_toggle.js' %}"></script>
 </body>
 </html>

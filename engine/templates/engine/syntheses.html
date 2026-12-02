@@ -62,14 +62,7 @@
 
   /* ═════ Refonte « décideur » : lisible, aérée, sans jargon (classe da-page ; les règles ci-dessus restent valables) ═════ */
   body.da-page{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;--muted:color-mix(in srgb,var(--text) 62%,var(--bg));--da-rayon:14px;--da-surface:color-mix(in srgb,var(--panel) 90%,var(--text));--da-ombre:0 6px 24px color-mix(in srgb,#000 30%,transparent)}
-  body.da-page .header{padding:14px 28px;position:sticky;top:0;z-index:20}
-  body.da-page .header h1{font-size:17px;font-weight:700}
-  body.da-page .layout.da-layout{max-width:1240px;margin:28px auto 60px;padding:0 24px}
   .da-ico{font-size:18px;line-height:1}
-  .da-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:30px 34px;margin-bottom:24px;border-radius:var(--da-rayon);border:1px solid var(--border);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 24%,var(--panel)),var(--panel) 72%);box-shadow:var(--da-ombre)}
-  .da-hero h2{font-size:27px;font-weight:800;letter-spacing:-.01em;line-height:1.25;color:var(--text);margin-bottom:8px}
-  .da-hero p{font-size:15px;color:var(--muted);max-width:640px}
-  body.da-page button.da-hero-cta{font-size:16px;font-weight:700;padding:15px 30px;border-radius:12px;box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 38%,transparent)}
   .da-reglages{margin-bottom:24px;border:1px dashed var(--border);border-radius:var(--da-rayon);background:var(--panel)}
   .da-reglages>summary,.da-entete>summary,.da-plus>summary,.da-filtres-plus>summary{list-style:none;cursor:pointer}
   .da-reglages>summary::-webkit-details-marker,.da-entete>summary::-webkit-details-marker,.da-plus>summary::-webkit-details-marker,.da-filtres-plus>summary::-webkit-details-marker{display:none}
@@ -79,8 +72,6 @@
   .da-reglages>summary::after,.da-entete>summary::after{content:"▾";color:var(--muted);transition:transform .2s}
   .da-reglages[open]>summary::after,.da-entete[open]>summary::after{transform:rotate(180deg)}
   .da-reglages-contenu{padding:6px 22px 10px}
-  .da-espace{display:grid;grid-template-columns:minmax(min(300px,100%),390px) minmax(0,1fr);gap:24px;align-items:start}
-  .da-colonne-liste{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto}
   body.da-page .carte{border-radius:var(--da-rayon);padding:22px;box-shadow:var(--da-ombre);margin-bottom:20px}
   body.da-page .carte h2{font-size:13px;letter-spacing:.05em;margin-bottom:16px}
   .da-entete>summary{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px;color:var(--accent)}
@@ -121,35 +112,12 @@
   body.da-page input.champ-texte,body.da-page textarea,body.da-page .da-ligne-champs select,body.da-page .da-bloc-barre select{border-radius:10px;padding:10px 12px;font-size:14px}
   body.da-page .da-bloc{border-radius:12px;padding:14px;background:var(--da-surface)}
   body.da-page .da-ajout button{border-radius:999px;padding:6px 14px;font-size:12px}
-  .da-actions-principales,.da-actions-secondaires{display:flex;gap:8px;flex-wrap:wrap}
-  .da-actions-secondaires{margin-left:auto}
-  body.da-page .da-ruban button{padding:9px 16px;border-radius:10px;font-size:14px}
-  body.da-page .da-ruban button#btn-emettre{padding:9px 22px;font-weight:700}
-  .da-plus{position:relative}
-  .da-plus>summary{padding:10px 14px;border:1px solid var(--border);border-radius:10px;font-size:14px;color:var(--muted)}
-  .da-plus-liste{position:absolute;right:0;top:calc(100% + 8px);min-width:230px;display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:var(--da-ombre);z-index:6}
-  .da-plus-liste button{width:100%;text-align:left}
   /* ═════ Deux écrans : la liste des documents, ou UN seul document en plein champ (classe da-edition sur body) ═════ */
-  body:not(.da-edition) .da-colonne-edition{display:none}
-  body:not(.da-edition) .da-espace,body.da-edition .da-espace{grid-template-columns:minmax(0,1fr)}
-  body:not(.da-edition) .da-colonne-liste{position:static;max-height:none;width:100%;max-width:980px;margin:0 auto}
-  body:not(.da-edition) .da-colonne-liste .da-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr))}
-  body.da-edition .da-hero,body.da-edition .da-reglages,body.da-edition .da-colonne-liste{display:none}
-  /* édition : ruban + feuille forment une seule colonne centrée dans la page */
-  body.da-edition .da-espace{justify-items:center}
-  body.da-edition .da-colonne-edition{width:100%;min-width:0;max-width:880px;margin:0 auto}
   body.da-edition #carte-editeur{width:100%;max-width:880px;margin-left:auto;margin-right:auto;box-sizing:border-box}
   body.da-edition .da-feuille{width:100%;box-sizing:border-box;max-width:794px;margin-left:auto;margin-right:auto}
   body.da-edition #apercu-pdf{display:block;margin-left:auto;margin-right:auto;max-width:794px}
   body.da-page .da-liste li.da-voir-plus{justify-content:center;color:var(--accent);font-size:13px;font-weight:600;border-style:dashed;grid-column:1/-1}
   /* ═════ Éditeur façon traitement de texte : ruban collant en haut, puis la feuille blanche telle qu'elle s'imprime ═════ */
-  .da-ruban{position:sticky;top:56px;z-index:8;display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:16px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--panel) 96%,transparent);backdrop-filter:blur(8px)}
-  .da-ruban-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
-  .da-ruban-champs{display:flex;gap:10px;flex-wrap:wrap}
-  .da-ruban-champs .champ{flex:1;min-width:150px}
-  .da-ruban-champs select,.da-ruban-champs input{width:100%}
-  .da-ruban .da-ajout{align-items:center;gap:6px;margin:0}
-  .da-ruban-lib{font-size:12px;font-weight:600;color:var(--muted)}
   .da-feuille{background:var(--doc-fond,#fff);color:var(--doc-texte,#1a1a1a);max-width:794px;min-height:560px;margin:0 auto;padding:34px 54px 56px;border-radius:3px;box-shadow:0 2px 18px color-mix(in srgb,var(--ombre,#000000) 40%,transparent);font-family:Calibri,"Segoe UI",system-ui,sans-serif}
   .da-date{text-align:right;font-size:14px;color:var(--fond-releve,#1a1a1a);margin:10px 0}
   body.da-page .da-feuille input.titre-doc{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-bottom:1px dashed var(--doc-bordure,#cbd5e1);border-radius:0;text-align:center;text-transform:uppercase;text-decoration:underline;font-size:19px;padding:10px 4px;margin:14px 0 10px}
@@ -166,15 +134,21 @@
   .da-feuille .da-grille-zone,.da-feuille .da-saut{color:var(--doc-texte-discret,#444)}
   .da-feuille table.da-grille input{color:var(--doc-texte-saisie,#111)}
   .da-feuille table.da-grille th,.da-feuille table.da-grille td{border-color:var(--doc-bordure,#cbd5e1)}
-  @media (max-width:900px){.da-ruban{top:48px}.da-feuille{padding:22px 18px 40px}}
-  @media (max-width:900px){
-    body.da-page .layout.da-layout{padding:0 14px;margin-top:16px}
-    .da-espace{grid-template-columns:1fr}
-    .da-colonne-liste{position:static;max-height:none}
-    .da-hero{padding:22px}.da-hero h2{font-size:21px}
-    body.da-page button.da-hero-cta{width:100%}
-    .da-actions-secondaires{margin-left:0}
-  }
+  /* ═════ Éditeur : sidebar à gauche (comme les autres pages) avec les actions rangées par sections, puis la feuille blanche ═════ */
+  /* La sidebar est le même composant que sur les autres pages : colonne de 260 px sur toute la hauteur sous l'en-tête, fond du panneau, filet à droite. La page se décale à droite en mode édition. */
+  .da-outils{display:none}
+  body.da-edition .da-outils{display:block}
+  .da-outils-bloc,.da-outils .da-ajout{display:flex;flex-direction:column;gap:6px;padding:12px;margin:0}
+  .da-outils-sep,.da-outils .da-ajout{border-top:1px solid var(--border)}
+  .da-outils-titre{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:2px}
+  body.da-page .da-outils button{width:100%;text-align:left;padding:8px 10px;font-size:13px;border-radius:8px}
+  .da-groupe>summary{cursor:pointer;list-style:none;font-size:12px;font-weight:600;padding:6px 2px}
+  .da-groupe>summary::-webkit-details-marker{display:none}
+  .da-groupe>summary::before{content:"▸ ";color:var(--muted)}
+  .da-groupe[open]>summary::before{content:"▾ "}
+  .da-groupe-grille{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+  body.da-page .da-outils .da-groupe-grille button{padding:6px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (max-width:900px){.da-feuille{padding:22px 18px 40px}}
   /* ═════ Synthèses : ce qui s'ajoute à la page des documents administratifs ═════ */
   .da-badge.finalisee{background:color-mix(in srgb,var(--ok,#22c55e) 18%,transparent);color:var(--ok,#22c55e)}
   .sy-table-nom{margin-top:8px;font-size:13px}
@@ -208,30 +182,61 @@
   .da-feuille .da-bloc[data-type=commentaire] textarea,.da-feuille .da-bloc[data-type=explication] textarea,.da-feuille .da-bloc[data-type=a_retenir] textarea{text-align:left}
   .da-feuille .sy-legende input[type=text]{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-bottom:1px dashed var(--doc-bordure,#cbd5e1);border-radius:0;text-align:center;font-style:italic}
   .da-feuille .sy-legende .ligne-checkbox{color:var(--doc-texte-discret,#444);font-size:12px}
+  /* ═════ Coque commune (#sidebar + #principal, comme BI / ontologie) : tout est dans la sidebar, l'espace de travail ne garde que le document ═════ */
+  body.da-page #sidebar .da-reglages-aide{display:none}
+  body.da-page #sidebar .da-reglages{margin:0;border:0;border-top:1px solid var(--border);border-radius:0;background:transparent}
+  body.da-page #sidebar .da-reglages>summary{padding:10px 12px;gap:8px}
+  body.da-page #sidebar .da-reglages-contenu{padding:0}
+  body.da-page #sidebar .carte{background:transparent;border:0;box-shadow:none;border-radius:0;padding:10px 12px;margin:0}
+  body.da-page #sidebar .carte h2{margin-bottom:8px}
+  body.da-page #sidebar .carte>button,body.da-page #sidebar .da-nouveau-modele button,body.da-page #sidebar .da-outils-bloc a.btn{width:100%;text-align:left}
+  body.da-page #zone-document{flex:1;min-height:0;padding:20px;display:flex;flex-direction:column;align-items:center;gap:16px}
+  body.da-page #zone-document>*{width:100%;max-width:880px}
+  body.da-page #carte-editeur{background:transparent;border:0;box-shadow:none;padding:0}
+  .da-accueil{text-align:center;padding:70px 20px;color:var(--muted)}
+  .da-accueil h2{font-size:22px;font-weight:700;color:var(--text);margin-bottom:8px}
+  body.da-edition .da-accueil{display:none}
+  @media (max-width:768px){body.da-page #zone-document{padding:12px}}
 </style>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
-<script src="{% static 'engine/js/colonne_toggle.js' %}" defer></script>
 </head>
 <body class="page-configuration_documents da-page">
 
-<div class="header">{% include "engine/_marque_entete.html" %}
-</div>
+<div id="sidebar-overlay"></div>
+<div id="app">
 
-<div id="toast"></div>
+<div id="sidebar">
+  {% include "engine/_marque_entete.html" %}
 
-<div class="layout da-layout">
+  <div class="da-outils" id="da-outils">
+      <div class="da-outils-bloc">
+        <button type="button" id="btn-retour">{% t "engine/templates/engine/syntheses.html:retour_liste" %}</button>
+        <button type="button" class="principal" id="btn-enregistrer">{% t "engine/templates/engine/syntheses.html:enregistrer" %}</button>
+        <button type="button" class="principal" id="btn-finaliser">{% t "engine/templates/engine/syntheses.html:finaliser" %}</button>
+      </div>
+      <div class="da-ruban-champs" style="display:none">
+        <div class="champ"><label for="entete-document">{% t "engine/templates/engine/syntheses.html:label_entete" %}</label><select id="entete-document" title="{% t 'engine/templates/engine/syntheses.html:a:aide_entete_choix' %}"></select></div>
+        <div class="champ"><label for="classification-document">{% t "engine/templates/engine/syntheses.html:label_classification" %}</label><select id="classification-document"></select></div>
+        <div class="champ"><label for="diffusion-document">{% t "engine/templates/engine/syntheses.html:label_diffusion" %}</label><input type="text" id="diffusion-document" maxlength="300" placeholder="{% t 'engine/templates/engine/syntheses.html:a:ph_diffusion' %}"></div>
+      </div>
+      <div class="da-ajout" id="zone-ajout"><div class="da-outils-titre">{% t "engine/templates/engine/syntheses.html:sb_inserer" %}</div></div>
+      <div class="da-outils-bloc da-outils-sep">
+        <div class="da-outils-titre">{% t "engine/templates/engine/syntheses.html:sb_exporter" %}</div>
+        <button type="button" id="btn-apercu">{% t "engine/templates/engine/syntheses.html:apercu_pdf" %}</button>
+        <button type="button" id="btn-pdf">{% t "engine/templates/engine/syntheses.html:telecharger_pdf" %}</button>
+        <button type="button" id="btn-imprimer">{% t "engine/templates/engine/syntheses.html:imprimer" %}</button>
+      </div>
+      <div class="da-outils-bloc da-outils-sep da-plus" id="da-plus">
+        <div class="da-outils-titre">{% t "engine/templates/engine/syntheses.html:plus_actions" %}</div>
+        <button type="button" id="btn-rouvrir" style="display:none">{% t "engine/templates/engine/syntheses.html:rouvrir" %}</button>
+        <button type="button" id="btn-archiver" style="display:none">{% t "engine/templates/engine/syntheses.html:archiver" %}</button>
+        <button type="button" id="btn-relire" style="display:none">{% t "engine/templates/engine/syntheses.html:relire" %}</button>
+        <button type="button" id="btn-approuver" style="display:none">{% t "engine/templates/engine/syntheses.html:approuver" %}</button>
+        <button type="button" class="danger" id="btn-supprimer">{% t "engine/templates/engine/syntheses.html:supprimer" %}</button>
+      </div>
+      <div class="da-outils-bloc da-outils-sep"><a class="btn petit" href="/configuration-documents/">{% t "engine/templates/engine/syntheses.html:lien_config" %}</a></div>
+  </div>
 
-  <section class="da-hero">
-    <div class="da-hero-texte">
-      <h2>{% t "engine/templates/engine/syntheses.html:hero_titre" %}</h2>
-      <p>{% t "engine/templates/engine/syntheses.html:hero_sous_titre" %}</p>
-      <p class="sy-table-nom">{% t "engine/templates/engine/syntheses.html:table_label" %} <strong>{{ nom_table|default:table.nom }}</strong></p>
-    </div>
-    <button type="button" class="principal da-hero-cta" id="btn-hero-nouveau">＋ {% t "engine/templates/engine/syntheses.html:hero_cta" %}</button>
-  </section>
-
-  <div class="da-espace">
-    <aside class="da-colonne-liste" data-colonne-laterale data-colonne-inverse="da-edition" data-libelle="{% t 'engine/templates/engine/syntheses.html:a:colonne_bascule' %}">
   <div class="carte">
     <h2><span class="da-ico">📁</span>{% t "engine/templates/engine/syntheses.html:carte_liste" %}</h2>
     <div class="da-filtres">
@@ -250,47 +255,33 @@
     <ul class="da-liste" id="liste-syntheses"></ul>
     <button type="button" class="principal" id="btn-nouveau">{% t "engine/templates/engine/syntheses.html:nouveau" %}</button>
   </div>
-    {% include "engine/_retour_table.html" with auto=1 %}
-    </aside>
-    <main class="da-colonne-edition">
 
+    {% include "engine/_retour_table.html" with auto=1 %}
+</div>
+
+<div id="principal">
+  <div id="entete">
+    <div class="entete-rangee-titre">
+      <div class="entete-gauche">
+        <button id="btn-toggle-sidebar" aria-label="{% t 'engine/templates/engine/syntheses.html:a:colonne_bascule' %}">☰</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="zone-document">
+    <div class="da-accueil" id="da-accueil">
+      <h2>{% t "engine/templates/engine/syntheses.html:hero_titre" %}</h2>
+      <p>{% t "engine/templates/engine/syntheses.html:hero_sous_titre" %}</p>
+      <p class="sy-table-nom">{% t "engine/templates/engine/syntheses.html:table_label" %} <strong>{{ nom_table|default:table.nom }}</strong></p>
+    </div>
   <div class="carte" id="carte-editeur" style="display:none">
     <h2><span class="da-ico">✍️</span>{% t "engine/templates/engine/syntheses.html:carte_editeur" %}</h2>
     <ol class="da-etapes" id="da-etapes"></ol>
     <div class="da-bandeau" id="bandeau-statut" style="display:none"></div>
-    <div class="da-ruban">
-      <div class="da-actions da-ruban-actions">
-        <button type="button" id="btn-retour">{% t "engine/templates/engine/syntheses.html:retour_liste" %}</button>
-        <div class="da-actions-principales">
-          <button type="button" class="principal" id="btn-enregistrer">{% t "engine/templates/engine/syntheses.html:enregistrer" %}</button>
-          <button type="button" class="principal" id="btn-finaliser">{% t "engine/templates/engine/syntheses.html:finaliser" %}</button>
-        </div>
-        <div class="da-actions-secondaires">
-          <button type="button" id="btn-apercu">{% t "engine/templates/engine/syntheses.html:apercu_pdf" %}</button>
-          <button type="button" id="btn-pdf">{% t "engine/templates/engine/syntheses.html:telecharger_pdf" %}</button>
-          <button type="button" id="btn-imprimer">{% t "engine/templates/engine/syntheses.html:imprimer" %}</button>
-          <button type="button" class="danger" id="btn-supprimer">{% t "engine/templates/engine/syntheses.html:supprimer" %}</button>
-        </div>
-        <details class="da-plus" id="da-plus"><summary>{% t "engine/templates/engine/syntheses.html:plus_actions" %}</summary>
-          <div class="da-plus-liste">
-            <button type="button" id="btn-rouvrir" style="display:none">{% t "engine/templates/engine/syntheses.html:rouvrir" %}</button>
-            <button type="button" id="btn-archiver" style="display:none">{% t "engine/templates/engine/syntheses.html:archiver" %}</button>
-            <button type="button" id="btn-relire" style="display:none">{% t "engine/templates/engine/syntheses.html:relire" %}</button>
-            <button type="button" id="btn-approuver" style="display:none">{% t "engine/templates/engine/syntheses.html:approuver" %}</button>
-          </div>
-        </details>
-      </div>
-      <div class="da-ruban-champs" style="display:none">
-        <div class="champ"><label for="entete-document">{% t "engine/templates/engine/syntheses.html:label_entete" %}</label><select id="entete-document" title="{% t 'engine/templates/engine/syntheses.html:a:aide_entete_choix' %}"></select></div>
-        <div class="champ"><label for="classification-document">{% t "engine/templates/engine/syntheses.html:label_classification" %}</label><select id="classification-document"></select></div>
-        <div class="champ"><label for="diffusion-document">{% t "engine/templates/engine/syntheses.html:label_diffusion" %}</label><input type="text" id="diffusion-document" maxlength="300" placeholder="{% t 'engine/templates/engine/syntheses.html:a:ph_diffusion' %}"></div>
-      </div>
-      <div class="da-ajout" id="zone-ajout"><span class="da-ruban-lib">{% t "engine/templates/engine/syntheses.html:ruban_inserer" %}</span></div>
-    </div>
-
     <div class="sy-picker" id="picker" style="display:none">
       <div class="sy-picker-tete">
         <strong>{% t "engine/templates/engine/syntheses.html:picker_titre" %}</strong>
+        <select id="pk-table" style="display:none" aria-label="{% t 'engine/templates/engine/syntheses.html:a:aria_table' %}" title="{% t 'engine/templates/engine/syntheses.html:a:aria_table' %}"></select>
         <select id="pk-section" aria-label="{% t 'engine/templates/engine/syntheses.html:a:aria_section' %}"></select>
         <button type="button" class="petit" id="pk-rafraichir">{% t "engine/templates/engine/syntheses.html:picker_rafraichir" %}</button>
         <button type="button" class="petit" id="pk-fermer">{% t "engine/templates/engine/syntheses.html:picker_fermer" %}</button>
@@ -306,14 +297,14 @@
       <div id="corps-document"></div>
       <div id="da-sceaux" style="display:flex;flex-wrap:wrap;gap:24px;justify-content:flex-end;align-items:flex-end;margin-top:18px"></div>
     </div>
-    <p class="aide" style="text-align:center;margin-top:8px"><a class="btn petit" href="/configuration-documents/">{% t "engine/templates/engine/syntheses.html:lien_config" %}</a></p>
     <p class="aide" id="statut-document"></p>
     <iframe id="apercu-pdf" title="{% t 'engine/templates/engine/syntheses.html:a:apercu_titre' %}" style="display:none;width:100%;height:80vh;border:1px solid var(--border);border-radius:8px;margin-top:10px;background:var(--voile-clair,#fff)"></iframe>
   </div>
-    </main>
   </div>
-
 </div>
+</div>
+
+<div id="toast"></div>
 
 {% i18n_js %}
 <script src="{% static 'engine/js/entete_officiel.js' %}"></script>
@@ -359,7 +350,10 @@ let MODELES = [];        // leurs lignes (aperçu à l'écran seulement)
 let PERSO = null, REGLAGES = null, CFG = null, logoUrl = null;
 let LIM = {lignes: 12, texte: 160};
 let SECTIONS = null;     // types d'analyse [{id, libelle}]
-const CATALOGUE = {};    // section -> promesse {cartes, erreur?} (le serveur garde aussi un cache de quelques minutes)
+const CATALOGUE = {};    // « table|section » -> promesse {cartes, erreur?} (le serveur garde aussi un cache de quelques minutes)
+let TABLES = [];         // tables dont on peut piocher une analyse [{id, nom}] (un jeu de données peut en avoir plusieurs) ; TABLE_COURANTE = celle de la synthèse
+let TABLE_COURANTE = null;
+const nomTable = id => (TABLES.find(t => t.id === id) || {}).nom || "";
 
 function marquerModifie(v){
   modifie = v;
@@ -415,19 +409,22 @@ async function chargerEntetes(){
 // ── Catalogue des analyses (ce que le moteur a déjà calculé pour la table) ──
 async function chargerSections(){
   if (SECTIONS) return SECTIONS;
-  try { SECTIONS = (await api(URL_SYN + "catalogue/")).sections || []; } catch(e){ SECTIONS = null; return []; }
+  try { const r = await api(URL_SYN + "catalogue/"); SECTIONS = r.sections || []; TABLES = r.tables || []; TABLE_COURANTE = r.table_courante || null; } catch(e){ SECTIONS = null; return []; }
   return SECTIONS;
 }
-function chargerSection(section, forcer){
-  if (forcer || !CATALOGUE[section]){
-    CATALOGUE[section] = api(`${URL_SYN}catalogue/?section=${encodeURIComponent(section)}${forcer ? "&rafraichir=1" : ""}`).catch(() => { delete CATALOGUE[section]; return {cartes: [], erreur: J("section_erreur")}; });
+/* `tid` : table d'où vient l'analyse (absent ou = table de la synthèse : la table de la synthèse). */
+const paramTable = tid => (tid && tid !== TABLE_COURANTE) ? `&table=${encodeURIComponent(tid)}` : "";
+function chargerSection(section, forcer, tid){
+  const cle = (tid || TABLE_COURANTE || "") + "|" + section;
+  if (forcer || !CATALOGUE[cle]){
+    CATALOGUE[cle] = api(`${URL_SYN}catalogue/?section=${encodeURIComponent(section)}${paramTable(tid)}${forcer ? "&rafraichir=1" : ""}`).catch(() => { delete CATALOGUE[cle]; return {cartes: [], erreur: J("section_erreur")}; });
   }
-  return CATALOGUE[section];
+  return CATALOGUE[cle];
 }
-function urlImage(section, carte, element){
-  return `${URL_SYN}catalogue/image/?section=${encodeURIComponent(section)}&carte=${encodeURIComponent(carte)}&element=${encodeURIComponent(element)}`;
+function urlImage(section, carte, element, tid){
+  return `${URL_SYN}catalogue/image/?section=${encodeURIComponent(section)}&carte=${encodeURIComponent(carte)}&element=${encodeURIComponent(element)}${paramTable(tid)}`;
 }
-function apercuHtml(section, carte, e){
+function apercuHtml(section, carte, e, tid){
   const a = e.apercu || {};
   if (e.genre === "texte") return `<p>${esc(a.texte || "")}</p>`;
   if (e.genre === "tableau"){
@@ -435,15 +432,15 @@ function apercuHtml(section, carte, e){
     const rangs = l.map((r, i) => `<tr>${r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join("")}</tr>`).join("");
     return `<div class="da-grille-defil"><table class="sy-tab">${rangs}</table></div>` + (a.nb_lignes > l.length ? `<p class="aide">${esc(J("tableau_suite", {v1: a.nb_lignes}))}</p>` : "");
   }
-  if (e.genre === "graphique") return a.image ? `<img class="sy-img" loading="lazy" alt="" src="${esc(urlImage(section, carte, e.id))}">` : `<p class="aide">${esc(J("graphique_composite"))}</p>`;
+  if (e.genre === "graphique") return a.image ? `<img class="sy-img" loading="lazy" alt="" src="${esc(urlImage(section, carte, e.id, tid))}">` : `<p class="aide">${esc(J("graphique_composite"))}</p>`;
   return `<p class="aide">${esc(J("element_autre"))}</p>`;
 }
 /* Cases à cocher des éléments d'une carte : `choisis` = liste d'identifiants ([] = tous). Retourne la liste à stocker ([] si tout est coché). */
-function elementsHtml(section, carte, choisis, editable){
+function elementsHtml(section, carte, choisis, editable, tid){
   return carte.elements.map(e => `
     <div class="sy-elem">
       <label class="sy-elem-tete"><input type="checkbox" data-id="${esc(e.id)}" ${(!choisis.length || choisis.includes(e.id)) ? "checked" : ""} ${editable ? "" : "disabled"}> ${esc(J(GENRES[e.genre] || "genre_autre"))}</label>
-      <div class="sy-apercu">${apercuHtml(section, carte.cle, e)}</div>
+      <div class="sy-apercu">${apercuHtml(section, carte.cle, e, tid)}</div>
     </div>`).join("");
 }
 function lireCoches(zone){
@@ -515,7 +512,7 @@ function rendreEtapes(){
 function afficherEditeur(){
   $("carte-editeur").style.display = "block";
   if (!document.body.classList.contains("da-edition")){
-    document.body.classList.add("da-edition"); $("corps-document")._actif = null; window.scrollTo(0, 0);
+    document.body.classList.add("da-edition"); $("corps-document")._actif = null; window.scrollTo(0, 0); document.getElementById("principal").scrollTop = 0; document.getElementById("sidebar-overlay").click();
   }
   $("titre-document").value = courant.titre || "";
   remplirEntete(); remplirControle();
@@ -563,7 +560,7 @@ async function ouvrir(id){
 function rendreCorps(){ rendreBlocs($("corps-document"), courant.corps, modifiable(), () => marquerModifie(true)); }
 function ajuster(z){ if (z.scrollHeight){ z.style.height = "auto"; z.style.height = z.scrollHeight + "px"; } }
 
-/* Éditeur de blocs : texte {type, texte} ou analyse {type: "analyse", section, carte, elements, legende, avec_titre}. */
+/* Éditeur de blocs : texte {type, texte} ou analyse {type: "analyse", section, carte, elements, legende, avec_titre, table_id?}. */
 function rendreBlocs(zone, corps, editable, surChangement){
   zone.innerHTML = "";
   const rerendre = () => rendreBlocs(zone, corps, editable, surChangement);
@@ -575,7 +572,7 @@ function rendreBlocs(zone, corps, editable, surChangement){
     let zoneTexte = null;
     if (b.type === "analyse"){
       el.innerHTML = `
-        <div class="da-bloc-barre"><span class="sy-etiquette">📊 ${esc(libelleSection(b.section))} — ${esc(titreCarte(b.carte))}</span>${fleches}</div>
+        <div class="da-bloc-barre"><span class="sy-etiquette">📊 ${esc(libelleSection(b.section))} — ${esc(titreCarte(b.carte))}<span class="sy-table-etiquette"></span></span>${fleches}</div>
         <div class="sy-contenu"><p class="aide">${esc(J("chargement"))}</p></div>
         <div class="sy-legende"><input type="text" class="champ-texte" maxlength="300" placeholder="${esc(J("ph_legende"))}" value="${esc(b.legende || "")}">
           <label class="ligne-checkbox"><input type="checkbox" ${b.avec_titre === false ? "" : "checked"}> ${esc(J("avec_titre"))}</label></div>
@@ -587,10 +584,14 @@ function rendreBlocs(zone, corps, editable, surChangement){
       const comm = el.querySelector("textarea.sy-comm");
       comm.disabled = !editable;
       comm.oninput = () => { b.commentaire = comm.value; ajuster(comm); surChangement(); };
-      chargerSection(b.section).then(data => {
+      if (b.table_id) chargerSections().then(() => {      // analyse d'une autre table que celle de la synthèse : on la nomme
+        const nom = b.table_id !== TABLE_COURANTE ? nomTable(b.table_id) : "";
+        if (nom) el.querySelector(".sy-table-etiquette").textContent = " · " + J("table_source", {v1: nom});
+      });
+      chargerSection(b.section, false, b.table_id).then(data => {
         const carte = (data.cartes || []).find(c => c.cle === b.carte);
         if (!carte){ contenu.innerHTML = `<p class="aide">${esc(J("analyse_absente"))}</p>`; return; }
-        contenu.innerHTML = elementsHtml(b.section, carte, b.elements || [], editable);
+        contenu.innerHTML = elementsHtml(b.section, carte, b.elements || [], editable, b.table_id);
         contenu.querySelectorAll("input[type=checkbox][data-id]").forEach(c => c.onchange = () => {
           const r = lireCoches(contenu);
           if (!r.ids.length){ c.checked = true; toast(J("au_moins_un"), true); return; }
@@ -700,6 +701,16 @@ function insererBloc(bloc){
 }
 (function monterBoutons(){
   const zone = $("zone-ajout");
+  const analyse = document.createElement("button");
+  analyse.type = "button"; analyse.className = "principal"; analyse.textContent = "📊 " + J("inserer_analyse");
+  analyse.onclick = ouvrirPicker;
+  zone.appendChild(analyse);
+  const groupe = (cle, ouvert) => {     // groupes repliables : la rubrique « Texte » ouverte, les rubriques du rapport repliées
+    const d = document.createElement("details"), r = document.createElement("summary"), g = document.createElement("div");
+    d.className = "da-groupe"; d.open = ouvert; r.textContent = J(cle); g.className = "da-groupe-grille";
+    d.appendChild(r); d.appendChild(g); zone.appendChild(d); return g;
+  };
+  const grilleTexte = groupe("groupe_texte", true), grilleRubriques = groupe("groupe_rubriques", false);
   TYPES_BLOCS.forEach(([v, libelle]) => {
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "petit"; btn.textContent = "+ " + libelle;
@@ -715,14 +726,14 @@ function insererBloc(bloc){
       const cible = pos >= 0 && $("corps-document").querySelectorAll(".da-bloc")[pos], champ = cible && cible.querySelector("textarea,input");
       if (v !== "saut_page" && champ) champ.focus();
     };
-    zone.appendChild(btn);
+    (RUBRIQUES.includes(v) ? grilleRubriques : grilleTexte).appendChild(btn);
   });
-  const analyse = document.createElement("button");
-  analyse.type = "button"; analyse.className = "petit principal"; analyse.textContent = "📊 " + J("inserer_analyse");
-  analyse.onclick = ouvrirPicker;
-  zone.appendChild(analyse);
 })();
 
+(function(){      // hauteur réelle de l'en-tête : la sidebar commence juste dessous
+  const entete = document.querySelector(".header"), maj = () => document.documentElement.style.setProperty("--h-entete", (entete ? entete.offsetHeight : 57) + "px");
+  maj(); window.addEventListener("resize", maj);
+})();
 // ── Sélecteur d'analyse : type d'analyse -> cartes (commentaire, tableau, graphique…) à placer dans la synthèse ──
 function fermerPicker(){ $("picker").style.display = "none"; }
 async function ouvrirPicker(){
@@ -732,35 +743,41 @@ async function ouvrirPicker(){
   const sel = $("pk-section");
   if (sel.options.length) return;
   const sections = await chargerSections();
+  const selTable = $("pk-table");      // plusieurs tables (ex. un classeur Excel importé feuille par feuille) : on choisit d'où piocher ; la table de la synthèse est préchoisie
+  selTable.innerHTML = "";
+  TABLES.forEach(t => selTable.add(new Option(t.nom, t.id)));
+  selTable.value = TABLE_COURANTE;
+  selTable.style.display = TABLES.length > 1 ? "" : "none";
   sel.innerHTML = "";
   sel.add(new Option(J("picker_choisir"), ""));
   sections.forEach(s => sel.add(new Option(s.libelle, s.id)));
 }
 async function chargerCartesPicker(forcer){
-  const section = $("pk-section").value, zone = $("pk-cartes");
+  const section = $("pk-section").value, zone = $("pk-cartes"), tid = Number($("pk-table").value) || TABLE_COURANTE;
   if (!section){ zone.innerHTML = ""; $("pk-aide").textContent = J("picker_aide"); return; }
   zone.innerHTML = `<p class="aide">${esc(J("chargement"))}</p>`;
-  const data = await chargerSection(section, forcer);
-  if (section !== $("pk-section").value) return;       // un autre type d'analyse a été choisi pendant le calcul
+  const data = await chargerSection(section, forcer, tid);
+  if (section !== $("pk-section").value || tid !== (Number($("pk-table").value) || TABLE_COURANTE)) return;       // un autre type d'analyse ou une autre table a été choisi pendant le calcul
   const cartes = data.cartes || [];
   $("pk-aide").textContent = data.erreur || (cartes.length ? J("picker_aide_cartes") : J("aucune_carte"));
   zone.innerHTML = "";
   cartes.forEach(c => {
     const div = document.createElement("div");
     div.className = "sy-carte";
-    div.innerHTML = `<div class="sy-carte-titre">${esc(c.titre)}</div><div class="sy-elems">${elementsHtml(section, c, [], true)}</div>
+    div.innerHTML = `<div class="sy-carte-titre">${esc(c.titre)}</div><div class="sy-elems">${elementsHtml(section, c, [], true, tid)}</div>
       <div class="sy-carte-actions"><input type="text" class="champ-texte" maxlength="300" placeholder="${esc(J("ph_legende"))}">
         <label class="ligne-checkbox"><input type="checkbox" class="pk-titre" checked> ${esc(J("avec_titre"))}</label>
         <button type="button" class="principal petit">${esc(J("inserer"))}</button></div>`;
     div.querySelectorAll(".sy-elems input[type=checkbox]").forEach(x => x.onchange = () => { if (!lireCoches(div.querySelector(".sy-elems")).ids.length){ x.checked = true; toast(J("au_moins_un"), true); } });
     div.querySelector("button.principal").onclick = () => {
       const r = lireCoches(div.querySelector(".sy-elems"));
-      if (insererBloc({type: "analyse", section, carte: c.cle, elements: r.tous ? [] : r.ids, legende: div.querySelector("input[type=text]").value, avec_titre: div.querySelector(".pk-titre").checked}) >= 0) toast(J("analyse_inseree"));
+      if (insererBloc({type: "analyse", section, carte: c.cle, elements: r.tous ? [] : r.ids, legende: div.querySelector("input[type=text]").value, avec_titre: div.querySelector(".pk-titre").checked, table_id: tid !== TABLE_COURANTE ? tid : undefined}) >= 0) toast(J("analyse_inseree"));
     };
     zone.appendChild(div);
   });
 }
 $("pk-section").onchange = () => chargerCartesPicker(false);
+$("pk-table").onchange = () => chargerCartesPicker(false);
 $("pk-rafraichir").onclick = () => { if ($("pk-section").value) chargerCartesPicker(true); };
 $("pk-fermer").onclick = fermerPicker;
 
@@ -787,7 +804,6 @@ function masquerApercu(){
 }
 $("btn-nouveau").onclick = nouvelleSynthese;
 $("btn-retour").onclick = retourListe;
-$("btn-hero-nouveau").onclick = async () => { await nouvelleSynthese(); $("carte-editeur").scrollIntoView({behavior: "smooth", block: "start"}); };
 $("btn-enregistrer").onclick = async () => { try { await enregistrer(); toast(J("enregistre")); } catch(e){} };
 $("btn-pdf").onclick = async () => {
   try {
@@ -891,5 +907,6 @@ $("btn-approuver").onclick = () => viser("approuver", "approuve_ok");
   } catch(e){ console.error("syntheses:", e); }
 })();
 </script>
+<script src="{% static 'engine/js/sidebar_toggle.js' %}"></script>
 </body>
 </html>

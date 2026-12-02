@@ -17369,5 +17369,16 @@
   "engine/templates/engine/dashboard_bi.html:js:fond_retiree": "Image de fond retirée.",
   "engine/templates/engine/dashboard_bi.html:js:couleur_texte_bouton": "Couleur du texte (pour qu'il reste lisible sur l'image de fond)",
   "engine/templates/engine/dashboard_bi.html:js:couleur_texte_fenetre": "Couleur du texte de « {v1} »",
-  "engine/templates/engine/dashboard_bi.html:js:couleur_texte_apercu": "Texte"
+  "engine/templates/engine/dashboard_bi.html:js:couleur_texte_apercu": "Texte",
+  "engine/templates/engine/syntheses.html:sb_inserer": "Insérer un bloc",
+  "engine/templates/engine/syntheses.html:sb_exporter": "Exporter",
+  "engine/templates/engine/syntheses.html:a:aria_outils": "Outils de rédaction",
+  "engine/templates/engine/syntheses.html:js:groupe_texte": "Texte et mise en page",
+  "engine/templates/engine/syntheses.html:js:groupe_rubriques": "Rubriques du rapport",
+  "engine/templates/engine/syntheses.html:a:aria_table": "Table d'où piocher l'analyse",
+  "engine/templates/engine/syntheses.html:js:table_source": "table « {v1} »",
+  "engine/templates/engine/documents_administratifs.html:sb_reglages": "Réglages du document",
+  "engine/templates/engine/documents_administratifs.html:sb_inserer": "Insérer un bloc",
+  "engine/templates/engine/documents_administratifs.html:sb_exporter": "Exporter",
+  "engine/templates/engine/documents_administratifs.html:a:aria_outils": "Outils de rédaction"
 }

@@ -67,7 +67,7 @@ _PREFIXE_GENRE = {"texte": "p", "tableau": "t", "graphique": "g", "autre": "a"}
 # Corps : normalisation (jamais d'erreur : un corps mal formé donne simplement moins de blocs)
 # ─────────────────────────────────────────────────────────────
 def normaliser_corps_synthese(brut):
-    """Corps saisi -> liste propre de blocs. Texte : {type, texte}. Analyse : {type: "analyse", section, carte, elements, legende, avec_titre}.
+    """Corps saisi -> liste propre de blocs. Texte : {type, texte}. Analyse : {type: "analyse", section, carte, elements, legende, avec_titre, table_id (facultatif)}.
     Type inconnu = paragraphe ; bloc vide ou analyse sans section/carte reconnue : ignoré."""
     if not isinstance(brut, (list, tuple)):
         return []
@@ -87,9 +87,13 @@ def normaliser_corps_synthese(brut):
             for e in b.get("elements") or []:
                 if isinstance(e, str) and _RE_ELEMENT.match(e) and e not in elements:
                     elements.append(e)
-            blocs.append({"type": "analyse", "section": section, "carte": carte, "elements": elements[:MAX_ELEMENTS_BLOC],
+            bloc = {"type": "analyse", "section": section, "carte": carte, "elements": elements[:MAX_ELEMENTS_BLOC],
                           "legende": " ".join(str(b.get("legende") or "").split())[:MAX_LEGENDE], "avec_titre": b.get("avec_titre") is not False,
-                          "commentaire": str(b.get("commentaire") or "").replace("\r\n", "\n").strip()[:MAX_TEXTE_BLOC]})
+                          "commentaire": str(b.get("commentaire") or "").replace("\r\n", "\n").strip()[:MAX_TEXTE_BLOC]}
+            tid = b.get("table_id")      # table d'où vient l'analyse (absent = la table de la synthèse) : un jeu de données peut avoir plusieurs tables
+            if isinstance(tid, int) and not isinstance(tid, bool) and 0 < tid < 2_147_483_647:
+                bloc["table_id"] = tid
+            blocs.append(bloc)
         else:
             texte = str(b.get("texte") or "").replace("\r\n", "\n").strip()[:MAX_TEXTE_BLOC]
             if not texte and genre not in ("saut_page", "sommaire"):      # un sommaire vide = sommaire automatique (table des matières navigable)
@@ -614,9 +618,9 @@ def _genre_expose(b, composeur):
     return _sp.GENRE_FIGURE if k else (_sp.GENRE_TABLEAU if m else None)
 
 
-def _listes_legendes(corps, composeur, largeur, styles):
+def _listes_legendes(corps, composeur_de, largeur, styles):
     """Liste des figures et liste des tableaux, à poser après le sommaire automatique : {« flowables », « figures », « tableaux »}, ou None s'il n'y a aucune légende."""
-    genres = [_genre_expose(b, composeur) for b in corps if b["type"] == "analyse"]
+    genres = [_genre_expose(b, composeur_de(b)) for b in corps if b["type"] == "analyse"]
     nb_fig, nb_tab = genres.count(_sp.GENRE_FIGURE), genres.count(_sp.GENRE_TABLEAU)
     if not nb_fig and not nb_tab:
         return None
@@ -744,14 +748,34 @@ def generer_pdf_synthese(synthese, final=False) -> bytes:
     elements.append(Paragraph(_esc_syn(_ptf("engine/reports/_part_008.py:meta", v1=_nom_vue_syn(table), v2=date_txt)), styles["meta"]))
     composeur = _Composeur(table)
     corps_normalise = normaliser_corps_synthese(synthese.corps)
+    composeurs, resolus = {composeur.table.id: composeur}, {}
+
+    def composeur_de(b):
+        """Composeur de la table d'où vient l'analyse `b` (celle de la synthèse si le bloc n'en nomme pas, ou si elle a disparu / n'est plus de l'entreprise)."""
+        tid = b.get("table_id")
+        if not tid:
+            return composeur
+        if tid not in resolus:
+            from ..models import TableDynamique
+            from ..vue_groupe import table_generale
+            autre = TableDynamique.objects.filter(entreprise_id=entreprise.id, id=tid).first()
+            cible = table_generale(autre) if autre else None
+            if cible is None:
+                resolus[tid] = composeur
+            else:
+                composeurs.setdefault(cible.id, _Composeur(cible))
+                resolus[tid] = composeurs[cible.id]
+        return resolus[tid]
     elements += _elements_fiches(synthese, composeur.table, pdf.width, couleurs, styles, date_txt, auteur, final)      # contrôle du document + traçabilité des données
     exposes = {_sp.GENRE_FIGURE: 0, _sp.GENRE_TABLEAU: 0}
-    listes = _listes_legendes(corps_normalise, composeur, pdf.width, styles)
+    listes = _listes_legendes(corps_normalise, composeur_de, pdf.width, styles)
     source_txt = _ptf("engine/reports/_part_008.py:source_donnees", v1=_nom_vue_syn(table), v2=date_txt)
     for b in corps_normalise:
         try:
             if b["type"] == "analyse":
-                elements += _elements_bloc_analyse_pro(b, composeur, styles, exposes, source_txt)
+                compo = composeur_de(b)
+                src = source_txt if compo is composeur else _ptf("engine/reports/_part_008.py:source_donnees", v1=_nom_vue_syn(compo.table), v2=date_txt)
+                elements += _elements_bloc_analyse_pro(b, compo, styles, exposes, src)
             elif b["type"] in RUBRIQUES_SYNTHESE:
                 elements += _elements_rubrique_pro(b, pdf.width, couleurs, styles, composeur, listes)
             else:
