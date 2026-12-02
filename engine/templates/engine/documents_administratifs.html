@@ -138,17 +138,21 @@
   /* La sidebar est le même composant que sur les autres pages : colonne de 260 px sur toute la hauteur sous l'en-tête, fond du panneau, filet à droite. La page se décale à droite en mode édition. */
   .da-outils{display:none}
   body.da-edition .da-outils{display:block}
+  .da-outils .da-ruban-champs{display:flex;flex-direction:column;gap:10px;padding:12px;border-top:1px solid var(--border)}
+  .da-outils .da-ruban-champs .champ{margin:0}
+  .da-outils .da-ruban-champs select,.da-outils .da-ruban-champs input[type=text]{width:100%;box-sizing:border-box}
   .da-outils-bloc,.da-outils .da-ajout{display:flex;flex-direction:column;gap:6px;padding:12px;margin:0}
   .da-outils-sep,.da-outils .da-ajout{border-top:1px solid var(--border)}
   .da-outils-titre{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:2px}
   body.da-page .da-outils button{width:100%;text-align:left;padding:8px 10px;font-size:13px;border-radius:8px}
-  .da-outils .da-ruban-champs{display:flex;flex-direction:column;gap:10px}
-  .da-outils .da-ruban-champs .champ{margin:0}
-  .da-outils .da-ruban-champs select,.da-outils .da-ruban-champs input{width:100%}
-  .da-outils .da-ajout{display:grid;grid-template-columns:1fr 1fr}
-  .da-outils .da-ajout>.da-outils-titre,.da-outils .da-ajout>span,.da-outils .da-ajout>button:last-of-type{grid-column:1/-1}
-  .da-outils .da-ajout>span button{flex:1 1 calc(50% - 6px)}
-  body.da-page .da-outils .da-ajout button{padding:6px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .da-groupe>summary{cursor:pointer;list-style:none;font-size:12px;font-weight:600;padding:6px 2px}
+  .da-groupe>summary::-webkit-details-marker{display:none}
+  .da-groupe>summary::before{content:"▸ ";color:var(--muted)}
+  .da-groupe[open]>summary::before{content:"▾ "}
+  .da-groupe-grille{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px}
+  body.da-page .da-outils .da-groupe-grille button{padding:6px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .da-ajout>.da-groupe{flex-basis:100%}
+  #md-ajout .da-groupe-grille{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
   @media (max-width:900px){.da-feuille{padding:22px 18px 40px}}
   /* ═════ Coque commune (#sidebar + #principal, comme BI / ontologie) : tout est dans la sidebar, l'espace de travail ne garde que le document ═════ */
   body.da-page #sidebar .da-reglages-aide{display:none}
@@ -170,6 +174,10 @@
   body.da-page #sidebar-droite .sy-picker{margin:0}
   body.da-page #sidebar-droite .sy-picker-tete select{min-width:100%}
   body.da-page:not(.da-edition) #sidebar-droite{display:none}
+  body.da-page.da-droite-masquee #sidebar-droite{display:none}
+  body.da-page #btn-toggle-droite{flex-shrink:0;display:none;background:transparent;border:1px solid var(--border);color:var(--text);font-size:16px;padding:4px 8px;border-radius:6px;cursor:pointer}
+  body.da-page.da-edition #btn-toggle-droite{display:inline-block}
+  body.da-page.da-droite-masquee #btn-toggle-droite{opacity:.6}
   @media (max-width:768px){body.da-page #app{flex-direction:column}body.da-page #principal{flex:1;min-height:0}body.da-page #sidebar-droite{width:100%;height:auto;max-height:40vh;border-left:0;border-top:1px solid var(--border)}}
 </style>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
@@ -189,15 +197,13 @@
         <button type="button" class="principal" id="btn-soumettre" style="display:none">{% t "engine/templates/engine/documents_administratifs.html:soumettre" %}</button>
         <button type="button" class="principal" id="btn-emettre">{% t "engine/templates/engine/documents_administratifs.html:emettre" %}</button>
       </div>
-      <div class="da-outils-bloc da-outils-sep">
-        <div class="da-outils-titre">{% t "engine/templates/engine/documents_administratifs.html:sb_reglages" %}</div>
       <div class="da-ruban-champs">
+        <div class="da-outils-titre">{% t "engine/templates/engine/documents_administratifs.html:sb_reglages" %}</div>
         <div class="champ"><label for="type-document">{% t "engine/templates/engine/documents_administratifs.html:label_type" %}</label><select id="type-document"></select></div>
         <div class="champ"><label for="delegation-document">{% t "engine/templates/engine/documents_administratifs.html:label_delegation" %}</label><select id="delegation-document" title="{% t 'engine/templates/engine/documents_administratifs.html:aide_delegation' %}"></select></div>
         <div class="champ"><label for="entete-document">{% t "engine/templates/engine/documents_administratifs.html:label_entete" %}</label><select id="entete-document" title="{% t 'engine/templates/engine/documents_administratifs.html:aide_entete_choix' %}"></select></div>
         <div class="champ"><label for="lieu-document">{% t "engine/templates/engine/documents_administratifs.html:label_lieu" %}</label><input type="text" class="champ-texte" id="lieu-document" maxlength="120" placeholder="{% t 'engine/templates/engine/documents_administratifs.html:a:ph_lieu' %}"></div>
         <div class="champ"><label for="date-document">{% t "engine/templates/engine/documents_administratifs.html:label_date" %}</label><select id="date-document"><option value="bas">{% t "engine/templates/engine/documents_administratifs.html:date_bas" %}</option><option value="haut">{% t "engine/templates/engine/documents_administratifs.html:date_haut" %}</option><option value="aucune">{% t "engine/templates/engine/documents_administratifs.html:date_aucune" %}</option></select></div>
-      </div>
       </div>
       <div class="da-ajout" id="zone-ajout"><div class="da-outils-titre">{% t "engine/templates/engine/documents_administratifs.html:sb_inserer" %}</div></div>
       <div class="da-outils-bloc da-outils-sep">
@@ -298,6 +304,7 @@
       <div class="entete-gauche">
         <button id="btn-toggle-sidebar" aria-label="{% t 'engine/templates/engine/documents_administratifs.html:a:colonne_bascule' %}">☰</button>
       </div>
+      <button type="button" id="btn-toggle-droite" aria-label="{% t 'engine/templates/engine/documents_administratifs.html:a:droite_bascule' %}" title="{% t 'engine/templates/engine/documents_administratifs.html:a:droite_bascule' %}" aria-pressed="false">◨</button>
     </div>
   </div>
 
@@ -740,9 +747,13 @@ function monterGrille(zone, b, editable, surChangement){
 }
 /* Boutons « + Paragraphe », « + Objet »… : ajoutent un bloc au corps rendu dans `zoneBlocs`. */
 function monterBoutonsBlocs(zoneAjout, zoneBlocs, obtenirCorps, editable, surChangement){
-  const ESSENTIELS = ["paragraphe", "titre", "sous_titre", "liste", "tableau", "saut_page"];      // les autres (Vu, Considérant, Article…) derrière « Plus… »
-  const plus = document.createElement("span");
-  plus.style.cssText = "display:none;flex-basis:100%;flex-wrap:wrap;gap:6px";
+  const ESSENTIELS = ["paragraphe", "titre", "sous_titre", "liste", "tableau", "saut_page"];      // les autres (Objet, Vu, Considérant, Article…) dans un second groupe replié
+  const groupe = (cle, ouvert) => {     // groupes repliables, comme sur la page des synthèses : « Texte » ouvert, les mentions administratives repliées
+    const d = document.createElement("details"), r = document.createElement("summary"), g = document.createElement("div");
+    d.className = "da-groupe"; d.open = ouvert; r.textContent = J(cle); g.className = "da-groupe-grille";
+    d.appendChild(r); d.appendChild(g); zoneAjout.appendChild(d); return g;
+  };
+  const grilleTexte = groupe("groupe_texte", true), grilleMentions = groupe("groupe_mentions", false);
   const ordre = ESSENTIELS.map(v => TYPES_BLOCS.find(t => t[0] === v)).concat(TYPES_BLOCS.filter(t => !ESSENTIELS.includes(t[0])));
   ordre.forEach(([v, libelle]) => {
     const btn = document.createElement("button");
@@ -763,12 +774,8 @@ function monterBoutonsBlocs(zoneAjout, zoneBlocs, obtenirCorps, editable, surCha
       const cible = zoneBlocs.querySelectorAll(".da-bloc")[pos], champ = cible && cible.querySelector("textarea,input");
       if (v !== "saut_page" && champ) champ.focus();
     };
-    (ESSENTIELS.includes(v) ? zoneAjout : plus).appendChild(btn);
+    (ESSENTIELS.includes(v) ? grilleTexte : grilleMentions).appendChild(btn);
   });
-  const autres = document.createElement("button");
-  autres.type = "button"; autres.className = "petit"; autres.textContent = J("plus_blocs");
-  autres.onclick = () => { plus.style.display = plus.style.display === "none" ? "flex" : "none"; };
-  zoneAjout.appendChild(autres); zoneAjout.appendChild(plus);
 }
 (function(){      // hauteur réelle de l'en-tête : la sidebar commence juste dessous
   const entete = document.querySelector(".header"), maj = () => document.documentElement.style.setProperty("--h-entete", (entete ? entete.offsetHeight : 57) + "px");
@@ -1129,5 +1136,19 @@ chargerReglages().catch(() => {});
 chargerListe().catch(() => {});
 </script>
 <script src="{% static 'engine/js/sidebar_toggle.js' %}"></script>
+<script>
+// Colonne de droite (étapes, statut) : masquable sur PC comme sur mobile ; l'état est mémorisé (jamais bloquant).
+(function(){
+  const bouton = document.getElementById("btn-toggle-droite"), CLE = "gy_documents_droite_masquee";
+  function appliquer(masque, memoriser){
+    document.body.classList.toggle("da-droite-masquee", masque);
+    if (bouton) bouton.setAttribute("aria-pressed", masque ? "true" : "false");
+    if (memoriser) { try { localStorage.setItem(CLE, masque ? "1" : "0"); } catch(e) {} }
+    window.dispatchEvent(new Event("resize"));
+  }
+  try { if (localStorage.getItem(CLE) === "1") appliquer(true, false); } catch(e) {}
+  if (bouton) bouton.addEventListener("click", () => appliquer(!document.body.classList.contains("da-droite-masquee"), true));
+})();
+</script>
 </body>
 </html>

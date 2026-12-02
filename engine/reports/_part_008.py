@@ -31,6 +31,7 @@ from ._part_003 import _elements_kpis_table  # noqa
 from ._part_004 import _elements_dashboard_bi, _elements_analyses_donnees  # noqa
 from ._part_005 import taille_filigrane as _taille_filigrane, _html, _tableau_simple, _decor_document, MAX_TITRE, MAX_TEXTE_BLOC, MAX_BLOCS, bloc_verification  # noqa
 from . import _synthese_pro as _sp  # noqa
+from . import _synthese_mise_en_page as _mep  # noqa
 from ._part_007 import (  # noqa
     SECTIONS_RAPPORT_GENERAL_IDS, sections_rapport_general, _styles_rg, _bloc_structure, _blocs_analyses, _skills_executes,
     _bloc_statistiques, _bloc_groupes, _bloc_anova, _bloc_factoriel, _bloc_series,
@@ -93,12 +94,20 @@ def normaliser_corps_synthese(brut):
             tid = b.get("table_id")      # table d'où vient l'analyse (absent = la table de la synthèse) : un jeu de données peut avoir plusieurs tables
             if isinstance(tid, int) and not isinstance(tid, bool) and 0 < tid < 2_147_483_647:
                 bloc["table_id"] = tid
+            bloc.update(_mep.normaliser_style(b, avec_fond=False))      # alignement et couleur du texte (légende et commentaire)
             blocs.append(bloc)
         else:
             texte = str(b.get("texte") or "").replace("\r\n", "\n").strip()[:MAX_TEXTE_BLOC]
             if not texte and genre not in ("saut_page", "sommaire"):      # un sommaire vide = sommaire automatique (table des matières navigable)
                 continue
-            blocs.append({"type": genre, "texte": "" if genre == "saut_page" else texte})
+            bloc = {"type": genre, "texte": "" if genre == "saut_page" else texte}
+            if genre != "saut_page":
+                bloc.update(_mep.normaliser_style(b))      # alignement, couleur du texte, couleur de fond
+                if genre == "tableau":
+                    mise = _mep.normaliser_tableau(b.get("tab"))      # mise en forme par tableau, colonne, ligne et cellule
+                    if mise:
+                        bloc["tab"] = mise
+            blocs.append(bloc)
         if len(blocs) >= MAX_BLOCS:
             break
     return blocs
@@ -562,9 +571,56 @@ def _visa(membre, date):
     return f"{nom} — {_date_fr(date)}" if nom and date else ""
 
 
-def _elements_fiches(synthese, table, largeur, couleurs, styles, date_txt, auteur, final):
+def _lignes_colonnes(table):
+    """[[nom de la colonne, type de valeur, type de données]] d'une table, dans l'ordre de la structure ; [] si la liste est illisible.
+    Type de valeur = ce que contient la colonne (quantitative, temporelle, qualitative…) ; type de données = comment elle est saisie (Texte, Nombre, Date…),
+    dans les mots du formulaire de structure — pas le type technique (Python, SQL)."""
+    try:
+        return [[str(c.nom or "").strip() or "—", _pt(f"engine/reports/_part_008.py:valeur_{_sp.type_de_valeur(c.type_champ)}"),
+                 str(c.get_type_champ_display() or c.type_champ or "—")] for c in table.champs.order_by("ordre", "id")]
+    except Exception:
+        _log.exception(_pt("engine/reports/_part_008.py:log_colonnes"), getattr(table, "id", None))
+        return []
+
+
+def _tables_annexes(corps, composeur_de, table_principale):
+    """Tables, autres que la principale, d'où viennent les analyses du corps (dans l'ordre où elles apparaissent, sans doublon)."""
+    vues, annexes = {getattr(table_principale, "id", None)}, []
+    for b in corps:
+        if b.get("type") != "analyse" or not b.get("table_id"):
+            continue
+        autre = composeur_de(b).table
+        if autre.id not in vues:
+            vues.add(autre.id)
+            annexes.append(autre)
+    return annexes
+
+
+def _elements_annexes(annexes, largeur, couleurs, s_titre, s_etiquette, s_valeur, s_cellule, s_tete):
+    """Pour chaque table annexe : une fiche (nom, lignes, colonnes) puis sa table de correspondance — nom de colonne, type de valeur, type de données."""
+    sortie = []
+    p = lambda cle: _pt(f"engine/reports/_part_008.py:{cle}")      # noqa: E731
+    for annexe in annexes:
+        nom = str(_nom_vue_syn(annexe) or "")
+        try:
+            nb_lignes, nb_colonnes = annexe.enregistrements_groupe.count(), annexe.champs.count()
+        except Exception:
+            _log.exception(_pt("engine/reports/_part_008.py:log_tracabilite"), getattr(annexe, "id", None))
+            nb_lignes = nb_colonnes = "—"
+        sortie.append(_sp.fiche_controle(_ptf("engine/reports/_part_008.py:annexe_titre", v1=nom),
+                                         [(p("trace_table"), nom), (p("trace_lignes"), f"{nb_lignes}"), (p("trace_colonnes"), f"{nb_colonnes}")],
+                                         largeur, couleurs, s_titre, s_etiquette, s_valeur))
+        colonnes = _lignes_colonnes(annexe)
+        if colonnes:
+            sortie += _sp.tableau_colonnes(_ptf("engine/reports/_part_008.py:annexe_colonnes_titre", v1=nom),
+                                           [p("colonnes_nom"), p("colonnes_valeur"), p("colonnes_type")], colonnes, largeur, couleurs, s_titre, s_cellule, s_tete)
+    return sortie
+
+
+def _elements_fiches(synthese, table, largeur, couleurs, styles, date_txt, auteur, final, annexes=()):
     """Fiche de contrôle du document (référence, version, statut, classification, diffusion, circuit de relecture) puis traçabilité des données
-    (table, lignes, colonnes, date d'extraction, état des chiffres). Jamais d'erreur : un compteur illisible s'affiche « — »."""
+    (table, lignes, colonnes, date d'extraction, état des chiffres), la table de correspondance de la table analysée, puis celle de chaque table annexe
+    (`annexes`). Jamais d'erreur : un compteur illisible s'affiche « — »."""
     base = styles["discret"]
     s_titre = ParagraphStyle("SynFicheTitre", parent=styles["titre"], fontSize=11, spaceBefore=8, spaceAfter=3)
     s_etiquette = ParagraphStyle("SynFicheEtiquette", parent=base, fontName=_pol("gras"), fontSize=8.5, textColor=couleurs["texte"], spaceAfter=0)
@@ -599,16 +655,13 @@ def _elements_fiches(synthese, table, largeur, couleurs, styles, date_txt, auteu
         (p("trace_etat"), p("trace_etat_figee") if final else p("trace_etat_provisoire")),
     ]
     sortie.append(_sp.fiche_controle(p("trace_titre"), donnees, largeur, couleurs, s_titre, s_etiquette, s_valeur))
-    # Colonnes de la table et leur type, dans les mots du formulaire de structure (« Texte », « Nombre », « Date »…) : pas le type technique (Python, SQL).
-    try:
-        colonnes = [[str(c.nom or "").strip() or "—", str(c.get_type_champ_display() or c.type_champ or "—")] for c in table.champs.order_by("ordre", "id")]
-    except Exception:
-        _log.exception(_pt("engine/reports/_part_008.py:log_colonnes"), getattr(table, "id", None))
-        colonnes = []
+    # Colonnes de la table : nom, type de valeur, type de données (mots du formulaire de structure) ; puis la même chose pour chaque table annexe.
+    colonnes = _lignes_colonnes(table)
+    s_cellule = ParagraphStyle("SynFicheCellule", parent=base, fontSize=8.5, textColor=couleurs["texte"], spaceAfter=0)
+    s_tete = ParagraphStyle("SynFicheTete", parent=s_cellule, fontName=_pol("gras"))
     if colonnes:
-        s_cellule = ParagraphStyle("SynFicheCellule", parent=base, fontSize=8.5, textColor=couleurs["texte"], spaceAfter=0)
-        s_tete = ParagraphStyle("SynFicheTete", parent=s_cellule, fontName=_pol("gras"))
-        sortie += _sp.tableau_colonnes(p("colonnes_titre"), [p("colonnes_nom"), p("colonnes_type")], colonnes, largeur, couleurs, s_titre, s_cellule, s_tete)
+        sortie += _sp.tableau_colonnes(p("colonnes_titre"), [p("colonnes_nom"), p("colonnes_valeur"), p("colonnes_type")], colonnes, largeur, couleurs, s_titre, s_cellule, s_tete)
+    sortie += _elements_annexes(annexes, largeur, couleurs, s_titre, s_etiquette, s_valeur, s_cellule, s_tete)
     return sortie
 
 
@@ -650,6 +703,7 @@ def _listes_legendes(corps, composeur_de, largeur, styles):
 def _elements_bloc_analyse_pro(b, composeur, styles, exposes, source_txt):
     """Le bloc « analyse » habituel, plus une légende numérotée (« Figure 3 — … », « Tableau 2 — … ») et la source des données. Le commentaire du bloc
     passe après la légende. Texte seul ou carte disparue : le bloc habituel, inchangé."""
+    styles = _mep.styles_du_bloc(styles, b)      # alignement et couleur choisis pour la légende et le commentaire
     genre = _genre_expose(b, composeur)
     if genre is None:
         return _elements_bloc_analyse(b, composeur, styles)
@@ -668,6 +722,7 @@ def _elements_bloc_analyse_pro(b, composeur, styles, exposes, source_txt):
 def _elements_rubrique_pro(b, largeur, couleurs, styles, composeur, listes):
     """Les rubriques habituelles, plus : glossaire (tableau terme | définition), annexes (nouvelle page), listes des figures et des tableaux après le sommaire automatique."""
     genre, texte = b["type"], b["texte"]
+    styles = _mep.styles_du_bloc(styles, b)      # alignement, couleur et fond choisis pour le titre de la rubrique et son texte
     if genre == "glossaire" and "|" in texte:
         titre = [Paragraph(_esc_syn(_pt("engine/reports/_part_008.py:rubrique_glossaire")), styles["rubrique"])]
         entete = _pt("engine/reports/_part_008.py:glossaire_entete")
@@ -684,9 +739,9 @@ def _elements_rubrique_pro(b, largeur, couleurs, styles, composeur, listes):
 def _elements_bloc_texte_pro(b, largeur, couleurs, styles):
     """Les blocs de texte habituels ; le tableau saisi est mis en page à la norme (colonnes proportionnées, nombres à droite, ligne Total)."""
     if b["type"] == "tableau":
-        tableau = _sp.tableau_pro(b["texte"], largeur, styles["cellule"], styles["cellule_tete"], couleurs["texte"], _html)
+        tableau = _sp.tableau_pro(b["texte"], largeur, styles["cellule"], styles["cellule_tete"], couleurs["texte"], _html, mise=b.get("tab"))
         return [tableau] if tableau is not None else []
-    return _elements_bloc_texte(b, largeur, couleurs, styles)
+    return _mep.fond_encadre(_elements_bloc_texte(b, largeur, couleurs, _mep.styles_du_bloc(styles, b)), b)
 
 
 def _elements_historique(synthese, largeur, couleurs, styles):
@@ -725,15 +780,6 @@ def generer_pdf_synthese(synthese, final=False) -> bytes:
     auteur = ""
     if synthese.auteur_id:
         auteur = (synthese.auteur.utilisateur.get_full_name() or synthese.auteur.utilisateur.get_username() or "")
-    garde = _peintre_garde_syn(
-        couleurs=couleurs_garde, polices=_polices_entete(), nom_entreprise=nom_garde, coordonnees=_coordonnees_garde(entreprise),
-        chemin_logo=_chemin_logo_garde(entreprise), libelle_type=_pt("engine/reports/_part_008.py:garde_type"),
-        intitule=titre or str(_nom_vue_syn(table) or ""), note=_ligne_reference(synthese, final),
-        reperes=[(_pt("engine/reports/_part_007.py:pdf:garde_date"), date_txt),
-                 (_pt("engine/reports/_part_008.py:garde_table"), str(_nom_vue_syn(table) or "")),
-                 (_pt("engine/reports/_part_008.py:garde_auteur"), auteur or "—")],
-        pied=(getattr(cfg, "texte_pied_page_document", "") or "").strip(),
-        couleur_fond=_hex_ou_repli(getattr(cfg, "couleur_fond_document", None), colors.white))
     ligne_ref = _ligne_reference(synthese, final)
     texte_filigrane = None if final or not getattr(synthese, "filigrane_actif", True) else ((getattr(synthese, "filigrane", "") or "").strip() or _pt("engine/reports/_part_005.py:filigrane_brouillon"))
     _p1, suivantes_base = _decor_document(entreprise, bool(texte_filigrane), reference=ligne_ref, texte_filigrane=texte_filigrane)     # pages suivantes : décor habituel (+ filigrane brouillon) + rappel en haut à droite
@@ -779,7 +825,19 @@ def generer_pdf_synthese(synthese, final=False) -> bytes:
                 composeurs.setdefault(cible.id, _Composeur(cible))
                 resolus[tid] = composeurs[cible.id]
         return resolus[tid]
-    elements += _elements_fiches(synthese, composeur.table, pdf.width, couleurs, styles, date_txt, auteur, final)      # contrôle du document + traçabilité des données
+    annexes = _tables_annexes(corps_normalise, composeur_de, composeur.table)      # les autres tables dont le rapport utilise des analyses
+    reperes_garde = [(_pt("engine/reports/_part_007.py:pdf:garde_date"), date_txt),
+                     (_pt("engine/reports/_part_008.py:garde_table"), str(_nom_vue_syn(table) or ""))]
+    if annexes:      # page de garde : la table principale, puis les tables annexes
+        reperes_garde.append((_pt("engine/reports/_part_008.py:garde_annexes"), " ; ".join(str(_nom_vue_syn(a) or "") for a in annexes)[:160]))
+    reperes_garde.append((_pt("engine/reports/_part_008.py:garde_auteur"), auteur or "—"))
+    garde = _peintre_garde_syn(
+        couleurs=couleurs_garde, polices=_polices_entete(), nom_entreprise=nom_garde, coordonnees=_coordonnees_garde(entreprise),
+        chemin_logo=_chemin_logo_garde(entreprise), libelle_type=_pt("engine/reports/_part_008.py:garde_type"),
+        intitule=titre or str(_nom_vue_syn(table) or ""), note=ligne_ref, reperes=reperes_garde,
+        pied=(getattr(cfg, "texte_pied_page_document", "") or "").strip(),
+        couleur_fond=_hex_ou_repli(getattr(cfg, "couleur_fond_document", None), colors.white))
+    elements += _elements_fiches(synthese, composeur.table, pdf.width, couleurs, styles, date_txt, auteur, final, annexes=annexes)      # contrôle du document + traçabilité des données (+ tables annexes)
     exposes = {_sp.GENRE_FIGURE: 0, _sp.GENRE_TABLEAU: 0}
     listes = _listes_legendes(corps_normalise, composeur_de, pdf.width, styles)
     source_txt = _ptf("engine/reports/_part_008.py:source_donnees", v1=_nom_vue_syn(table), v2=date_txt)

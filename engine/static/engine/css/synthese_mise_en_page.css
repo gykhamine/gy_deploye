@@ -1,0 +1,12 @@
+/* Panneau « Mise en page » de la sidebar de gauche (page des synthèses) — voir static/engine/js/synthese_mise_en_page.js */
+#zone-mise-en-page .champ{margin:0}
+#zone-mise-en-page .champ label{display:block;font-size:12px;margin-bottom:4px}
+#zone-mise-en-page select{width:100%;box-sizing:border-box}
+#zone-mise-en-page .mep-cible{margin:0 0 4px;font-size:12px}
+#zone-mise-en-page .mep-align{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+body.da-page .da-outils #zone-mise-en-page .mep-align button{display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 0}
+body.da-page .da-outils #zone-mise-en-page .mep-align button.actif{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 22%,transparent)}
+body.da-page .da-outils #zone-mise-en-page .mep-pastille{display:flex;align-items:center;gap:8px}
+#zone-mise-en-page .mep-pastille-c{display:inline-block;width:18px;height:18px;border-radius:4px;border:1px solid var(--border);flex:none}
+#zone-mise-en-page .mep-pastille-v{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#zone-mise-en-page button:disabled,#zone-mise-en-page select:disabled{opacity:.5;cursor:not-allowed}

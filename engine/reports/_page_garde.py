@@ -69,12 +69,12 @@ def peintre_page_garde(*, couleurs, polices, nom_entreprise="", coordonnees="", 
 
     couleurs : {"accent": Color, "entete": Color, "texte": Color} (thème de l'entreprise) ;
     polices  : {"normal": …, "gras": …, "italique": …} (police de l'entreprise) ;
-    reperes  : [(étiquette, valeur), …] (3 au plus sont affichés côte à côte) ;
+    reperes  : [(étiquette, valeur), …] (4 au plus sont affichés côte à côte : les rapports à 3 repères sont inchangés ; la synthèse en ajoute un pour ses tables annexes) ;
     note     : ligne d'avertissement facultative (ex. rapport tronqué) ; pied : texte de la bande du bas."""
     accent = couleurs["accent"]
     entete = couleurs["entete"]
     encre_titre = _lisible_sur_blanc(entete, couleurs.get("texte") or _ENCRE)
-    reperes = [r for r in list(reperes)[:3]]
+    reperes = [r for r in list(reperes)[:4]]
 
     def _peindre(canvas_, doc_rl):
         W, H = doc_rl.pagesize

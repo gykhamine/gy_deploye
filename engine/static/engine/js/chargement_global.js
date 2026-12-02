@@ -3,7 +3,11 @@
    animé (« serpent ») et un bouton Annuler s'affichent AU CENTRE de l'écran, l'interface derrière étant floue et sans focus ; ils disparaissent (et l'interface réapparaît, focus restitué) quand plus rien n'est en cours. Annuler abandonne les requêtes
    en cours (la connexion est coupée) et arrête la navigation. Les textes viennent des attributs data-* de la balise (déjà traduits par t()).
    Requêtes d'arrière-plan (sondages, statuts, notifications, observation…) : jamais signalées. Une requête peut aussi se déclarer silencieuse
-   avec l'en-tête « X-Silencieux: 1 ». */
+   avec l'en-tête « X-Silencieux: 1 ».
+   RÈGLE : seul ce que l'utilisateur a lui-même déclenché (clic, touche, saisie, envoi, navigation, chargement initial de la page) montre le cercle.
+   Tout ce qui part d'une minuterie (setInterval, ou setTimeout armé depuis une minuterie) est de l'arrière-plan : il se recharge sans jamais attirer
+   l'attention, même si l'utilisateur vient de cliquer ailleurs. Une chaîne d'appels lancée par un geste (enregistrer puis recharger la liste) reste signalée :
+   chaque requête signalée qui se termine prolonge la fenêtre du geste. */
 (function () {
   "use strict";
   // Une seule fois ; pas dans les cadres incorporés (cartes, aperçus…) SAUF le cadre de la coque : toutes les pages de l'application y
@@ -16,8 +20,10 @@
   let DELAI_MS = 120, REPLI_NAVIGATION_MS = 15000;   // GYCHARG-PATCH-2 / GYCHARG-PATCH-3
   const NB = k => { const v = ME && ME.dataset[k]; return v === undefined || v === "" ? null : Number(v); };
   const PLAFOND_MS = NB("plafond") === null ? 45000 : NB("plafond");   // 0 = jamais de plafond : une requête lente garde le cercle (ancien comportement)
-  const FENETRE_GESTE_MS = 12000, GESTES = NB("gestes") !== 0;          // 0 = toute requête est signalée, même sans action de l'utilisateur
+  const FENETRE_GESTE_MS = NB("fenetre") === null ? 2500 : NB("fenetre"), APRES_CHARGEMENT_MS = 2000, GESTES = NB("gestes") !== 0;   // gestes=0 : toute requête est signalée ; fenetre : durée (ms) pendant laquelle une requête suit un geste
   let dernierGeste = 0;
+  let fondCourant = false;                                    // vrai pendant l'exécution d'une minuterie : tout appel réseau qui en part est de l'arrière-plan
+  let finCharge = document.readyState === "complete" ? 1 : 0;  // instant de fin du chargement initial de la page (0 = pas encore fini)
   { const d = NB("delai"); if (d !== null && d >= 0) DELAI_MS = d; }   // data-delai="0" : immédiat ; "350" : ancien comportement
   const FOND = /\/(statut|status|poll|notifications?|usabilite|fantome|heartbeat|ping|stream|langue)(\/|\?|$)|\.(js|css|png|jpe?g|svg|ico|woff2?)(\?|$)/i;
   const TELECHARGEMENT = /\/(telechargement|telecharger|download|export)|\.(zip|csv|pdf|xlsx?|docx?|pptx?|json|parquet)(\?|$)/i;
@@ -89,19 +95,26 @@
     minuteur = setTimeout(() => { minuteur = null; if (enCours.size || navigation) afficher(); }, DELAI_MS);
   }
   function geste() { dernierGeste = Date.now(); }
-  ["pointerdown", "keydown", "submit", "change", "touchstart"].forEach(n => document.addEventListener(n, geste, true));
-  function deLUtilisateur() {   // sans navigator.userActivation ni suivi des gestes : on signale tout, comme avant
-    if (!GESTES) return true;
-    if (enCours.size || navigation) return true;
-    if (Date.now() - dernierGeste < FENETRE_GESTE_MS) return true;
-    try { if (navigator.userActivation && navigator.userActivation.isActive) return true; } catch (_) { /* absent */ }
-    return performance.now() < 10000;   // chargement initial de la page : signalé ; ensuite seuls les gestes comptent
+  ["pointerdown", "pointerup", "click", "keydown", "input", "submit", "change", "touchstart", "drop", "dragend"].forEach(n => document.addEventListener(n, geste, true));
+  window.addEventListener("load", () => { finCharge = Date.now(); });
+  // Minuteries : tout ce qui s'exécute depuis un setInterval (sondages, rafraîchissements automatiques) est de l'arrière-plan ; un setTimeout armé
+  // depuis une minuterie l'est aussi (sondage qui se ré-arme lui-même). Un setTimeout armé par un geste (anti-rebond d'un filtre) reste celui du geste.
+  const intervalleOrigine = window.setInterval, delaiOrigine = window.setTimeout;
+  const enFond = fn => function () { const avantFond = fondCourant; fondCourant = true; try { return fn.apply(this, arguments); } finally { fondCourant = avantFond; } };
+  window.setInterval = function (fn) { const a = arguments; if (typeof fn === "function") { a[0] = enFond(fn); } return intervalleOrigine.apply(this, a); };
+  window.setTimeout = function (fn) { const a = arguments; if (typeof fn === "function" && fondCourant) { a[0] = enFond(fn); } return delaiOrigine.apply(this, a); };
+  function deLUtilisateur() {
+    if (!GESTES) return true;                       // gestes=0 : ancien comportement, tout est signalé
+    if (fondCourant) return false;                  // lancé par une minuterie : arrière-plan, jamais signalé
+    if (navigation) return true;                    // navigation / chargement de la page : signalé
+    if (Date.now() - dernierGeste < FENETRE_GESTE_MS) return true;      // suite directe d'un clic, d'une touche, d'une saisie, d'un envoi
+    return finCharge === 0 || Date.now() - finCharge < APRES_CHARGEMENT_MS;   // premières données de la page, pendant et juste après son chargement
   }
   function suivre(annuler) {
     const e = { annuler }; enCours.add(e); maj();
     let plafond = null;
     if (PLAFOND_MS > 0) plafond = setTimeout(() => { enCours.delete(e); maj(); }, PLAFOND_MS);   // la requête continue, seul l'écran est libéré
-    return () => { clearTimeout(plafond); enCours.delete(e); maj(); };
+    return () => { clearTimeout(plafond); dernierGeste = Date.now(); enCours.delete(e); maj(); };   // chaîne d'actions de l'utilisateur : la suite (rechargement…) reste signalée
   }
   function annuler() {
     for (const e of [...enCours]) { try { e.annuler(); } catch (_) { /* déjà terminée */ } }

@@ -7,6 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% t "engine/templates/engine/syntheses.html:titre_page" %}</title>
+<link rel="stylesheet" href="{% static 'engine/css/synthese_mise_en_page.css' %}">
 <style>
   /* Extras propres à cette page (le reste vient de la feuille « page-configuration_documents », partagée). */
   body.page-configuration_documents textarea{width:100%;background:var(--fond-noir,#000);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font:inherit;font-size:13px;line-height:1.5;resize:vertical;min-height:70px}
@@ -244,6 +245,7 @@
         <div class="champ"><label for="fiche-approuve">{% t "engine/templates/engine/syntheses.html:label_fiche_approuve" %}</label><input type="text" id="fiche-approuve" maxlength="120" data-fiche="approuve"></div>
       </div>
       <div class="da-ajout" id="zone-ajout"><div class="da-outils-titre">{% t "engine/templates/engine/syntheses.html:sb_inserer" %}</div></div>
+      <div class="da-outils-bloc da-outils-sep" id="zone-mise-en-page"></div>
       <div class="da-outils-bloc da-outils-sep">
         <div class="da-outils-titre">{% t "engine/templates/engine/syntheses.html:sb_exporter" %}</div>
         <button type="button" id="btn-apercu">{% t "engine/templates/engine/syntheses.html:apercu_pdf" %}</button>
@@ -338,6 +340,9 @@
 
 {% i18n_js %}
 <script src="{% static 'engine/js/entete_officiel.js' %}"></script>
+<script src="{% static 'engine/js/gy_couleur.js' %}"></script>
+<script src="{% static 'engine/js/selecteur_couleur.js' %}"></script>
+<script src="{% static 'engine/js/synthese_mise_en_page.js' %}"></script>
 <script>
 const CSRF = document.cookie.match(/gy_csrftoken=([^;]+)/)?.[1] || "{{ csrf_token }}";
 const J = (c, v) => tj("engine/templates/engine/syntheses.html:js:" + c, v);
@@ -594,12 +599,13 @@ function ajuster(z){ if (z.scrollHeight){ z.style.height = "auto"; z.style.heigh
 /* Éditeur de blocs : texte {type, texte} ou analyse {type: "analyse", section, carte, elements, legende, avec_titre, table_id?}. */
 function rendreBlocs(zone, corps, editable, surChangement){
   zone.innerHTML = "";
+  SyntheseMEP.oublier();      // les blocs sont redessinés : le panneau « Mise en page » attend que le curseur entre dans l'un d'eux
   const rerendre = () => rendreBlocs(zone, corps, editable, surChangement);
   const fleches = `<span class="espace"></span><button type="button" class="petit" data-a="haut">↑</button><button type="button" class="petit" data-a="bas">↓</button><button type="button" class="petit danger" data-a="suppr">✕</button>`;
   corps.forEach((b, i) => {
     const el = document.createElement("div");
     el.className = "da-bloc"; el.dataset.type = b.type;
-    el.addEventListener("focusin", () => { zone._actif = i; });
+    el.addEventListener("focusin", ev => { zone._actif = i; SyntheseMEP.choisirBloc(b, el, ev.target); });
     let zoneTexte = null;
     if (b.type === "analyse"){
       el.innerHTML = `
@@ -667,6 +673,7 @@ function rendreBlocs(zone, corps, editable, surChangement){
         b.texte = zoneTexte.value; surChangement(); zoneTexte.focus();
       });
     }
+    SyntheseMEP.styleBloc(el, b);      // alignement, couleur du texte et fond choisis dans la sidebar
     if (b.type === "analyse" && !editable) el.querySelectorAll("button").forEach(x => x.disabled = true);
     el.querySelectorAll("button[data-a]").forEach(btn => btn.onclick = () => {
       const a = btn.dataset.a;
@@ -696,13 +703,15 @@ function monterGrille(zone, b, editable, surChangement){
       r.forEach((c, j) => {
         const td = document.createElement(i === 0 ? "th" : "td"), inp = document.createElement("input");
         inp.type = "text"; inp.value = c; inp.disabled = !editable;
+        inp.dataset.i = i; inp.dataset.j = j;      // la cellule active du panneau « Mise en page »
         inp.oninput = () => { lignes[i][j] = inp.value.replace(/[|\n]/g, " "); ecrire(); };
         td.appendChild(inp); tr.appendChild(td);
+        SyntheseMEP.styleCellule(inp, b, i, j);      // alignement et couleurs : cellule > ligne > colonne > tableau
       });
       if (editable && lignes.length > 1){
         const td = document.createElement("td"), x = document.createElement("button");
         x.type = "button"; x.className = "petit danger"; x.textContent = "✕"; x.title = J("tab_suppr_ligne");
-        x.onclick = () => { lignes.splice(i, 1); ecrire(); dessiner(); };
+        x.onclick = () => { SyntheseMEP.retirerLigne(b, i); lignes.splice(i, 1); ecrire(); dessiner(); };
         td.appendChild(x); tr.appendChild(td);
       }
       tbl.appendChild(tr);
@@ -712,7 +721,7 @@ function monterGrille(zone, b, editable, surChangement){
     const barre = document.createElement("div"); barre.className = "da-grille-barre";
     [["tab_ajout_ligne", () => lignes.push(Array(lignes[0].length).fill(""))],
      ["tab_ajout_colonne", () => lignes.forEach(r => r.push(""))],
-     ["tab_suppr_colonne", () => { if (lignes[0].length > 1) lignes.forEach(r => r.pop()); }]].forEach(([cle, action]) => {
+     ["tab_suppr_colonne", () => { if (lignes[0].length > 1){ SyntheseMEP.retirerColonne(b, lignes[0].length - 1); lignes.forEach(r => r.pop()); } }]].forEach(([cle, action]) => {
       const btn = document.createElement("button"); btn.type = "button"; btn.className = "petit"; btn.textContent = J(cle);
       btn.onclick = () => { action(); ecrire(); dessiner(); };
       barre.appendChild(btn);
@@ -721,6 +730,7 @@ function monterGrille(zone, b, editable, surChangement){
   };
   dessiner();
 }
+SyntheseMEP.init({zone: $("zone-mise-en-page"), modifiable, surChangement: () => marquerModifie(true), rerendre: () => rendreCorps()});      // panneau « Mise en page » de la sidebar de gauche
 /* Insère un bloc juste après celui qui a le focus (ou en fin de corps). */
 function insererBloc(bloc){
   const zone = $("corps-document"), corps = courant && courant.corps;

@@ -20,6 +20,8 @@ from reportlab.pdfgen import canvas as _canvas
 from reportlab.platypus import KeepTogether, Paragraph, Spacer, Table, TableStyle
 from reportlab.platypus.tableofcontents import TableOfContents
 
+from . import _synthese_mise_en_page as _mep
+
 GENRE_FIGURE, GENRE_TABLEAU = "Figure", "Tableau"
 NOTIF_FIGURE, NOTIF_TABLEAU = "FigEntry", "TabEntry"
 STYLE_FIGURE, STYLE_TABLEAU = "SynFigure", "SynTableau"          # noms de style : repérés par MixinLegendes
@@ -137,10 +139,12 @@ def _est_total(ligne):
     return premier.startswith(("total", "somme", "Σ".lower(), "sum"))
 
 
-def tableau_pro(texte, largeur, style_cellule, style_tete, couleur, formater, couleur_tete=None):
+def tableau_pro(texte, largeur, style_cellule, style_tete, couleur, formater, couleur_tete=None, mise=None):
     """Même saisie que `_tableau_simple` (une ligne = une ligne, cellules séparées par « | », première ligne = en-tête), en plus lisible :
     colonnes proportionnées au contenu (ni trop étroites ni trop larges), colonnes de nombres alignées à droite, ligne « Total » en gras
-    avec filet au-dessus, lignes alternées, en-tête répété d'une page à l'autre. `formater` : texte saisi -> markup (gras, italique…)."""
+    avec filet au-dessus, lignes alternées, en-tête répété d'une page à l'autre. `formater` : texte saisi -> markup (gras, italique…).
+    `mise` : mise en forme choisie dans l'éditeur (alignement, couleur du texte, couleur de fond par tableau, colonne, ligne ou cellule — voir
+    _synthese_mise_en_page.py) ; sans elle, rien ne change."""
     lignes = [[c.strip() for c in l.split("|")] for l in texte.split("\n") if l.strip()]
     if not lignes:
         return None
@@ -163,6 +167,8 @@ def tableau_pro(texte, largeur, style_cellule, style_tete, couleur, formater, co
                 st = s_total_droite if numeriques[j] else s_total
             else:
                 st = s_droite if numeriques[j] else style_cellule
+            if mise:      # alignement et couleur du texte choisis (la cellule l'emporte sur la ligne, la ligne sur la colonne)
+                st = _mep.style_paragraphe(st, _mep.style_cellule(mise, i, j), avec_fond=False)
             ligne.append(Paragraph(formater(c), st))
         donnees.append(ligne)
     poids = [min(max(max(len(l[j]) for l in lignes), 4), 40) for j in range(n)]
@@ -178,6 +184,12 @@ def tableau_pro(texte, largeur, style_cellule, style_tete, couleur, formater, co
         regles.append(("BACKGROUND", (0, i), (-1, i), colors.Color(0.975, 0.975, 0.975)))
     if total:
         regles += [("LINEABOVE", (0, -1), (-1, -1), 1.2, couleur), ("BACKGROUND", (0, -1), (-1, -1), colors.Color(0.93, 0.93, 0.93))]
+    if mise:      # couleurs de fond choisies : posées en dernier, elles l'emportent sur l'en-tête, les lignes alternées et la ligne Total
+        for i in range(len(lignes)):
+            for j in range(n):
+                fond = _mep.style_cellule(mise, i, j).get("fond")
+                if fond:
+                    regles.append(("BACKGROUND", (j, i), (j, i), colors.HexColor(fond)))
     tbl.setStyle(TableStyle(regles))
     tbl.spaceBefore, tbl.spaceAfter = 6, 8
     return tbl
@@ -217,11 +229,34 @@ def tableau_historique(titre, entetes, lignes, largeur, couleurs, style_titre, s
     return [Paragraph(escape(titre), style_titre), tbl]
 
 
+_CATEGORIES_VALEUR = {      # type de colonne (ChampDynamique.type_champ) -> famille de valeur ; un type absent d'ici est « autre »
+    "quantitative": ("nombre", "decimal", "monnaie", "pourcentage", "note", "barre_progression", "constante"),
+    "temporelle": ("date", "heure", "datetime", "duree", "horodatage"),
+    "qualitative": ("choix_unique", "choix_multiple", "colonne", "relation", "id_client"),
+    "binaire": ("booleen", "switch"),
+    "textuelle": ("texte", "texte_long", "email", "url", "telephone", "couleur"),
+    "structuree": ("json", "vecteur", "matrice"),
+    "geographique": ("geolocalisation",),
+    "media": ("fichier", "image", "son", "video", "micro", "camera", "diffusion_micro", "diffusion_camera"),
+    "calculee": ("formule",),
+}
+
+
+def type_de_valeur(type_champ):
+    """Famille de valeur d'une colonne (quantitative, temporelle, qualitative, binaire, textuelle, structuree, geographique, media, calculee, autre) :
+    ce que contient la colonne, quand « type de données » dit comment elle est saisie (Texte, Nombre, Date…)."""
+    for famille, types in _CATEGORIES_VALEUR.items():
+        if type_champ in types:
+            return famille
+    return "autre"
+
+
 def tableau_colonnes(titre, entetes, lignes, largeur, couleurs, style_titre, style_cellule, style_tete):
-    """Colonnes de la table analysée : `lignes` = [[nom de la colonne, type lisible par un décideur]]. Texte échappé tel quel (aucune mise en forme
-    saisie, aucune ligne « Total » déduite du nom d'une colonne) ; l'en-tête est répété si le tableau passe sur une autre page."""
+    """Colonnes d'une table : `lignes` = [[nom de la colonne, type de valeur, type de données]] (ou seulement nom et type), en mots lisibles par un décideur. Texte
+    échappé tel quel (aucune mise en forme saisie, aucune ligne « Total » déduite du nom d'une colonne) ; l'en-tête est répété si le tableau passe sur une autre page."""
     donnees = [[Paragraph(escape(str(e)), style_tete) for e in entetes]] + [[Paragraph(escape(str(c)), style_cellule) for c in l] for l in lignes]
-    tbl = Table(donnees, colWidths=[largeur * 0.55, largeur * 0.45], repeatRows=1)
+    parts = {2: [0.55, 0.45], 3: [0.40, 0.30, 0.30]}.get(len(entetes)) or [1 / max(1, len(entetes))] * len(entetes)
+    tbl = Table(donnees, colWidths=[largeur * p for p in parts], repeatRows=1)
     regles = [("GRID", (0, 0), (-1, -1), 0.4, couleurs["texte"]), ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.93, 0.93, 0.93)),
               ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]
     for i in range(2, len(donnees), 2):
