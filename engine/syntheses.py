@@ -18,6 +18,8 @@ from engine.i18n import t as _t, tf as _tf
 logger = logging.getLogger(__name__)
 
 LIMITE_DEFAUT, LIMITE_MAX = 100, 300
+CLES_FICHE = ("reference", "version", "date", "statut", "redige", "relu", "approuve")     # lignes de la fiche de contrôle saisissables à la main
+MAX_FICHE = 120
 STATUTS = ("brouillon", "finalisee")
 
 
@@ -126,6 +128,18 @@ def appliquer_saisie(s, saisie):
     if "diffusion" in saisie:
         s.diffusion = " ".join(str(saisie.get("diffusion") or "").split())[:300]
         maj.append("diffusion")
+    if "filigrane" in saisie:
+        s.filigrane = " ".join(str(saisie.get("filigrane") or "").split())[:30]
+        maj.append("filigrane")
+    if "filigrane_actif" in saisie:
+        brut = saisie.get("filigrane_actif")
+        s.filigrane_actif = brut not in (False, 0, "0", "false", "False", "non", "")
+        maj.append("filigrane_actif")
+    if "fiche_perso" in saisie:
+        brut = saisie.get("fiche_perso")
+        brut = brut if isinstance(brut, dict) else {}
+        s.fiche_perso = {k: v for k in CLES_FICHE if (v := " ".join(str(brut.get(k) or "").split())[:MAX_FICHE])}
+        maj.append("fiche_perso")
     if (s.titre, s.corps) != _avant and (s.relecteur_id or s.approbateur_id):     # le contenu a changé : relecture et approbation ne valent plus
         s.relecteur = s.relu_le = s.approbateur = s.approuvee_le = None
         maj += ["relecteur", "relu_le", "approbateur", "approuvee_le"]
@@ -243,7 +257,7 @@ def _nom_membre(m):
 def _champs_controle(s):
     """Ce que l'éditeur affiche du contrôle du document. `version_affichee` : la version finalisée, ou celle que la prochaine finalisation donnera."""
     return {"reference": s.reference, "version": s.version, "version_affichee": s.version if s.statut == "finalisee" else (s.version or 0) + 1,
-            "classification": s.classification, "diffusion": s.diffusion, "historique": s.historique if isinstance(s.historique, list) else [],
+            "classification": s.classification, "diffusion": s.diffusion, "filigrane": s.filigrane, "filigrane_actif": s.filigrane_actif, "fiche_perso": s.fiche_perso if isinstance(s.fiche_perso, dict) else {}, "historique": s.historique if isinstance(s.historique, list) else [],
             "relecteur": _nom_membre(s.relecteur) if s.relecteur_id else "", "relu_le": s.relu_le.isoformat() if s.relu_le else "",
             "approbateur": _nom_membre(s.approbateur) if s.approbateur_id else "", "approuvee_le": s.approuvee_le.isoformat() if s.approuvee_le else ""}
 

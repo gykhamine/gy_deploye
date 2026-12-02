@@ -188,7 +188,12 @@ def bloc_verification(url, reference, largeur, couleur):
     return KeepTogether([Spacer(1, 0.5 * cm), tbl])
 
 
-def _decor_document(entreprise, brouillon, reference=""):
+def taille_filigrane(texte):
+    """Corps du filigrane diagonal : 84 pt pour « BROUILLON », réduit pour qu'un texte plus long tienne sur la diagonale de la page."""
+    return max(24, min(84, 900 / (0.75 * max(len(texte or ""), 1))))
+
+
+def _decor_document(entreprise, brouillon, reference="", texte_filigrane=None):
     """(décor de la 1re page, décor des pages suivantes). Décor habituel + filigrane « BROUILLON » tant que le document
     n'est pas émis ; les pages suivantes rappellent en plus le numéro de référence en haut (l'entête complet reste
     en page 1 seulement)."""
@@ -198,10 +203,11 @@ def _decor_document(entreprise, brouillon, reference=""):
         largeur, hauteur = doc_rl.pagesize
         canvas_.saveState()
         canvas_.setFillColor(colors.Color(0.5, 0.5, 0.5, alpha=0.16))
-        canvas_.setFont(_pol("gras"), 84)
+        texte = texte_filigrane or t("engine/reports/_part_005.py:filigrane_brouillon")
+        canvas_.setFont(_pol("gras"), taille_filigrane(texte))
         canvas_.translate(largeur / 2, hauteur / 2)
         canvas_.rotate(45)
-        canvas_.drawCentredString(0, 0, t("engine/reports/_part_005.py:filigrane_brouillon"))
+        canvas_.drawCentredString(0, 0, texte)
         canvas_.restoreState()
 
     def _rappel(canvas_, doc_rl):

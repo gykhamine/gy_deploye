@@ -215,3 +215,17 @@ def tableau_historique(titre, entetes, lignes, largeur, couleurs, style_titre, s
                              ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
     tbl.spaceBefore, tbl.spaceAfter = 4, 8
     return [Paragraph(escape(titre), style_titre), tbl]
+
+
+def tableau_colonnes(titre, entetes, lignes, largeur, couleurs, style_titre, style_cellule, style_tete):
+    """Colonnes de la table analysée : `lignes` = [[nom de la colonne, type lisible par un décideur]]. Texte échappé tel quel (aucune mise en forme
+    saisie, aucune ligne « Total » déduite du nom d'une colonne) ; l'en-tête est répété si le tableau passe sur une autre page."""
+    donnees = [[Paragraph(escape(str(e)), style_tete) for e in entetes]] + [[Paragraph(escape(str(c)), style_cellule) for c in l] for l in lignes]
+    tbl = Table(donnees, colWidths=[largeur * 0.55, largeur * 0.45], repeatRows=1)
+    regles = [("GRID", (0, 0), (-1, -1), 0.4, couleurs["texte"]), ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.93, 0.93, 0.93)),
+              ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]
+    for i in range(2, len(donnees), 2):
+        regles.append(("BACKGROUND", (0, i), (-1, i), colors.Color(0.975, 0.975, 0.975)))
+    tbl.setStyle(TableStyle(regles))
+    tbl.spaceBefore, tbl.spaceAfter = 4, 8
+    return [Paragraph(escape(titre), style_titre), tbl]

@@ -197,6 +197,13 @@
   .da-accueil h2{font-size:22px;font-weight:700;color:var(--text);margin-bottom:8px}
   body.da-edition .da-accueil{display:none}
   @media (max-width:768px){body.da-page #zone-document{padding:12px}}
+  body.da-page #sidebar-droite{width:380px;flex:none;height:100%;overflow-y:auto;padding:12px;border-left:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;gap:12px}
+  body.da-page #sidebar-droite h2{margin:0}
+  body.da-page #sidebar-droite .sy-picker{margin:0}
+  body.da-page #sidebar-droite .sy-picker-tete select{min-width:100%}
+  body.da-page:not(.da-edition) #sidebar-droite{display:none}
+  @media (max-width:768px){body.da-page #app{flex-direction:column}body.da-page #principal{flex:1;min-height:0}body.da-page #sidebar-droite{width:100%;height:auto;max-height:40vh;border-left:0;border-top:1px solid var(--border)}}
+  body.da-page #picker .sy-picker-tete select{min-width:100%}
 </style>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
 </head>
@@ -218,6 +225,16 @@
         <div class="champ"><label for="entete-document">{% t "engine/templates/engine/syntheses.html:label_entete" %}</label><select id="entete-document" title="{% t 'engine/templates/engine/syntheses.html:a:aide_entete_choix' %}"></select></div>
         <div class="champ"><label for="classification-document">{% t "engine/templates/engine/syntheses.html:label_classification" %}</label><select id="classification-document"></select></div>
         <div class="champ"><label for="diffusion-document">{% t "engine/templates/engine/syntheses.html:label_diffusion" %}</label><input type="text" id="diffusion-document" maxlength="300" placeholder="{% t 'engine/templates/engine/syntheses.html:a:ph_diffusion' %}"></div>
+        <div class="champ"><label for="filigrane-document">{% t "engine/templates/engine/syntheses.html:label_filigrane" %}</label><input type="text" id="filigrane-document" maxlength="30" placeholder="{% t 'engine/templates/engine/syntheses.html:a:ph_filigrane' %}" title="{% t 'engine/templates/engine/syntheses.html:a:aide_filigrane' %}"></div>
+        <div class="champ"><label for="filigrane-actif"><input type="checkbox" id="filigrane-actif"> {% t "engine/templates/engine/syntheses.html:label_filigrane_actif" %}</label></div>
+        <div class="da-outils-titre">{% t "engine/templates/engine/syntheses.html:sb_fiche" %}</div>
+        <div class="champ"><label for="fiche-reference">{% t "engine/templates/engine/syntheses.html:label_fiche_reference" %}</label><input type="text" id="fiche-reference" maxlength="120" data-fiche="reference"></div>
+        <div class="champ"><label for="fiche-version">{% t "engine/templates/engine/syntheses.html:label_fiche_version" %}</label><input type="text" id="fiche-version" maxlength="120" data-fiche="version"></div>
+        <div class="champ"><label for="fiche-date">{% t "engine/templates/engine/syntheses.html:label_fiche_date" %}</label><input type="text" id="fiche-date" maxlength="120" data-fiche="date"></div>
+        <div class="champ"><label for="fiche-statut">{% t "engine/templates/engine/syntheses.html:label_fiche_statut" %}</label><input type="text" id="fiche-statut" maxlength="120" data-fiche="statut"></div>
+        <div class="champ"><label for="fiche-redige">{% t "engine/templates/engine/syntheses.html:label_fiche_redige" %}</label><input type="text" id="fiche-redige" maxlength="120" data-fiche="redige"></div>
+        <div class="champ"><label for="fiche-relu">{% t "engine/templates/engine/syntheses.html:label_fiche_relu" %}</label><input type="text" id="fiche-relu" maxlength="120" data-fiche="relu"></div>
+        <div class="champ"><label for="fiche-approuve">{% t "engine/templates/engine/syntheses.html:label_fiche_approuve" %}</label><input type="text" id="fiche-approuve" maxlength="120" data-fiche="approuve"></div>
       </div>
       <div class="da-ajout" id="zone-ajout"><div class="da-outils-titre">{% t "engine/templates/engine/syntheses.html:sb_inserer" %}</div></div>
       <div class="da-outils-bloc da-outils-sep">
@@ -275,20 +292,6 @@
       <p class="sy-table-nom">{% t "engine/templates/engine/syntheses.html:table_label" %} <strong>{{ nom_table|default:table.nom }}</strong></p>
     </div>
   <div class="carte" id="carte-editeur" style="display:none">
-    <h2><span class="da-ico">✍️</span>{% t "engine/templates/engine/syntheses.html:carte_editeur" %}</h2>
-    <ol class="da-etapes" id="da-etapes"></ol>
-    <div class="da-bandeau" id="bandeau-statut" style="display:none"></div>
-    <div class="sy-picker" id="picker" style="display:none">
-      <div class="sy-picker-tete">
-        <strong>{% t "engine/templates/engine/syntheses.html:picker_titre" %}</strong>
-        <select id="pk-table" style="display:none" aria-label="{% t 'engine/templates/engine/syntheses.html:a:aria_table' %}" title="{% t 'engine/templates/engine/syntheses.html:a:aria_table' %}"></select>
-        <select id="pk-section" aria-label="{% t 'engine/templates/engine/syntheses.html:a:aria_section' %}"></select>
-        <button type="button" class="petit" id="pk-rafraichir">{% t "engine/templates/engine/syntheses.html:picker_rafraichir" %}</button>
-        <button type="button" class="petit" id="pk-fermer">{% t "engine/templates/engine/syntheses.html:picker_fermer" %}</button>
-      </div>
-      <p class="aide" id="pk-aide">{% t "engine/templates/engine/syntheses.html:picker_aide" %}</p>
-      <div id="pk-cartes"></div>
-    </div>
 
     <div class="da-feuille" id="da-feuille">
       <div id="apercu-entete" style="display:none"></div>
@@ -297,9 +300,28 @@
       <div id="corps-document"></div>
       <div id="da-sceaux" style="display:flex;flex-wrap:wrap;gap:24px;justify-content:flex-end;align-items:flex-end;margin-top:18px"></div>
     </div>
-    <p class="aide" id="statut-document"></p>
     <iframe id="apercu-pdf" title="{% t 'engine/templates/engine/syntheses.html:a:apercu_titre' %}" style="display:none;width:100%;height:80vh;border:1px solid var(--border);border-radius:8px;margin-top:10px;background:var(--voile-clair,#fff)"></iframe>
   </div>
+  </div>
+</div>
+
+
+<!-- Sidebar de droite : tout ce qui n'est pas le document (étapes, statut, sélecteur d'analyses) -->
+<div id="sidebar-droite">
+  <h2><span class="da-ico">✍️</span>{% t "engine/templates/engine/syntheses.html:carte_editeur" %}</h2>
+  <ol class="da-etapes" id="da-etapes"></ol>
+  <div class="da-bandeau" id="bandeau-statut" style="display:none"></div>
+  <p class="aide" id="statut-document"></p>
+  <div class="sy-picker" id="picker" style="display:none">
+    <div class="sy-picker-tete">
+      <strong>{% t "engine/templates/engine/syntheses.html:picker_titre" %}</strong>
+      <select id="pk-table" style="display:none" aria-label="{% t 'engine/templates/engine/syntheses.html:a:aria_table' %}" title="{% t 'engine/templates/engine/syntheses.html:a:aria_table' %}"></select>
+      <select id="pk-section" aria-label="{% t 'engine/templates/engine/syntheses.html:a:aria_section' %}"></select>
+      <button type="button" class="petit" id="pk-rafraichir">{% t "engine/templates/engine/syntheses.html:picker_rafraichir" %}</button>
+      <button type="button" class="petit" id="pk-fermer">{% t "engine/templates/engine/syntheses.html:picker_fermer" %}</button>
+    </div>
+    <p class="aide" id="pk-aide">{% t "engine/templates/engine/syntheses.html:picker_aide" %}</p>
+    <div id="pk-cartes"></div>
   </div>
 </div>
 </div>
@@ -497,7 +519,7 @@ async function retourListe(){
 function depuisServeur(d){
   return {id: d.id, titre: d.titre || "", statut: d.statut || "brouillon", modele_entete: d.modele_entete || null, archive: !!d.archive,
           peut_agir: d.peut_agir !== false, finalisee_le: d.finalisee_le || "", auteur: d.auteur || "",
-          classification: d.classification || "interne", diffusion: d.diffusion || "", reference: d.reference || "", version_affichee: d.version_affichee || 1,
+          classification: d.classification || "interne", diffusion: d.diffusion || "", filigrane: d.filigrane || "", filigrane_actif: d.filigrane_actif !== false, fiche_perso: d.fiche_perso || {}, reference: d.reference || "", version_affichee: d.version_affichee || 1,
           relecteur: d.relecteur || "", relu_le: d.relu_le || "", approbateur: d.approbateur || "", approuvee_le: d.approuvee_le || "",
           peut_relire: !!d.peut_relire, peut_approuver: !!d.peut_approuver,
           corps: (d.corps && d.corps.length) ? d.corps : [{type: "paragraphe", texte: ""}]};
@@ -517,7 +539,8 @@ function afficherEditeur(){
   $("titre-document").value = courant.titre || "";
   remplirEntete(); remplirControle();
   const fige = !modifiable(), existe = !!courant.id, fin = courant.statut === "finalisee";
-  [$("titre-document"), $("entete-document"), $("classification-document"), $("diffusion-document")].forEach(x => x.disabled = fige);
+  [$("titre-document"), $("entete-document"), $("classification-document"), $("diffusion-document"), $("filigrane-document"), $("filigrane-actif"), ...document.querySelectorAll("[data-fiche]")].forEach(x => x.disabled = fige);
+  $("filigrane-document").disabled = fige || !courant.filigrane_actif;
   const montrer = (id, v) => $(id).style.display = v ? "" : "none";
   montrer("zone-ajout", !fige);
   if (fige) fermerPicker();
@@ -739,7 +762,6 @@ function fermerPicker(){ $("picker").style.display = "none"; }
 async function ouvrirPicker(){
   if (!modifiable()) return;
   $("picker").style.display = "block";
-  $("picker").scrollIntoView({behavior: "smooth", block: "nearest"});
   const sel = $("pk-section");
   if (sel.options.length) return;
   const sections = await chargerSections();
@@ -789,7 +811,7 @@ const corpsNonVide = corps => corps.filter(b => b.type === "saut_page" || b.type
 async function enregistrer(){
   if (!courant) return null;
   if (!modifiable()) return courant;      // finalisée : rien à enregistrer
-  const charge = JSON.stringify({titre: courant.titre, corps: corpsNonVide(courant.corps), modele_entete: courant.modele_entete || "", classification: courant.classification, diffusion: courant.diffusion});
+  const charge = JSON.stringify({titre: courant.titre, corps: corpsNonVide(courant.corps), modele_entete: courant.modele_entete || "", classification: courant.classification, diffusion: courant.diffusion, filigrane: courant.filigrane, filigrane_actif: courant.filigrane_actif, fiche_perso: courant.fiche_perso || {}});
   const d = courant.id
     ? await api(`${URL_SYN}${courant.id}/`, {method: "PUT", body: charge})
     : await api(URL_SYN, {method: "POST", body: charge});
@@ -878,6 +900,11 @@ function remplirControle(){
   $("classification-document").innerHTML = CLASSIFICATIONS.map(c => `<option value="${c}">${esc(J("classif_" + c))}</option>`).join("");
   $("classification-document").value = courant.classification || "interne";
   $("diffusion-document").value = courant.diffusion || "";
+  $("filigrane-document").value = courant.filigrane || "";
+  $("filigrane-actif").checked = courant.filigrane_actif !== false;
+  const auto = {reference: courant.reference || J("ctrl_sans_reference"), version: String(courant.version_affichee || 1), statut: J("fiche_auto_" + (courant.statut === "finalisee" ? "finalisee" : "brouillon")),
+                date: new Date().toLocaleDateString("fr-FR"), redige: courant.auteur, relu: courant.relecteur, approuve: courant.approbateur};
+  document.querySelectorAll("[data-fiche]").forEach(x => { const k = x.dataset.fiche; x.value = (courant.fiche_perso || {})[k] || ""; x.placeholder = J("fiche_auto", {v1: auto[k] || "—"}); });
 }
 function texteControle(){
   const morceaux = [courant.reference ? J("ctrl_reference", {v1: courant.reference}) : J("ctrl_sans_reference"), J("ctrl_version", {v1: courant.version_affichee})];
@@ -887,6 +914,9 @@ function texteControle(){
 }
 $("classification-document").onchange = ev => { if (courant){ courant.classification = ev.target.value; marquerModifie(true); } };
 $("diffusion-document").oninput = ev => { if (courant){ courant.diffusion = ev.target.value; marquerModifie(true); } };
+$("filigrane-document").oninput = ev => { if (courant){ courant.filigrane = ev.target.value; marquerModifie(true); } };
+document.querySelectorAll("[data-fiche]").forEach(x => x.oninput = ev => { if (courant){ courant.fiche_perso = Object.assign({}, courant.fiche_perso, {[x.dataset.fiche]: ev.target.value}); marquerModifie(true); } });
+$("filigrane-actif").onchange = ev => { if (courant){ courant.filigrane_actif = ev.target.checked; $("filigrane-document").disabled = !ev.target.checked || !modifiable(); marquerModifie(true); } };
 async function viser(action, cle){
   if (!courant || !courant.id) return;
   try {

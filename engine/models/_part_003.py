@@ -1086,6 +1086,12 @@ class SyntheseRedigee(models.Model):
     version = models.PositiveIntegerField(default=0)                                # dernière version FINALISÉE (0 = jamais finalisée)
     classification = models.CharField(max_length=12, choices=CLASSIFICATION_CHOICES, default="interne")
     diffusion = models.CharField(max_length=300, blank=True, default="")           # liste de diffusion (texte libre)
+    # Filigrane de l'épreuve de BROUILLON (le PDF finalisé n'en porte jamais). Texte vide = « BROUILLON » ; `filigrane_actif` False = aucun filigrane.
+    filigrane = models.CharField(max_length=30, blank=True, default="")
+    filigrane_actif = models.BooleanField(default=True)
+    # Fiche de contrôle : valeur AFFICHÉE saisie à la main, champ par champ (reference, version, date, statut, redige, relu, approuve). Clé absente ou vide = valeur
+    # automatique. N'altère ni la vraie référence, ni la version, ni les visas : seul le texte de la fiche change.
+    fiche_perso = models.JSONField(default=dict, blank=True)
     historique = models.JSONField(default=list, blank=True)                         # [{version, action, date, par, sha256}]
     relecteur = models.ForeignKey("MembreEntreprise", on_delete=models.SET_NULL, null=True, blank=True, related_name="syntheses_relues")
     relu_le = models.DateTimeField(null=True, blank=True)

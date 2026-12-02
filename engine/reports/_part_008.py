@@ -29,7 +29,7 @@ from ._part_001 import (  # noqa
 )
 from ._part_003 import _elements_kpis_table  # noqa
 from ._part_004 import _elements_dashboard_bi, _elements_analyses_donnees  # noqa
-from ._part_005 import _html, _tableau_simple, _decor_document, MAX_TITRE, MAX_TEXTE_BLOC, MAX_BLOCS, bloc_verification  # noqa
+from ._part_005 import taille_filigrane as _taille_filigrane, _html, _tableau_simple, _decor_document, MAX_TITRE, MAX_TEXTE_BLOC, MAX_BLOCS, bloc_verification  # noqa
 from . import _synthese_pro as _sp  # noqa
 from ._part_007 import (  # noqa
     SECTIONS_RAPPORT_GENERAL_IDS, sections_rapport_general, _styles_rg, _bloc_structure, _blocs_analyses, _skills_executes,
@@ -571,16 +571,18 @@ def _elements_fiches(synthese, table, largeur, couleurs, styles, date_txt, auteu
     s_valeur = ParagraphStyle("SynFicheValeur", parent=base, fontSize=8.5, textColor=couleurs["texte"], spaceAfter=0)
     version = synthese.version if (final and synthese.version) else (synthese.version or 0) + 1
     p = lambda cle: _pt(f"engine/reports/_part_008.py:{cle}")      # noqa: E731
+    perso = synthese.fiche_perso if isinstance(getattr(synthese, "fiche_perso", None), dict) else {}
+    ou = lambda cle, auto: (str(perso.get(cle) or "").strip() or auto)      # noqa: E731  valeur saisie à la main, sinon valeur automatique
     contenu = [
-        (p("fiche_reference"), synthese.reference or p("fiche_reference_attente")),
-        (p("fiche_version"), f"{version}" if final else _ptf("engine/reports/_part_008.py:version_brouillon", v1=version)),
-        (p("fiche_date"), date_txt),
-        (p("fiche_statut"), p("fiche_statut_finalisee") if final else p("fiche_statut_brouillon")),
+        (p("fiche_reference"), ou("reference", synthese.reference or p("fiche_reference_attente"))),
+        (p("fiche_version"), ou("version", f"{version}" if final else _ptf("engine/reports/_part_008.py:version_brouillon", v1=version))),
+        (p("fiche_date"), ou("date", date_txt)),
+        (p("fiche_statut"), ou("statut", p("fiche_statut_finalisee") if final else p("fiche_statut_brouillon"))),
         (p("fiche_classification"), _libelle_classification(synthese.classification)),
         (p("fiche_diffusion"), synthese.diffusion),
-        (p("fiche_redige"), f"{auteur} — {_date_fr(synthese.cree_le)}" if auteur else ""),
-        (p("fiche_relu"), _visa(synthese.relecteur if synthese.relecteur_id else None, synthese.relu_le)),
-        (p("fiche_approuve"), _visa(synthese.approbateur if synthese.approbateur_id else None, synthese.approuvee_le)),
+        (p("fiche_redige"), ou("redige", f"{auteur} — {_date_fr(synthese.cree_le)}" if auteur else "")),
+        (p("fiche_relu"), ou("relu", _visa(synthese.relecteur if synthese.relecteur_id else None, synthese.relu_le))),
+        (p("fiche_approuve"), ou("approuve", _visa(synthese.approbateur if synthese.approbateur_id else None, synthese.approuvee_le))),
     ]
     sortie = [_sp.fiche_controle(p("fiche_titre"), contenu, largeur, couleurs, s_titre, s_etiquette, s_valeur)]
     nb_lignes = nb_colonnes = None
@@ -597,6 +599,16 @@ def _elements_fiches(synthese, table, largeur, couleurs, styles, date_txt, auteu
         (p("trace_etat"), p("trace_etat_figee") if final else p("trace_etat_provisoire")),
     ]
     sortie.append(_sp.fiche_controle(p("trace_titre"), donnees, largeur, couleurs, s_titre, s_etiquette, s_valeur))
+    # Colonnes de la table et leur type, dans les mots du formulaire de structure (« Texte », « Nombre », « Date »…) : pas le type technique (Python, SQL).
+    try:
+        colonnes = [[str(c.nom or "").strip() or "—", str(c.get_type_champ_display() or c.type_champ or "—")] for c in table.champs.order_by("ordre", "id")]
+    except Exception:
+        _log.exception(_pt("engine/reports/_part_008.py:log_colonnes"), getattr(table, "id", None))
+        colonnes = []
+    if colonnes:
+        s_cellule = ParagraphStyle("SynFicheCellule", parent=base, fontSize=8.5, textColor=couleurs["texte"], spaceAfter=0)
+        s_tete = ParagraphStyle("SynFicheTete", parent=s_cellule, fontName=_pol("gras"))
+        sortie += _sp.tableau_colonnes(p("colonnes_titre"), [p("colonnes_nom"), p("colonnes_type")], colonnes, largeur, couleurs, s_titre, s_cellule, s_tete)
     return sortie
 
 
@@ -723,7 +735,8 @@ def generer_pdf_synthese(synthese, final=False) -> bytes:
         pied=(getattr(cfg, "texte_pied_page_document", "") or "").strip(),
         couleur_fond=_hex_ou_repli(getattr(cfg, "couleur_fond_document", None), colors.white))
     ligne_ref = _ligne_reference(synthese, final)
-    _p1, suivantes_base = _decor_document(entreprise, not final, reference=ligne_ref)     # pages suivantes : décor habituel (+ filigrane brouillon) + rappel en haut à droite
+    texte_filigrane = None if final or not getattr(synthese, "filigrane_actif", True) else ((getattr(synthese, "filigrane", "") or "").strip() or _pt("engine/reports/_part_005.py:filigrane_brouillon"))
+    _p1, suivantes_base = _decor_document(entreprise, bool(texte_filigrane), reference=ligne_ref, texte_filigrane=texte_filigrane)     # pages suivantes : décor habituel (+ filigrane brouillon) + rappel en haut à droite
 
     def suivantes(canvas_, doc_rl):
         suivantes_base(canvas_, doc_rl)
@@ -731,14 +744,14 @@ def generer_pdf_synthese(synthese, final=False) -> bytes:
 
     def premiere(canvas_, doc_rl):
         garde(canvas_, doc_rl)
-        if not final:
+        if texte_filigrane:
             largeur_p, hauteur_p = doc_rl.pagesize
             canvas_.saveState()
             canvas_.setFillColor(colors.Color(0.5, 0.5, 0.5, alpha=0.16))
-            canvas_.setFont(_pol("gras"), 84)
+            canvas_.setFont(_pol("gras"), _taille_filigrane(texte_filigrane))
             canvas_.translate(largeur_p / 2, hauteur_p / 2)
             canvas_.rotate(45)
-            canvas_.drawCentredString(0, 0, _pt("engine/reports/_part_005.py:filigrane_brouillon"))
+            canvas_.drawCentredString(0, 0, texte_filigrane)
             canvas_.restoreState()
 
     elements = [Spacer(1, 1), PageBreak()]          # la page 1 est entièrement peinte par `garde`
