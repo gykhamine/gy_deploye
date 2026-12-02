@@ -17114,6 +17114,7 @@
   "engine/templates/engine/syntheses.html:a:apercu_titre": "Aperçu PDF de la synthèse",
   "engine/templates/engine/syntheses.html:a:aria_section": "Type d'analyse",
   "engine/templates/engine/syntheses.html:a:colonne_bascule": "Mes synthèses",
+  "engine/templates/engine/syntheses.html:a:droite_bascule": "Afficher / masquer la colonne de droite",
   "engine/templates/engine/syntheses.html:a:filtre_q_ph": "Rechercher un titre…",
   "engine/templates/engine/syntheses.html:a:label_titre": "Titre de la synthèse",
   "engine/templates/engine/syntheses.html:a:ph_titre": "Titre de la synthèse",

@@ -17114,6 +17114,7 @@
   "engine/templates/engine/syntheses.html:a:apercu_titre": "Summary PDF preview",
   "engine/templates/engine/syntheses.html:a:aria_section": "Analysis type",
   "engine/templates/engine/syntheses.html:a:colonne_bascule": "My summaries",
+  "engine/templates/engine/syntheses.html:a:droite_bascule": "Show / hide the right-hand column",
   "engine/templates/engine/syntheses.html:a:filtre_q_ph": "Search a title…",
   "engine/templates/engine/syntheses.html:a:label_titre": "Summary title",
   "engine/templates/engine/syntheses.html:a:ph_titre": "Summary title",

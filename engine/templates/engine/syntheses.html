@@ -138,6 +138,9 @@
   /* La sidebar est le même composant que sur les autres pages : colonne de 260 px sur toute la hauteur sous l'en-tête, fond du panneau, filet à droite. La page se décale à droite en mode édition. */
   .da-outils{display:none}
   body.da-edition .da-outils{display:block}
+  .da-outils .da-ruban-champs{display:flex;flex-direction:column;gap:10px;padding:12px;border-top:1px solid var(--border)}
+  .da-outils .da-ruban-champs .champ{margin:0}
+  .da-outils .da-ruban-champs select,.da-outils .da-ruban-champs input[type=text]{width:100%;box-sizing:border-box}
   .da-outils-bloc,.da-outils .da-ajout{display:flex;flex-direction:column;gap:6px;padding:12px;margin:0}
   .da-outils-sep,.da-outils .da-ajout{border-top:1px solid var(--border)}
   .da-outils-titre{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:2px}
@@ -202,6 +205,10 @@
   body.da-page #sidebar-droite .sy-picker{margin:0}
   body.da-page #sidebar-droite .sy-picker-tete select{min-width:100%}
   body.da-page:not(.da-edition) #sidebar-droite{display:none}
+  body.da-page.da-droite-masquee #sidebar-droite{display:none}
+  body.da-page #btn-toggle-droite{flex-shrink:0;display:none;background:transparent;border:1px solid var(--border);color:var(--text);font-size:16px;padding:4px 8px;border-radius:6px;cursor:pointer}
+  body.da-page.da-edition #btn-toggle-droite{display:inline-block}
+  body.da-page.da-droite-masquee #btn-toggle-droite{opacity:.6}
   @media (max-width:768px){body.da-page #app{flex-direction:column}body.da-page #principal{flex:1;min-height:0}body.da-page #sidebar-droite{width:100%;height:auto;max-height:40vh;border-left:0;border-top:1px solid var(--border)}}
   body.da-page #picker .sy-picker-tete select{min-width:100%}
 </style>
@@ -221,7 +228,7 @@
         <button type="button" class="principal" id="btn-enregistrer">{% t "engine/templates/engine/syntheses.html:enregistrer" %}</button>
         <button type="button" class="principal" id="btn-finaliser">{% t "engine/templates/engine/syntheses.html:finaliser" %}</button>
       </div>
-      <div class="da-ruban-champs" style="display:none">
+      <div class="da-ruban-champs">
         <div class="champ"><label for="entete-document">{% t "engine/templates/engine/syntheses.html:label_entete" %}</label><select id="entete-document" title="{% t 'engine/templates/engine/syntheses.html:a:aide_entete_choix' %}"></select></div>
         <div class="champ"><label for="classification-document">{% t "engine/templates/engine/syntheses.html:label_classification" %}</label><select id="classification-document"></select></div>
         <div class="champ"><label for="diffusion-document">{% t "engine/templates/engine/syntheses.html:label_diffusion" %}</label><input type="text" id="diffusion-document" maxlength="300" placeholder="{% t 'engine/templates/engine/syntheses.html:a:ph_diffusion' %}"></div>
@@ -282,6 +289,7 @@
       <div class="entete-gauche">
         <button id="btn-toggle-sidebar" aria-label="{% t 'engine/templates/engine/syntheses.html:a:colonne_bascule' %}">☰</button>
       </div>
+      <button type="button" id="btn-toggle-droite" aria-label="{% t 'engine/templates/engine/syntheses.html:a:droite_bascule' %}" title="{% t 'engine/templates/engine/syntheses.html:a:droite_bascule' %}" aria-pressed="false">◨</button>
     </div>
   </div>
 
@@ -761,6 +769,7 @@ function insererBloc(bloc){
 function fermerPicker(){ $("picker").style.display = "none"; }
 async function ouvrirPicker(){
   if (!modifiable()) return;
+  if (window.afficherDroite) window.afficherDroite();
   $("picker").style.display = "block";
   const sel = $("pk-section");
   if (sel.options.length) return;
@@ -938,5 +947,20 @@ $("btn-approuver").onclick = () => viser("approuver", "approuve_ok");
 })();
 </script>
 <script src="{% static 'engine/js/sidebar_toggle.js' %}"></script>
+<script>
+// Colonne de droite (étapes, statut, sélecteur d'analyses) : masquable sur PC comme sur mobile ; l'état est mémorisé (jamais bloquant).
+(function(){
+  const bouton = document.getElementById("btn-toggle-droite"), CLE = "gy_synthese_droite_masquee";
+  function appliquer(masque, memoriser){
+    document.body.classList.toggle("da-droite-masquee", masque);
+    if (bouton) bouton.setAttribute("aria-pressed", masque ? "true" : "false");
+    if (memoriser) { try { localStorage.setItem(CLE, masque ? "1" : "0"); } catch(e) {} }
+    window.dispatchEvent(new Event("resize"));
+  }
+  try { if (localStorage.getItem(CLE) === "1") appliquer(true, false); } catch(e) {}
+  if (bouton) bouton.addEventListener("click", () => appliquer(!document.body.classList.contains("da-droite-masquee"), true));
+  window.afficherDroite = () => { if (document.body.classList.contains("da-droite-masquee")) appliquer(false, false); };      // le sélecteur d'analyses vit dans cette colonne
+})();
+</script>
 </body>
 </html>
