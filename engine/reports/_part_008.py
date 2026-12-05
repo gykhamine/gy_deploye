@@ -636,6 +636,12 @@ def _elements_exploratoire(table, nom, annexe, largeur, couleurs, s_titre, s_eti
                                            [p("ent_col_colonne"), p("ent_col_entites"), p("ent_col_lignes"), p("ent_col_moyenne"), p("ent_col_mediane"), p("ent_col_max"), p("ent_col_part")],
                                            [[f0["nom"], f"{f0['entites']}", f"{f0['lignes_renseignees']}", f"{f0['moyenne']}", f"{f0['mediane']}", f"{f0['maximum']}", f"{f0['part_premiere']} %"]],
                                            largeur, couleurs, s_titre, s_cellule, s_tete, proportions=[0.22, 0.13, 0.13, 0.17, 0.11, 0.11, 0.13])
+            if f0.get("segments"):      # occasionnels / réguliers / fidèles selon le nombre de lignes par entité
+                sortie += _sp.tableau_colonnes(p("ent_seg_titre"),
+                                               [p("ent_seg_col_segment"), p("ent_seg_col_plage"), p("ent_col_entites"), p("ent_seg_col_pe"), p("ent_col_lignes"), p("ent_seg_col_pl")],
+                                               [[p("ent_seg_" + g["cle"]), f"{g['bas']} – {g['haut']}", f"{g['entites']}", f"{g['part_entites']} %", f"{g['lignes']}", f"{g['part_lignes']} %"]
+                                                for g in f0["segments"]],
+                                               largeur, couleurs, s_titre, s_cellule, s_tete, proportions=[0.20, 0.18, 0.15, 0.17, 0.15, 0.15])
     except Exception:      # le PDF ne s'arrête jamais pour une rubrique facultative
         _log.exception("entités : rubrique du PDF ignorée")
     return sortie

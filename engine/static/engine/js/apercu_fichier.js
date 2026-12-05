@@ -139,7 +139,7 @@
       const cadreIframe = () => {   // repli : cadre du navigateur (fonctionne sur ordinateur ; sur mobile il peut proposer « Ouvrir »)
         const cadre = document.createElement("iframe");
         cadre.title = tj("engine/static/engine/js/apercu_fichier.js:a:titre_pdf");
-        cadre.src = src + "#view=FitH";   // adapté à la largeur de la zone
+        cadre.src = src;   // sans « #view=FitH » : ce changement de zoom après chargement faisait se chevaucher les pages dans le lecteur
         cadre.style.cssText = "display:block;width:100%;height:78vh;border:0;background:var(--voile-clair,#fff)";
         zone.appendChild(cadre);
       };

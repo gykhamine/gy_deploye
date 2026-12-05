@@ -198,5 +198,25 @@
     return true;
   }
 
-  window.TexteRiche = {versHtml, versMarqueurs, mettreEnForme, couleurDefaut};
+  // Collage en texte brut (la mise en forme ne vient que des boutons). Si le presse-papiers ne donne pas de texte, ou si
+  // insertText échoue, on ne bloque pas : collage natif, ou insertion directe à la place du curseur.
+  function collerBrut(ev, zone){
+    const cb = ev.clipboardData || window.clipboardData;
+    let texte = "";
+    try { texte = cb ? (cb.getData("text/plain") || cb.getData("Text") || "") : ""; } catch (e) { texte = ""; }
+    if (!texte) return;      // rien d'exploitable : le collage natif du navigateur se fait
+    ev.preventDefault();
+    texte = texte.replace(/\r\n?/g, "\n");
+    if (document.execCommand("insertText", false, texte)) return;
+    const sel = window.getSelection();
+    if (!sel.rangeCount || !zone.contains(sel.anchorNode)) return;
+    const r = sel.getRangeAt(0); r.deleteContents();
+    const frag = document.createDocumentFragment();
+    texte.split("\n").forEach((ligne, i) => { if (i) frag.appendChild(document.createElement("br")); frag.appendChild(document.createTextNode(ligne)); });
+    const dernier = frag.lastChild; r.insertNode(frag);
+    if (dernier){ r.setStartAfter(dernier); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
+    zone.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+
+  window.TexteRiche = {versHtml, versMarqueurs, mettreEnForme, couleurDefaut, collerBrut};
 })();

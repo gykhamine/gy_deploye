@@ -56,7 +56,7 @@ from statistics import NormalDist
 import numpy as np
 
 LIMITES = {"points": None, "horizon": 120, "periode": 366, "recherche_periode": 60, "saisons_libres": 3}
-PARAMETRES = {"confiance": 0.95, "seuil_saison": 0.25, "alpha_saison": 0.01, "points_min": 8, "part_trous_max": 0.3, "tolerance_ecart": 1.05,
+PARAMETRES = {"confiance": 0.95, "seuil_saison": 0.25, "alpha_saison": 0.01, "points_min": 8, "part_trous_max": 0.3, "part_trous_cible": 0.1, "tolerance_ecart": 1.05,
               "alpha_regresseur": 0.01, "plis_max": 6}
 METHODES = {"mco": tl("engine/series_temporelles.py:g:58:20"), "mm": "Moyennes mobiles"}
 ALTERNATIVES = {"hw": "Lissage exponentiel (Holt-Winters)", "arima": "ARIMA"}
@@ -220,6 +220,42 @@ def _etiquette(i, genre, pas, t0):
     return d.strftime("%Y-%m-%d") if pas >= 86400 else d.strftime("%Y-%m-%d %H:%M")
 
 
+_ECHELLE = (("heure", 3600.0), ("jour", 86400.0), ("semaine", 604800.0), ("mois", 2629800.0), ("trimestre", 7889400.0), ("annee", 31557600.0))
+_DUREES = dict(_ECHELLE)
+
+
+def _regrouper(couples, genre, pas, t0):
+    groupes: dict = {}
+    for t, x in couples:
+        groupes.setdefault(_indice(t, genre, pas, t0), []).append(x)
+    return groupes
+
+
+def _part_trous(groupes):
+    """Part des périodes de la grille qui n'ont aucune donnée (0 = série complète)."""
+    return 1.0 - len(groupes) / float(max(groupes) - min(groupes) + 1)
+
+
+def _frequence_naturelle(couples, ts):
+    """Détecteur de pas : la plus fine des fréquences naturelles (heure, jour, semaine, mois, trimestre, année) dont au plus 10 % des périodes sont vides,
+    au lieu de l'écart médian entre dates (qui donnait un pas arbitraire, ex. 2 jours, et une grille pleine de trous). Données plus fines qu'une heure,
+    ou aucune fréquence naturelle assez remplie : repli sur l'écart médian (_frequence)."""
+    d = np.diff(np.unique(ts))
+    if len(d) == 0 or float(np.median(d)) < 3240.0:
+        return _frequence(ts)
+    t0 = float(ts[0])
+    for genre, duree in _ECHELLE:
+        if duree < 0.5 * float(d.min()):
+            continue      # plus fine que le plus petit écart observé : forcément presque vide
+        pas = duree if genre in ("heure", "jour", "semaine") else 0.0
+        gr = _regrouper(couples, genre, pas, t0)
+        if max(gr) - min(gr) + 1 < PARAMETRES["points_min"]:
+            break
+        if _part_trous(gr) <= PARAMETRES["part_trous_cible"]:
+            return genre, pas
+    return _frequence(ts)
+
+
 def _preparer(dates, valeurs, agregat):
     """(y régulier, genre, pas, t0, i0, bilan). ValueError avec un message lisible si la série est inutilisable."""
     couples = []
@@ -231,11 +267,29 @@ def _preparer(dates, valeurs, agregat):
         raise ValueError(tf("engine/series_temporelles.py:g:228:26", v1=len(couples), v2=len(dates), v3=PARAMETRES['points_min']))
     couples.sort(key=lambda c: c[0])
     ts = np.array([c[0] for c in couples])
-    genre, pas = _frequence(ts)
+    genre, pas = _frequence_naturelle(couples, ts)
     t0 = float(ts[0])
-    groupes: dict = {}
-    for t, x in couples:
-        groupes.setdefault(_indice(t, genre, pas, t0), []).append(x)
+    groupes = _regrouper(couples, genre, pas, t0)
+    # Fiabilité : une période sans donnée est comblée par une valeur inventée (interpolation). Si trop de périodes seraient vides à la fréquence
+    # déduite des dates, on passe à une fréquence plus large (heure -> jour -> semaine -> mois -> trimestre -> année) plutôt que de fabriquer la série.
+    trous0, genre0, ajuste = _part_trous(groupes), genre, None
+    if trous0 > PARAMETRES["part_trous_cible"]:
+        duree0 = _DUREES.get(genre, pas)
+        meilleur = None
+        for g, d in _ECHELLE:
+            if d <= duree0 * 1.5:
+                continue
+            gr = _regrouper(couples, g, d if g in ("heure", "jour", "semaine") else 0.0, t0)
+            if max(gr) - min(gr) + 1 < PARAMETRES["points_min"]:
+                break      # trop court : on ne descend pas sous le minimum de points
+            tr = _part_trous(gr)
+            if tr <= PARAMETRES["part_trous_cible"]:
+                meilleur = (g, d, gr, tr); break
+            if tr < trous0 and (meilleur is None or tr < meilleur[3]):
+                meilleur = (g, d, gr, tr)
+        if meilleur and (meilleur[3] <= PARAMETRES["part_trous_cible"] or trous0 > PARAMETRES["part_trous_max"]):
+            genre, pas, groupes = meilleur[0], (meilleur[1] if meilleur[0] in ("heure", "jour", "semaine") else 0.0), meilleur[2]
+            ajuste = (genre0, genre, trous0)
     i1 = max(groupes)
     i0 = min(groupes) if LIMITES["points"] is None else max(min(groupes), i1 - LIMITES["points"] + 1)   # None = toute la série, sans fenêtre
     i0 = min(i for i in groupes if i >= i0)
@@ -251,6 +305,8 @@ def _preparer(dates, valeurs, agregat):
         grille[trous] = np.interp(pos[trous], pos[~trous], grille[~trous])
     retenus = sum(len(xs) for i, xs in groupes.items() if i >= i0)
     bilan = {"recus": len(dates), "ignores": len(dates) - len(couples), "regroupes": retenus - (len(grille) - n_trous), "interpoles": n_trous}
+    if ajuste:
+        bilan.update({"frequence_initiale": ajuste[0], "frequence": ajuste[1], "trous_initiaux": round(ajuste[2] * 100)})
     return grille, genre, pas, t0, i0, bilan
 
 
@@ -1415,6 +1471,8 @@ def analyser(dates, valeurs, nom: str = tl("engine/series_temporelles.py:g:1353:
     n, avert = len(y), []
     if inconnu:
         avert.append(tf("engine/series_temporelles.py:g:1379:22", v1=inconnu, v2=', '.join(PAYS_FERIES + REGIONS_FERIES), v3='/'.join(LUNAIRES)))
+    if bilan.get("frequence"):
+        avert.append(tf("engine/series_temporelles.py:frequence_ajustee", v1=bilan["trous_initiaux"], v2=_i18n_t("engine/series_temporelles.py:freq_" + bilan["frequence_initiale"]), v3=_i18n_t("engine/series_temporelles.py:freq_" + bilan["frequence"])))
     if bilan["interpoles"]:
         avert.append(tf("engine/series_temporelles.py:g:1381:22", v1=bilan['interpoles']))
         if bilan["interpoles"] > PARAMETRES["part_trous_max"] * n:

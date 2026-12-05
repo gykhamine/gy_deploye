@@ -1465,6 +1465,7 @@ async function _chargerEntites(table, post){
         ${l(T("unique"), nb(f.une_seule_ligne))}${l(T("premiere"), nb(f.part_premiere) + " %")}${l(T("dix"), nb(f.part_dix_pourcent) + " %")}
         ${f.lignes_sans_valeur ? l(T("sans_valeur"), nb(f.lignes_sans_valeur)) : ""}
         <div style="margin-top:8px;font-weight:600">${escapeHtml(T("tranches"))}</div>${f.tranches.map(t => `<div style="font-size:12px">${escapeHtml(T("tranche", {v1: t.cle, v2: nb(t.entites), v3: nb(t.lignes)}))}</div>`).join("")}
+        ${(f.segments || []).length ? `<div style="margin-top:8px;font-weight:600">${escapeHtml(T("seg_titre"))}</div>` + f.segments.map(g => `<div style="font-size:12px">${escapeHtml(T("seg_ligne", {v1: T("seg_" + g.cle), v2: g.bas, v3: g.haut, v4: nb(g.entites), v5: nb(g.part_entites), v6: nb(g.lignes), v7: nb(g.part_lignes)}))}</div>`).join("") : ""}
         <div style="margin-top:8px;font-weight:600">${escapeHtml(T("top"))}</div>${f.top.map(t => `<div style="font-size:12px">${escapeHtml(T("top_ligne", {v1: t.valeur, v2: nb(t.lignes), v3: nb(t.part)}))}</div>`).join("")}`;
     }else if(d.colonne_choisie){
       corps = `<div style="font-size:12px;opacity:.8">${escapeHtml(T("vide"))}</div>`;

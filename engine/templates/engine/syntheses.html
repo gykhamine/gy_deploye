@@ -124,6 +124,14 @@
   body.da-edition #carte-editeur{width:100%;max-width:880px;margin-left:auto;margin-right:auto;box-sizing:border-box}
   body.da-edition .da-feuille{width:100%;box-sizing:border-box;max-width:794px;margin-left:auto;margin-right:auto}
   body.da-edition #apercu-pdf{display:block;margin-left:auto;margin-right:auto;max-width:794px}
+  /* ═════ Aperçu PDF en plein écran, bouton de fermeture flottant ═════ */
+  #panneau-apercu.plein{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2000;margin:0;padding:0;background:var(--panel,#e5e5e5)}
+  #panneau-apercu.plein .da-apercu-barre{display:contents}
+  #panneau-apercu.plein .da-apercu-barre strong{display:none}
+  #panneau-apercu.plein #btn-fermer-apercu{position:fixed;top:14px;right:26px;z-index:2001;border-radius:999px;padding:9px 18px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.45)}
+  #panneau-apercu.plein #apercu-pdf{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;max-width:none;margin:0;border:0}
+  #panneau-apercu.plein #apercu-pdf iframe{height:100vh !important}
+  #panneau-apercu.plein #apercu-pdf > div{height:100%;max-height:none !important}
   body.da-page .da-liste li.da-voir-plus{justify-content:center;color:var(--accent);font-size:13px;font-weight:600;border-style:dashed;grid-column:1/-1}
   /* ═════ Éditeur façon traitement de texte : ruban collant en haut, puis la feuille blanche telle qu'elle s'imprime ═════ */
   .da-feuille{background:var(--doc-fond,#fff);color:var(--doc-texte,#1a1a1a);max-width:794px;min-height:560px;margin:0 auto;padding:34px 54px 56px;border-radius:3px;box-shadow:0 2px 18px color-mix(in srgb,var(--ombre,#000000) 40%,transparent);font-family:Calibri,"Segoe UI",system-ui,sans-serif}
@@ -134,6 +142,7 @@
   body.da-page .da-feuille .da-bloc .da-texte{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-radius:0;padding:4px;font:inherit;font-size:14.5px;line-height:1.55;min-height:30px !important}
   .da-feuille .da-bloc[data-type=titre] .da-texte{font-weight:700;font-size:16px}
   .da-feuille .da-bloc[data-type=sous_titre] .da-texte{font-weight:700;font-style:italic}
+  body.da-page .da-feuille .da-bloc .da-texte:empty{border:1px dashed color-mix(in srgb,var(--doc-texte,#1a1a1a) 40%,transparent);border-radius:4px;min-height:34px !important}      /* un bloc vide se voit */
   .da-feuille .da-bloc[data-type=paragraphe] .da-texte,.da-feuille .da-bloc[data-type=considerant] .da-texte,.da-feuille .da-bloc[data-type=article] .da-texte{text-align:justify}
   .da-feuille .da-bloc[data-type=destinataire] .da-texte{margin-left:50%;width:50%}
   .da-feuille .da-bloc-barre{height:0;opacity:0;overflow:hidden;margin:0;transition:opacity .12s}
@@ -753,10 +762,7 @@ function rendreBlocs(zone, corps, editable, surChangement){
       const relireComm = () => { if (comm.innerHTML === "<br>") comm.innerHTML = ""; b.commentaire = TexteRiche.versMarqueurs(comm).slice(0, 5000); surChangement(); };
       if (!editable){ comm.contentEditable = "false"; el.querySelectorAll(".sy-comm-barre button, .sy-comm-barre input").forEach(x => x.disabled = true); }
       comm.oninput = relireComm;
-      comm.onpaste = ev => {      // collage en texte brut : la mise en forme ne vient que des boutons (donc du PDF)
-        ev.preventDefault();
-        document.execCommand("insertText", false, (ev.clipboardData || window.clipboardData).getData("text/plain").replace(/\r\n?/g, "\n"));
-      };
+      comm.onpaste = ev => TexteRiche.collerBrut(ev, comm);      // collage en texte brut (voir texte_riche.js)
       comm.onkeydown = ev => { if (ev.key === "Enter"){ ev.preventDefault(); document.execCommand("insertLineBreak"); } };
       brancherMiseEnForme(el.querySelector(".sy-comm-barre"), comm, relireComm);
       if (b.table_id) chargerSections().then(() => {      // analyse d'une autre table que celle de la synthèse : on la nomme
@@ -794,10 +800,7 @@ function rendreBlocs(zone, corps, editable, surChangement){
       const relire = () => { if (zoneTexte && zoneTexte.innerHTML === "<br>") zoneTexte.innerHTML = ""; b.texte = TexteRiche.versMarqueurs(zoneTexte); surChangement(); };
       if (zoneTexte){
         zoneTexte.oninput = relire;
-        zoneTexte.onpaste = ev => {      // collage en texte brut : la mise en forme ne vient que des boutons (donc du PDF)
-          ev.preventDefault();
-          document.execCommand("insertText", false, (ev.clipboardData || window.clipboardData).getData("text/plain").replace(/\r\n?/g, "\n"));
-        };
+        zoneTexte.onpaste = ev => TexteRiche.collerBrut(ev, zoneTexte);      // collage en texte brut (voir texte_riche.js)
         const enFin = () => {      // le curseur est-il à la toute fin du texte ?
           const sel = window.getSelection();
           if (!sel.rangeCount || !sel.isCollapsed || !zoneTexte.contains(sel.anchorNode)) return false;
@@ -874,13 +877,15 @@ function monterGrille(zone, b, editable, surChangement){
   dessiner();
 }
 SyntheseMEP.init({zone: $("zone-mise-en-page"), modifiable, surChangement: () => marquerModifie(true), rerendre: () => rendreCorps()});      // panneau « Mise en page » de la sidebar de gauche
-/* Insère un bloc juste après celui qui a le focus (ou en fin de corps). */
+/* Insère un bloc TOUJOURS en dernier, au fond du document ; il s'affiche même vide (cadre en pointillés) et la page défile jusqu'à lui. */
 function insererBloc(bloc){
   const zone = $("corps-document"), corps = courant && courant.corps;
   if (!corps || !modifiable()) return -1;
-  const pos = zone._actif != null && zone._actif < corps.length ? zone._actif + 1 : corps.length;
+  const pos = corps.length;
   corps.splice(pos, 0, bloc); zone._actif = pos;
   marquerModifie(true); rendreCorps();
+  const el = zone.querySelectorAll(".da-bloc")[pos];
+  if (el) el.scrollIntoView({block: "center", behavior: "smooth"});
   return pos;
 }
 (function monterBoutons(){
@@ -987,10 +992,12 @@ function masquerApercu(rendreFocus){
   const zone = $("apercu-pdf"), feuille = $("da-feuille");
   if (window.ApercuFichier) ApercuFichier.vider(zone);
   $("panneau-apercu").style.display = "none";
+  $("panneau-apercu").classList.remove("plein"); document.body.style.overflow = "";
   if (feuille) feuille.style.display = "";
   if (rendreFocus){ try { $("titre-document").focus({preventScroll: true}); window.scrollTo({top: 0}); } catch(e){} }
 }
 $("btn-fermer-apercu").onclick = () => masquerApercu(true);
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && $("panneau-apercu").classList.contains("plein")) masquerApercu(true); });
 $("btn-nouveau").onclick = nouvelleSynthese;
 $("btn-retour").onclick = retourListe;
 $("btn-enregistrer").onclick = async () => { try { await enregistrer(); toast(J("enregistre")); } catch(e){} };
@@ -1018,16 +1025,14 @@ $("btn-imprimer").onclick = async () => {
   } catch(e){}
 };
 $("btn-apercu").onclick = async () => {
+  // Aperçu = le même PDF que « Télécharger », affiché dans un nouvel onglet (lecteur du navigateur, sans rendu à part).
+  const onglet = window.open("", "_blank");      // ouvert tout de suite (dans le clic) pour ne pas être bloqué après l'enregistrement
   try {
     const d = await enregistrer();      // l'aperçu reflète toujours ce qui est à l'écran
-    if (!d) return;
-    const zone = $("apercu-pdf");
-    $("da-feuille").style.display = "none";        // l'aperçu prend la place de l'édition
-    $("panneau-apercu").style.display = "block";
-    ApercuFichier.monter(zone, `${URL_SYN}${d.id}/pdf/?apercu=1&t=${Date.now()}`, "pdf");
-    $("btn-fermer-apercu").focus({preventScroll: true});
-    window.scrollTo({top: 0});
-  } catch(e){}
+    if (!d){ if (onglet) onglet.close(); return; }
+    const url = `${URL_SYN}${d.id}/pdf/?apercu=1&t=${Date.now()}`;
+    if (onglet) onglet.location.href = url; else window.open(url, "_blank");
+  } catch(e){ if (onglet) onglet.close(); }
 };
 $("btn-supprimer").onclick = async () => {
   if (!courant || !courant.id) return;
