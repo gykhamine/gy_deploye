@@ -53,39 +53,61 @@
     defilement.textContent = tj("engine/static/engine/js/apercu_fichier.js:g:chargement");
     zone.appendChild(defilement);
     let doc = null, tache = null, observateur = null, largeurRendue = 0;
-    zone._fin = () => { if (observateur) observateur.disconnect(); if (tache) tache.destroy(); if (doc) doc.destroy(); };
+    // Rendu SÉRIE : une seule page dessinée à la fois, chacune dans un canvas temporaire recopié d'un seul geste.
+    // (Deux rendus simultanés sur le même canvas, ou un redimensionnement en plein dessin, superposaient des morceaux de pages à des échelles différentes.)
+    let file = [], occupe = false, rendu = null, generation = 0;
+    const annulerRendu = () => { generation++; file = []; if (rendu) { try { rendu.cancel(); } catch(e){ /* déjà terminé */ } rendu = null; } occupe = false; };
+    zone._fin = () => { annulerRendu(); if (observateur) observateur.disconnect(); if (tache) tache.destroy(); if (doc) doc.destroy(); };
     const echec = () => { if (!vivant()) return; zone._fin(); zone._fin = null; zone.textContent = ""; repli(); };
 
     chargerPdfjs().then(pdfjs => {
-      tache = pdfjs.getDocument({url: src, withCredentials: true, standardFontDataUrl: window.APERCU_PDFJS.base + "standard_fonts/", cMapUrl: window.APERCU_PDFJS.base + "cmaps/", cMapPacked: true});
+      tache = pdfjs.getDocument({url: src, withCredentials: true, standardFontDataUrl: window.APERCU_PDFJS.base + "standard_fonts/", cMapUrl: window.APERCU_PDFJS.base + "cmaps/", cMapPacked: true, enableHWA: false, isOffscreenCanvasSupported: false});
       return tache.promise;
     }).then(d => {
       if (!vivant()) { d.destroy(); return; }
       doc = d;
+      const pomper = () => {
+        if (occupe || !file.length || !vivant()) return;
+        const g = generation, cv = file.shift();
+        if (!cv.isConnected) { pomper(); return; }
+        occupe = true;
+        doc.getPage(cv._n).then(page => {
+          if (g !== generation) return;
+          const base = page.getViewport({scale: 1});
+          const echelle = cv._largeur / base.width, vue = page.getViewport({scale: echelle * cv._ratio});
+          const tmp = document.createElement("canvas");
+          tmp.width = Math.floor(vue.width); tmp.height = Math.floor(vue.height);
+          rendu = page.render({canvasContext: tmp.getContext("2d"), viewport: vue, canvas: tmp});
+          return rendu.promise.then(() => {
+            if (g !== generation || !cv.isConnected) return;
+            cv.width = tmp.width; cv.height = tmp.height;
+            cv.getContext("2d").drawImage(tmp, 0, 0);
+            cv._etat = "fait";
+          });
+        }).catch(() => { cv._etat = ""; /* une page illisible n'empêche pas de lire les autres */ })
+          .then(() => { if (g !== generation) return; rendu = null; occupe = false; pomper(); });
+      };
       const mettre = () => {
+        annulerRendu();
         if (observateur) observateur.disconnect();
         defilement.textContent = "";
         const largeur = Math.max(200, defilement.clientWidth - 16);
         largeurRendue = defilement.clientWidth;
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
-        observateur = new IntersectionObserver(entrees => entrees.forEach(en => {
-          if (!en.isIntersecting || !vivant()) return;
-          const cv = en.target; observateur.unobserve(cv);
-          doc.getPage(cv._n).then(page => {
-            if (!vivant() || !cv.isConnected) return;
-            const base = page.getViewport({scale: 1}), echelle = largeur / base.width, vue = page.getViewport({scale: echelle * ratio});
-            cv.width = Math.floor(vue.width); cv.height = Math.floor(vue.height);
-            return page.render({canvasContext: cv.getContext("2d"), viewport: vue, canvas: cv}).promise;
-          }).catch(() => { /* une page illisible n'empêche pas de lire les autres */ });
+        const g0 = generation;
+        const obs = observateur = new IntersectionObserver(entrees => entrees.forEach(en => {
+          if (!en.isIntersecting || !vivant() || g0 !== generation) return;
+          const cv = en.target; obs.unobserve(cv);
+          if (cv._etat) return;   // déjà en file ou dessiné : jamais deux rendus du même canvas
+          cv._etat = "attente"; file.push(cv); pomper();
         }), {root: defilement, rootMargin: "800px 0px"});
-        const creees = [];
         for (let n = 1; n <= doc.numPages; n++) {
-          const cv = document.createElement("canvas"); cv._n = n;
+          const cv = document.createElement("canvas"); cv._n = n; cv._largeur = largeur; cv._ratio = ratio; cv._etat = "";
           cv.style.cssText = "display:block;margin:0 auto 8px;max-width:100%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)";
           cv.style.width = largeur + "px";
-          cv.style.height = Math.round(largeur * 1.414) + "px";   // hauteur provisoire (A4) : remplacée par le vrai format au rendu
-          defilement.appendChild(cv); creees.push(cv);
-          doc.getPage(n).then(pg => { const b = pg.getViewport({scale: 1}); cv.style.height = Math.round(largeur * b.height / b.width) + "px"; observateur.observe(cv); });
+          cv.style.height = Math.round(largeur * 1.414) + "px";   // hauteur provisoire (A4) : remplacée par le vrai format
+          defilement.appendChild(cv);
+          doc.getPage(n).then(pg => { if (g0 !== generation) return; const b = pg.getViewport({scale: 1}); cv.style.height = Math.round(largeur * b.height / b.width) + "px"; obs.observe(cv); });
         }
       };
       mettre();
@@ -117,11 +139,14 @@
       const cadreIframe = () => {   // repli : cadre du navigateur (fonctionne sur ordinateur ; sur mobile il peut proposer « Ouvrir »)
         const cadre = document.createElement("iframe");
         cadre.title = tj("engine/static/engine/js/apercu_fichier.js:a:titre_pdf");
-        cadre.src = src;
+        cadre.src = src + "#view=FitH";   // adapté à la largeur de la zone
         cadre.style.cssText = "display:block;width:100%;height:78vh;border:0;background:var(--voile-clair,#fff)";
         zone.appendChild(cadre);
       };
-      const monterCadre = () => lirePdf(zone, src, jeton, cadreIframe);
+      // Navigateur qui sait afficher un PDF dans un cadre (ordinateurs) : on utilise son lecteur, fidèle au téléchargement et toujours cadré à la largeur
+      // de la zone. PDF.js (canvas) ne sert que là où le cadre ne marche pas (Safari iOS, Chrome Android) ou si le cadre échoue.
+      const lecteurNatif = navigator.pdfViewerEnabled === true;
+      const monterCadre = () => lecteurNatif ? cadreIframe() : lirePdf(zone, src, jeton, cadreIframe);
       const pdf = () => fetch(src, {method: "HEAD", credentials: "same-origin"})   // service de conversion absent : message + « Ouvrir » (téléchargement)
         .then(r => { if (zone._jeton !== jeton) return; if (!r.ok) throw new Error(r.status); monterCadre(); })
         .catch(() => { if (zone._jeton === jeton) { zone.textContent = ""; const m = document.createElement("div"); m.style.cssText = "padding:12px"; m.textContent = tj("engine/static/engine/js/apercu_fichier.js:g:erreur"); zone.appendChild(m); } });

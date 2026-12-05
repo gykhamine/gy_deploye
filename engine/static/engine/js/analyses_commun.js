@@ -28,14 +28,15 @@ const fmt = G.fmt = v => (v == null || (typeof v === "number" && !isFinite(v))) 
 G.fmtP = p => p == null ? "—" : (p < 1e-4 ? "< 0,0001" : p.toFixed(4).replace(".", ","));
 G.fmtPct = v => v == null ? "—" : nf.format(Math.round(v * 10) / 10) + " %";
 
-G.api = async function (chemin, params) {
+G.api = (chemin, params) => GY.avecVides(async choix => {      // valeurs vides : taux au-dessus du seuil -> question à l'utilisateur (vides.js)
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params || {})) if (v !== null && v !== undefined && v !== "") q.set(k, v);
+  if (choix) q.set("vides", choix);
   const res = await fetch(`/api/tables/${C.tableId}/${chemin}/?` + q.toString(), {headers: {"Accept": "application/json"}});
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.erreur || (tj("engine/static/engine/js/analyses_commun.js:36:49") + res.status));
   return data;
-};
+});
 
 // ── Sélection : tables et colonnes (le type est reconnu automatiquement ; corrigeable colonne par colonne) ──
 function dessinerTables() {

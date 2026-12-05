@@ -4,7 +4,7 @@ from . import views
 from .securite import vue_sante
 from . import usabilite, maj_table
 from . import views_modules
-from . import views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu
+from . import views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu, views_entites
 from .urls_paiement import urlpatterns as urlpatterns_paiement
 from .urls_wallet import urlpatterns as urlpatterns_wallet
 from . import views_wallet_especes
@@ -231,6 +231,7 @@ urlpatterns = [
     path("tables/<int:table_id>/modules/", views_modules.vue_modules, name="vue_modules"),
     path("modules/", views_modules.vue_modules_courant, name="vue_modules_courant"),
     path("tables/<int:table_id>/anova/", views_analyses.vue_anova, name="vue_anova"),
+    path("api/tables/<int:table_id>/entites/", views_entites.api_entites, name="api_entites"),
     path("api/tables/<int:table_id>/anova/analyse/", views_analyses.api_anova_analyse, name="api_anova_analyse"),
     path("tables/<int:table_id>/analyse-factorielle/", views_analyses.vue_analyse_factorielle, name="vue_analyse_factorielle"),
     path("api/tables/<int:table_id>/analyse-factorielle/analyse/", views_analyses.api_factorielle_analyse, name="api_factorielle_analyse"),

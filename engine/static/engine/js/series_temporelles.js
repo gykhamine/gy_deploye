@@ -28,12 +28,12 @@ function toast(msg, err) {
   const t = $("toast"); t.textContent = msg; t.className = err ? "err" : ""; t.style.display = "block";
   clearTimeout(t._t); t._t = setTimeout(() => { t.style.display = "none"; }, 3500);
 }
-async function api(url) {
-  const res = await fetch(url, {headers: {"Accept": "application/json"}});
+const api = url => GY.avecVides(async choix => {      // valeurs vides : taux au-dessus du seuil -> question à l'utilisateur (vides.js)
+  const res = await fetch(choix ? url + (url.includes("?") ? "&" : "?") + "vides=" + choix : url, {headers: {"Accept": "application/json"}});
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { toast(data.erreur || (tj("engine/static/engine/js/series_temporelles.js:34:41") + res.status), true); throw data; }
   return data;
-}
+});
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const nf = new Intl.NumberFormat((window.I18N_LOCALE||"fr-FR"), {maximumSignificantDigits: 5});
 const fmt = v => (v == null || !isFinite(v)) ? "—" : nf.format(v);

@@ -17,6 +17,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from . import analyses_auto as auto, statistiques, statistiques_donnees as donnees
+from . import valeurs_vides as _vv
 from .vue_groupe import table_generale
 from .views_geo import _acces, _fiches_pour
 from .views_statistiques import _echantillon, _flottant, _forces, _liste, _reponse, _tables
@@ -69,11 +70,11 @@ def vue_analyse_factorielle(request, table_id):
     return _page(request, table_id, VUE_FACTORIELLE, "engine/analyse_factorielle.html", {"methodes": {"auto": "Automatique", "acp": "ACP", "acm": "ACM", "afc": "AFC"}})
 
 
-def calculer_anova(tables, refs, forces=None, alpha=0.05, echantillon=None, refusees=()):
+def calculer_anova(tables, refs, forces=None, alpha=0.05, echantillon=None, refusees=(), vides="garder"):
     """Calcul de la page ANOVA : UNE seule implémentation, appelée par l'API de la page ET par le rapport général (qui reprend la page telle quelle)."""
     if len(refs) < 2:
         raise ValueError(t("engine/views_analyses.py:g:83:30"))
-    memo = donnees.memoire(tables, echantillon)
+    memo = donnees.memoire(tables, echantillon, colonnes=list(refs), vides=vides)   # vides : politique de la plateforme (valeurs_vides.py)
     variables, ignorees = _charger(memo, refs, forces or {})
     reponses = [v for v in variables if v["genre"].startswith("quanti")]
     facteurs = [v for v in variables if v["genre"].startswith("quali")]
@@ -105,15 +106,15 @@ def api_anova_analyse(request, table_id):
     q = request.GET
     tables, refusees = _tables(request, table, q, VUE_ANOVA)
 
-    return _reponse(lambda: calculer_anova(tables, _liste(q.get("colonnes")), _forces(q.get("types")), _flottant(q, "alpha", 0.0001, 0.5) or 0.05, _echantillon(q), refusees), refusees)
+    return _reponse(lambda: calculer_anova(tables, _liste(q.get("colonnes")), _forces(q.get("types")), _flottant(q, "alpha", 0.0001, 0.5) or 0.05, _echantillon(q), refusees, _vv.choix_de(q) or "demander"), refusees)
 
 
-def calculer_factorielle(tables, refs, forces=None, methode="auto", reduire=True, echantillon=None, refusees=()):
+def calculer_factorielle(tables, refs, forces=None, methode="auto", reduire=True, echantillon=None, refusees=(), vides="garder"):
     """Calcul de la page Analyse factorielle : UNE seule implémentation, appelée par l'API de la page ET par le rapport général."""
     if len(refs) < 2:
         raise ValueError(t("engine/views_analyses.py:g:121:30"))
     methode = methode if methode in ("acp", "acm", "afc") else "auto"
-    memo = donnees.memoire(tables, echantillon)
+    memo = donnees.memoire(tables, echantillon, colonnes=list(refs), vides=vides)   # vides : politique de la plateforme (valeurs_vides.py)
     variables, ignorees = _charger(memo, refs, forces or {})
     if len({v["classe"] for v in variables}) > 1:
         raise ValueError(t("engine/views_analyses.py:g:126:30"))
@@ -159,4 +160,4 @@ def api_factorielle_analyse(request, table_id):
     q = request.GET
     tables, refusees = _tables(request, table, q, VUE_FACTORIELLE)
 
-    return _reponse(lambda: calculer_factorielle(tables, _liste(q.get("colonnes")), _forces(q.get("types")), q.get("methode"), q.get("reduire") != "0", _echantillon(q), refusees), refusees)
+    return _reponse(lambda: calculer_factorielle(tables, _liste(q.get("colonnes")), _forces(q.get("types")), q.get("methode"), q.get("reduire") != "0", _echantillon(q), refusees, _vv.choix_de(q) or "demander"), refusees)

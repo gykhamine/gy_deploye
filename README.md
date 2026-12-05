@@ -152,3 +152,6 @@ Si d'anciens fichiers `media/systeme/entreprises/<id>.sqlite3` existent : sauveg
 - Un déblocage part de la fin actuelle si elle est future, sinon de maintenant. Les entreprises **d'avant** cette mise à jour n'ont pas
   d'échéance (sans limite) : leur donner une échéance avec « Prolonger ». Le super-administrateur et les entreprises dont il est membre ne sont jamais bloqués.
 - Migration : `python manage.py migrate` (0006). Tous les textes sont dans le catalogue i18n (`plateforme.acces.*`, `plateforme.entreprises.*`).
+
+## Valeurs vides (politique unique)
+`engine/valeurs_vides.py` : sur les pages d'analyse (statistiques, tests, ANOVA, factorielles, séries), les valeurs vides sont TOUJOURS ignorées automatiquement, sans seuil ni question, sur une transformation virtuelle en mémoire (base et Parquet jamais modifiés). Un avis i18n signale ce qui a été ignoré. Toute nouvelle analyse doit passer par ce module.

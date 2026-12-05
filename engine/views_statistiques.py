@@ -16,7 +16,8 @@
         combinatoire : n, k ; ajustement : colonne=<id>:<slug>, x (+ tables/types/échantillon)
 
 Mêmes droits que la carte et les séries (engine/views_geo._acces, vue « statistiques ») : table propre ou partagée en lecture seule, vue autorisée pour
-l'agent ; les clients (lecteurs) y accèdent en lecture seule (tables exposées, abonnement si prix fixé). Une table demandée mais interdite est listée dans `refusees`, jamais lue. Rien n'est enregistré.
+l'agent ; les clients (lecteurs) y accèdent en lecture seule (tables exposées, abonnement si prix fixé). Une table demandée mais interdite est listée dans `refusees`, jamais lue. Les résultats des tests et des probabilités sont conservés pour les synthèses
+(calculs_conserves.py, administrateur et agents) ; le reste n'est pas enregistré.
 """
 from engine.i18n import t as _i18n_t
 from engine.i18n import t as _i18n_t, tf
@@ -30,7 +31,9 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
 from . import statistiques, statistiques_lois as lois
+from . import valeurs_vides as _vv
 from . import statistiques_donnees as donnees
+from .calculs_conserves import conserver
 from .vue_groupe import table_generale
 from .views_geo import _fiches_pour, _Encodeur, _acces, _nombre
 
@@ -98,6 +101,8 @@ def _reponse(fonction, refusees=()):
     """Exécute une analyse : ValueError → 400 avec le message, autre erreur → 500 sans détail technique."""
     try:
         resultat = fonction()
+    except _vv.VidesAConfirmer as e:      # taux de vides au-dessus du seuil : le navigateur pose la question (static/engine/js/vides.js) puis rappelle avec vides=ignorer|garder
+        return JsonResponse(_vv.reponse_a_confirmer(e))
     except ValueError as e:
         return JsonResponse({"erreur": str(e)}, status=400)
     except Exception:
@@ -107,16 +112,16 @@ def _reponse(fonction, refusees=()):
     return JsonResponse(resultat, encoder=_Encodeur)
 
 
-def calculer_descriptives(tables, refs, forces=None, echantillon=None, par=None):
+def calculer_descriptives(tables, refs, forces=None, echantillon=None, par=None, vides="garder"):
     """Calcul de la page Statistiques descriptives : UNE seule implémentation, appelée par l'API de la page ET par le rapport général
     (qui reprend le résultat tel quel, sans rien recalculer de son côté — même principe que `calculer_anova`)."""
-    memo = donnees.memoire(tables, echantillon, colonnes=refs + ([par] if par else []))   # lignes à valeur vide rares : retirées, table de calcul par table de calcul
+    memo = donnees.memoire(tables, echantillon, colonnes=refs + ([par] if par else []), vides=vides)   # lignes à valeur vide rares : retirées, table de calcul par table de calcul
     return donnees.descriptives(memo, refs, forces, par)
 
 
-def calculer_ensembles(tables, mode, refs, forces=None, echantillon=None, par=None):
+def calculer_ensembles(tables, mode, refs, forces=None, echantillon=None, par=None, vides="garder"):
     """Analyses groupées de la page Statistiques (onglet « Groupes de variables ») : UNE seule implémentation, reprise telle quelle par le rapport général."""
-    memo = donnees.memoire(tables, echantillon, colonnes=list(refs) + ([par] if par else []))
+    memo = donnees.memoire(tables, echantillon, colonnes=list(refs) + ([par] if par else []), vides=vides)
     return donnees.ensembles(memo, mode, list(refs), forces, par)
 
 
@@ -150,7 +155,7 @@ def api_stat_descriptives(request, table_id):
         refs = _liste(q.get("colonnes"))
         if not refs:
             raise ValueError(_i18n_t("engine/views_statistiques.py:g:135:30"))
-        return calculer_descriptives(tables, refs, _forces(q.get("types")), _echantillon(q), q.get("par") or None)
+        return calculer_descriptives(tables, refs, _forces(q.get("types")), _echantillon(q), q.get("par") or None, _vv.choix_de(q) or "demander")
     return _reponse(_faire, refusees)
 
 
@@ -167,14 +172,14 @@ def api_stat_ensembles(request, table_id):
         refs = _liste(q.get("colonnes"))
         if not refs:
             raise ValueError(_i18n_t("engine/views_statistiques.py:g:135:30"))
-        return calculer_ensembles(tables, q.get("mode") or "", refs, _forces(q.get("types")), _echantillon(q), q.get("par") or None)
+        return calculer_ensembles(tables, q.get("mode") or "", refs, _forces(q.get("types")), _echantillon(q), q.get("par") or None, _vv.choix_de(q) or "demander")
     return _reponse(_faire, refusees)
 
 
 @login_required
 @require_http_methods(["GET"])
 def api_stat_test(request, table_id):
-    table, _lecture_seule, _entreprise, refus = _acces(request, table_id, api=True, vue=VUE)
+    table, lecture_seule, _entreprise, refus = _acces(request, table_id, api=True, vue=VUE)
     if refus:
         return refus
     q = request.GET
@@ -188,15 +193,15 @@ def api_stat_test(request, table_id):
         refs = {role: q.get(role) or None for role in ("a", "b", "groupe", "groupe2")}
         refs["explicatives"] = _liste(q.get("explicatives"))
         colonnes = [r for k in ("a", "b", "groupe", "groupe2") for r in [refs.get(k)] if r] + list(refs["explicatives"][:12])
-        memo = donnees.memoire(tables, _echantillon(q), colonnes=colonnes) if fiche["roles"] else {"classes": [], "homogene": True, "avertissements": [], "echantillon": None}
+        memo = donnees.memoire(tables, _echantillon(q), colonnes=colonnes, vides=_vv.choix_de(q) or "demander") if fiche["roles"] else {"classes": [], "homogene": True, "avertissements": [], "echantillon": None}
         return donnees.tester(memo, fiche["cle"], refs, params, _forces(q.get("types")))
-    return _reponse(_faire, refusees)
+    return _reponse(lambda: conserver(request, table, "test", _faire(), lecture_seule), refusees)
 
 
 @login_required
 @require_http_methods(["GET"])
 def api_stat_probabilites(request, table_id):
-    table, _lecture_seule, _entreprise, refus = _acces(request, table_id, api=True, vue=VUE)
+    table, lecture_seule, _entreprise, refus = _acces(request, table_id, api=True, vue=VUE)
     if refus:
         return refus
     q = request.GET
@@ -227,7 +232,7 @@ def api_stat_probabilites(request, table_id):
             if not ref:
                 raise ValueError(_i18n_t("engine/views_statistiques.py:g:194:34"))
             tables, _refusees = _tables(request, table, q)
-            memo = donnees.memoire(tables, _echantillon(q), colonnes=[ref])
+            memo = donnees.memoire(tables, _echantillon(q), colonnes=[ref], vides=_vv.choix_de(q) or "demander")
             return donnees.ajuster_colonne(memo, ref, _forces(q.get("types")), _flottant(q, "x"))
         raise ValueError(_i18n_t("engine/views_statistiques.py:g:198:26"))
-    return _reponse(_faire)
+    return _reponse(lambda: conserver(request, table, "probabilite", _faire(), lecture_seule))

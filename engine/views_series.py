@@ -18,6 +18,7 @@
 Mêmes droits que la carte (engine/views_geo._acces, vue « series_temporelles ») : table propre ou partagée en lecture seule, vue autorisée pour
 l'agent ; les clients (lecteurs) y accèdent en lecture seule (tables exposées, abonnement si prix fixé). Une table demandée mais interdite est listée dans `refusees`, jamais analysée.
 """
+from . import valeurs_vides as _vv
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
@@ -99,5 +100,8 @@ def api_series_analyse(request, table_id):
             refusees.append(tid)
         else:
             tables.append(autre)
-    resultats = series_donnees.analyser_tables(tables, _selection(q.get("colonnes")), _selection(q.get("explicatives")), _selection(q.get("temps")), **params)
+    try:
+        resultats = series_donnees.analyser_tables(tables, _selection(q.get("colonnes")), _selection(q.get("explicatives")), _selection(q.get("temps")), _vv.choix_de(q) or "demander", **params)
+    except _vv.VidesAConfirmer as e:      # au-dessus du seuil : le navigateur pose la question (vides.js) puis rappelle avec vides=ignorer|garder
+        return JsonResponse(_vv.reponse_a_confirmer(e))
     return JsonResponse({"tables": resultats, "refusees": refusees, "demo": False, "comparaisons": series_donnees.comparer_resultats(resultats)}, encoder=_Encodeur)

@@ -3,7 +3,7 @@ signatures du contexte « courrier »), appliqué à l'analyse d'UNE table.
 
 Une synthèse ne peut pas être automatisée pour tous les métiers et tous les types de données : c'est donc la personne qui la RÉDIGE, avec ce que le
 moteur a déjà calculé. Rien n'est recalculé ici et aucune formule n'est réécrite : les sections du rapport général (structure, KPI, dashboards, skills,
-BI, statistiques, groupes de variables, ANOVA, analyses factorielles, séries temporelles, géospatial) sont construites par les MÊMES fonctions
+BI, statistiques, groupes de variables, ANOVA, analyses factorielles, tests d'hypothèse et probabilités conservés, séries temporelles, géospatial) sont construites par les MÊMES fonctions
 (reports/_part_007.py), puis découpées en CARTES (un titre + ce qui le suit) contenant des ÉLÉMENTS : tableau, graphique, texte.
 
 Blocs du corps (TYPES_BLOCS_SYNTHESE) :
@@ -31,6 +31,8 @@ from ._part_003 import _elements_kpis_table  # noqa
 from ._part_004 import _elements_dashboard_bi, _elements_analyses_donnees  # noqa
 from ._part_005 import taille_filigrane as _taille_filigrane, _html, _tableau_simple, _decor_document, MAX_TITRE, MAX_TEXTE_BLOC, MAX_BLOCS, bloc_verification  # noqa
 from . import _synthese_pro as _sp  # noqa
+from ._calculs_conserves import bloc_tests, bloc_probabilites  # noqa
+from . import _exploratoire as _ex  # noqa
 from . import _synthese_mise_en_page as _mep  # noqa
 from ._part_007 import (  # noqa
     SECTIONS_RAPPORT_GENERAL_IDS, sections_rapport_general, _styles_rg, _bloc_structure, _blocs_analyses, _skills_executes,
@@ -316,6 +318,10 @@ class _Composeur:
             return _bloc_anova(table, largeur, couleurs, st, cache)
         if section == "factoriel":
             return _bloc_factoriel(table, largeur, couleurs, st, cache)
+        if section == "tests":
+            return bloc_tests(table, largeur, couleurs, st)
+        if section == "probabilites":
+            return bloc_probabilites(table, largeur, couleurs, st)
         if section == "series":
             return _bloc_series(table, largeur, couleurs, st, cache)
         if section == "geospatial":
@@ -367,7 +373,7 @@ def catalogue_cartes(table, section, forcer=False):
     cle = (table.entreprise_id, table.id, section)
     with _VERROU_CACHE:
         entree = _CACHE.get(cle)
-    if entree and not forcer and _time.time() - entree["t"] < DUREE_CACHE_CATALOGUE:
+    if entree and not forcer and section not in ("tests", "probabilites") and _time.time() - entree["t"] < DUREE_CACHE_CATALOGUE:
         return entree["donnees"]
     try:
         cartes = _Composeur(table).cartes(section)
@@ -438,7 +444,9 @@ def _encadre(genre, texte, largeur, couleurs, styles):
     """Commentaire (barre d'accent), explication (cadre gris-bleu) ou à retenir (fond teinté + barre) : étiquette en gras, puis le texte."""
     accent = couleurs["accent"]
     etiquette = _pt(f"engine/reports/_part_008.py:etiquette_{genre}")
-    contenu = Paragraph(f"<b>{_esc_syn(etiquette)}</b><br/>{_html(texte)}", styles["encadre"])
+    # Étiquette TOUJOURS en gras (police gras explicite : <b> seul ne suffit pas si la famille de la police n'a pas de variante enregistrée),
+    # suivie de deux-points, puis une ligne vide avant le texte pour la lisibilité.
+    contenu = Paragraph(f'<font name="{_pol("gras")}">{_esc_syn(etiquette)}</font><br/><br/>{_html(texte)}', styles["encadre"])
     tbl = Table([[contenu]], colWidths=[largeur])
     regles = [("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
               ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]
@@ -596,6 +604,43 @@ def _tables_annexes(corps, composeur_de, table_principale):
     return annexes
 
 
+def _elements_exploratoire(table, nom, annexe, largeur, couleurs, s_titre, s_etiquette, s_cellule, s_tete):
+    """Analyse exploratoire de la table (la même que dans la page Données) : une ligne par colonne — valeurs renseignées, vides, nulles, remplissage,
+    valeurs aberrantes basses / hautes, plage normale. Les lignes de la liste noire sont écartées ; aucune limite de lignes ni de colonnes.
+    Rien si la table est illisible (le PDF ne s'arrête jamais pour ça)."""
+    p = lambda cle: _pt(f"engine/reports/_part_008.py:{cle}")      # noqa: E731
+    resultat = _ex.analyser_table(table)
+    if resultat is None:
+        return []
+    total, noires, colonnes = resultat
+    titre = (_ptf("engine/reports/_part_008.py:explo_annexe_titre", v1=nom, v2=total, v3=len(colonnes)) if annexe
+             else _ptf("engine/reports/_part_008.py:explo_titre", v1=total, v2=len(colonnes)))
+    lignes = []
+    for champ, st in colonnes:
+        ab = st["aberrantes"]
+        lignes.append([str(champ.nom or "").strip() or "—", f"{st['remplies']} / {st['total']}", f"{st['vides']}", f"{st['nulles']}", f"{st['pct']} %",
+                       f"{ab[0]} / {ab[1]}" if ab else "—",
+                       _ptf("engine/reports/_part_008.py:explo_plage", v1=_ex.formater_borne(ab[2]), v2=_ex.formater_borne(ab[3])) if ab and ab[2] is not None else "—"])
+    sortie = _sp.tableau_colonnes(titre, [p("colonnes_nom"), p("explo_col_remplies"), p("explo_col_vides"), p("explo_col_nulles"), p("explo_col_remplissage"),
+                                          p("explo_col_aberrantes"), p("explo_col_plage")],
+                                  lignes, largeur, couleurs, s_titre, s_cellule, s_tete, proportions=[0.17, 0.14, 0.08, 0.09, 0.14, 0.14, 0.24]) if lignes else []
+    if noires:
+        sortie.append(Paragraph(_esc_syn(_ptf("engine/reports/_part_008.py:explo_noire", v1=noires)), s_etiquette))
+    try:      # rubrique « Entités identifiées » : colonne d'identifiants, lignes par entité, nombre réel d'entités (rien si la table n'a pas d'entités)
+        from .. import entites_donnees as _en
+        ent = _en.analyser_table(table)      # seulement si l'analyste a désigné la colonne des identifiants
+        f0 = ent["colonne"] if ent else None
+        if f0:
+            sortie.append(Paragraph(_esc_syn(_ptf("engine/reports/_part_008.py:ent_resume", v1=f0["nom"], v2=f0["lignes_renseignees"], v3=f0["entites"])), s_etiquette))
+            sortie += _sp.tableau_colonnes(_ptf("engine/reports/_part_008.py:ent_titre", v1=ent["lignes"]),
+                                           [p("ent_col_colonne"), p("ent_col_entites"), p("ent_col_lignes"), p("ent_col_moyenne"), p("ent_col_mediane"), p("ent_col_max"), p("ent_col_part")],
+                                           [[f0["nom"], f"{f0['entites']}", f"{f0['lignes_renseignees']}", f"{f0['moyenne']}", f"{f0['mediane']}", f"{f0['maximum']}", f"{f0['part_premiere']} %"]],
+                                           largeur, couleurs, s_titre, s_cellule, s_tete, proportions=[0.22, 0.13, 0.13, 0.17, 0.11, 0.11, 0.13])
+    except Exception:      # le PDF ne s'arrête jamais pour une rubrique facultative
+        _log.exception("entités : rubrique du PDF ignorée")
+    return sortie
+
+
 def _elements_annexes(annexes, largeur, couleurs, s_titre, s_etiquette, s_valeur, s_cellule, s_tete):
     """Pour chaque table annexe : une fiche (nom, lignes, colonnes) puis sa table de correspondance — nom de colonne, type de valeur, type de données."""
     sortie = []
@@ -614,6 +659,7 @@ def _elements_annexes(annexes, largeur, couleurs, s_titre, s_etiquette, s_valeur
         if colonnes:
             sortie += _sp.tableau_colonnes(_ptf("engine/reports/_part_008.py:annexe_colonnes_titre", v1=nom),
                                            [p("colonnes_nom"), p("colonnes_valeur"), p("colonnes_type")], colonnes, largeur, couleurs, s_titre, s_cellule, s_tete)
+        sortie += _elements_exploratoire(annexe, nom, True, largeur, couleurs, s_titre, s_etiquette, s_cellule, s_tete)      # puis son analyse exploratoire
     return sortie
 
 
@@ -661,6 +707,7 @@ def _elements_fiches(synthese, table, largeur, couleurs, styles, date_txt, auteu
     s_tete = ParagraphStyle("SynFicheTete", parent=s_cellule, fontName=_pol("gras"))
     if colonnes:
         sortie += _sp.tableau_colonnes(p("colonnes_titre"), [p("colonnes_nom"), p("colonnes_valeur"), p("colonnes_type")], colonnes, largeur, couleurs, s_titre, s_cellule, s_tete)
+    sortie += _elements_exploratoire(table, str(_nom_vue_syn(table) or ""), False, largeur, couleurs, s_titre, s_etiquette, s_cellule, s_tete)      # analyse exploratoire de la table analysée
     sortie += _elements_annexes(annexes, largeur, couleurs, s_titre, s_etiquette, s_valeur, s_cellule, s_tete)
     return sortie
 
@@ -801,9 +848,11 @@ def generer_pdf_synthese(synthese, final=False) -> bytes:
             canvas_.restoreState()
 
     elements = [Spacer(1, 1), PageBreak()]          # la page 1 est entièrement peinte par `garde`
-    _bandeau_entreprise(entreprise, pdf.width, elements, contexte="ia")
-    if titre:
-        elements.append(Paragraph(f"<u>{_esc_syn(titre.upper())}</u>", styles["titre_doc"]))
+    # En-tête officiel des documents administratifs (contexte « courrier », comme le cachet et les signatures) : le modèle choisi dans l'éditeur
+    # de la synthèse, complété par les lignes de son auteur. Sans ligne définie : le bandeau habituel de l'entreprise s'imprime, comme avant.
+    _bandeau_entreprise(entreprise, pdf.width, elements, contexte=CONTEXTE_SYNTHESE,
+                        modele_entete_id=synthese.modele_entete_id, membre_entete_id=synthese.auteur_id)
+    # Le titre figure déjà sur la page de garde (et en rappel en haut de chaque page) : on ne le répète pas en tête de la page 2.
     elements.append(Paragraph(_esc_syn(_ptf("engine/reports/_part_008.py:meta", v1=_nom_vue_syn(table), v2=date_txt)), styles["meta"]))
     composeur = _Composeur(table)
     corps_normalise = normaliser_corps_synthese(synthese.corps)
@@ -855,8 +904,8 @@ def generer_pdf_synthese(synthese, final=False) -> bytes:
             _log.exception(_pt("engine/reports/_part_008.py:log_bloc"), b.get("type"), b.get("carte", ""))
     elements += _elements_historique(synthese, pdf.width, couleurs, styles)
     bloc_signature = []
-    _bloc_cachet_simple(entreprise, bloc_signature, contexte=CONTEXTE_SYNTHESE)
-    _bloc_signatures_pied(entreprise, bloc_signature, contexte=CONTEXTE_SYNTHESE, largeur_max=pdf.width, type_document=TYPE_SIGNATURE_SYNTHESE,
+    _bloc_cachet_simple(entreprise, bloc_signature, table=table, contexte=CONTEXTE_SYNTHESE)      # table : un cachet assigné à cette table s'imprime aussi
+    _bloc_signatures_pied(entreprise, bloc_signature, table=table, contexte=CONTEXTE_SYNTHESE, largeur_max=pdf.width, type_document=TYPE_SIGNATURE_SYNTHESE,
                           detail=True, mention="", date_txt=date_txt)
     if bloc_signature:
         elements.append(KeepTogether(bloc_signature))

@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 # None = illimité. Surchargeable dans settings.py : STATISTIQUES_LIMITES = {"lignes": 2_000_000, "tables": 50, ...}
 LIMITES_DEFAUT = {"lignes": None, "lignes_total": None, "tables": None, "colonnes": None, "tables_listees": None, "variables": None,
-                  "seuil_vides_pct": 5.0}   # table de calcul dont moins de ce % de lignes ont une valeur vide (sur les colonnes analysées) : ces lignes sont retirées ; 0 = jamais retirées (voir _retirer_vides)
+                  "seuil_vides_pct": 5.0}   # OBSOLÈTE : le seuil est settings.VALEURS_VIDES_SEUIL_PCT (valeurs_vides.py)
 LECTURE_PAR_PAQUET = 5000   # lignes lues par requête : la mémoire ne croît qu'avec les lignes réellement gardées
 
 
@@ -86,23 +86,9 @@ def _lire(table, limite: int | None):
     return parquet_store.en_lignes(df), total
 
 
-def _est_vide(v) -> bool:
-    """Cellule vide : None, NaN, texte blanc."""
-    if v is None:
-        return True
-    if isinstance(v, str):
-        return not v.strip()
-    try:
-        return v != v      # NaN
-    except Exception:
-        return False
+from . import valeurs_vides as _v
 
-
-def _seuil_vides() -> float:
-    try:
-        return max(0.0, float(_limites().get("seuil_vides_pct", 5.0)))
-    except (TypeError, ValueError):
-        return 5.0
+_est_vide = _v.est_vide      # une seule définition des vides pour toute la plateforme (voir valeurs_vides.py)
 
 
 def _slugs_classe(c: dict, colonnes: list) -> list[str]:
@@ -118,35 +104,24 @@ def _slugs_classe(c: dict, colonnes: list) -> list[str]:
     return slugs
 
 
-def _retirer_vides(c: dict, slugs: list[str], seuil: float, avis: list) -> None:
-    """Valeurs vides dans une table de calcul : si la part de lignes incomplètes (au moins une valeur vide parmi `slugs`) est STRICTEMENT inférieure
-    à `seuil` %, ces lignes sont retirées de l'analyse (en mémoire seulement, la table n'est pas modifiée). Sinon elles sont gardées et chaque calcul
-    ignore seulement les valeurs vides qui le concernent, comme avant. Une colonne entièrement vide n'entre pas dans le calcul (elle est exclue de
-    toute façon) ; la décision se prend table de calcul par table de calcul, jamais sur l'ensemble."""
-    lignes = c["lignes"]
-    n = len(lignes)
-    if not n or not slugs:
+def _retirer_vides(c: dict, slugs: list[str], choix, avis: list, demandes: list) -> None:
+    """Valeurs vides dans une table de calcul : politique de la plateforme (valeurs_vides.py). Taux sous le seuil : lignes retirées automatiquement ;
+    au-dessus : `demandes` reçoit la question (l'utilisateur accepte -> choix « ignorer », refuse -> « garder », lignes conservées). En mémoire seulement."""
+    garder, dec = _v.appliquer(c["lignes"], slugs, ", ".join(c["noms"]), {s: c["champs"][s].nom for s in slugs if s in c["champs"]}, choix)
+    if not dec:
         return
-    utiles = [s for s in slugs if any(not _est_vide(l.get(s)) for l in lignes)]
-    if not utiles:
+    if dec["action"] == "proposer":
+        demandes.append({k: v for k, v in dec.items() if k != "action"})
         return
-    garder = [i for i, l in enumerate(lignes) if not any(_est_vide(l.get(s)) for s in utiles)]
-    retirees = n - len(garder)
-    if not retirees:
-        return
-    taux = retirees / n * 100
-    noms = ", ".join(c["noms"])
-    if seuil > 0 and taux < seuil and garder:
-        c["lignes"] = [lignes[i] for i in garder]
+    if garder is not None:
+        c["lignes"] = [c["lignes"][i] for i in garder]
         c["origine"] = [c["origine"][i] for i in garder]
-        avis.append(tf("stat.vides.retirees", v1=noms, v2=retirees, v3=n, v4=f"{taux:.2f}", v5=f"{seuil:g}"))
-    else:
-        avis.append(tf("stat.vides.conservees", v1=noms, v2=retirees, v3=n, v4=f"{taux:.2f}", v5=f"{seuil:g}"))
+    avis.append(dec["avis"])
 
 
-def memoire(tables: list, echantillon: dict | None = None, colonnes: list | None = None) -> dict:
+def memoire(tables: list, echantillon: dict | None = None, colonnes: list | None = None, vides: str | None = "garder") -> dict:
     """{classes: [{cle, ids, noms, champs, lignes, origine, total, n_avant}], homogene, avertissements}. `echantillon` = {methode, taille, graine, remise, strate}.
-    `colonnes` = références « id:slug » de l'analyse : si elle est donnée, les lignes à valeur vide sur ces colonnes sont retirées quand elles sont rares (voir _retirer_vides)."""
+    `colonnes` = références « id:slug » de l'analyse : si elle est donnée, les lignes à valeur vide sur ces colonnes sont retirées quand elles sont rares ; au-delà du seuil VidesAConfirmer est levée tant que `vides` (ignorer|garder) n'est pas donné (voir valeurs_vides.py)."""
     lim = _limites()
     classes, par_groupe, avis, lues = {}, {}, [], 0
     for t in _tranche(tables, lim["tables"]):
@@ -172,12 +147,14 @@ def memoire(tables: list, echantillon: dict | None = None, colonnes: list | None
             avis.append(tf("engine/statistiques_donnees.py:g:114:25", v1=t.nom, v2=len(lignes), v3=total))
         if t.groupe_id:
             par_groupe[t.groupe_id] = c
-    info = None
-    seuil = _seuil_vides()
+    info, demandes = None, []
     for c in classes.values():
         c["n_avant"] = len(c["lignes"])
         if colonnes:
-            _retirer_vides(c, _slugs_classe(c, colonnes), seuil, avis)      # avant l'échantillon : on tire parmi des lignes complètes
+            _retirer_vides(c, _slugs_classe(c, colonnes), vides, avis, demandes)      # avant l'échantillon : on tire parmi des lignes complètes
+    if demandes:
+        raise _v.VidesAConfirmer(demandes)
+    for c in classes.values():
         if echantillon and echantillon.get("methode") in _s.METHODES_ECHANTILLON and c["lignes"]:
             methode, strates = echantillon["methode"], None
             if methode == "stratifie":
@@ -352,6 +329,11 @@ def ensembles(memo: dict, mode: str, refs: list[str], forces: dict | None = None
         except ValueError as e:
             derniere = str(e)
             continue
+        try:    # AJOUT : détail complet (même profondeur que les descriptives individuelles) ; une erreur ici ne retire jamais l'analyse ci-dessus
+            from . import statistiques_groupes_detail as _gd
+            res["detail"] = _gd.detail(mode, vs, groupe, res)
+        except (ValueError, ArithmeticError):
+            res["detail"] = None
         analyses.append({"table": vs[0]["table"], **res})
     if not analyses:
         raise ValueError(derniere or _gt("sg.err.aucune"))

@@ -33,7 +33,7 @@
   function styleBloc(el, b){
     if(!el || !b) return;
     const analyse = b.type === "analyse";
-    const zones = analyse ? [el.querySelector(".sy-comm"), el.querySelector(".sy-legende input[type=text]")] : [el.querySelector("textarea")];
+    const zones = analyse ? [el.querySelector(".sy-comm"), el.querySelector(".sy-legende input[type=text]")] : [el.querySelector(".da-texte")];
     zones.filter(Boolean).forEach(z => {
       poser(z, b);
       z.style.backgroundColor = (!analyse && b.fond) ? b.fond : "";

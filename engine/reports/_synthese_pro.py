@@ -251,11 +251,11 @@ def type_de_valeur(type_champ):
     return "autre"
 
 
-def tableau_colonnes(titre, entetes, lignes, largeur, couleurs, style_titre, style_cellule, style_tete):
+def tableau_colonnes(titre, entetes, lignes, largeur, couleurs, style_titre, style_cellule, style_tete, proportions=None):
     """Colonnes d'une table : `lignes` = [[nom de la colonne, type de valeur, type de données]] (ou seulement nom et type), en mots lisibles par un décideur. Texte
     échappé tel quel (aucune mise en forme saisie, aucune ligne « Total » déduite du nom d'une colonne) ; l'en-tête est répété si le tableau passe sur une autre page."""
     donnees = [[Paragraph(escape(str(e)), style_tete) for e in entetes]] + [[Paragraph(escape(str(c)), style_cellule) for c in l] for l in lignes]
-    parts = {2: [0.55, 0.45], 3: [0.40, 0.30, 0.30]}.get(len(entetes)) or [1 / max(1, len(entetes))] * len(entetes)
+    parts = proportions if proportions and len(proportions) == len(entetes) else ({2: [0.55, 0.45], 3: [0.40, 0.30, 0.30]}.get(len(entetes)) or [1 / max(1, len(entetes))] * len(entetes))
     tbl = Table(donnees, colWidths=[largeur * p for p in parts], repeatRows=1)
     regles = [("GRID", (0, 0), (-1, -1), 0.4, couleurs["texte"]), ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.93, 0.93, 0.93)),
               ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]

@@ -1051,6 +1051,22 @@ class ReglageEmission(models.Model):
     validation_obligatoire = models.BooleanField(default=False)
 
 
+class CalculStatistique(models.Model):
+    """Résultat d'un test d'hypothèse ou d'un calcul de probabilité lancé sur la page Statistiques, conservé tel quel (voir calculs_conserves.py) :
+    chacun est une carte du catalogue des synthèses de la table."""
+    entreprise = models.ForeignKey(Entreprise, on_delete=models.CASCADE, related_name="calculs_statistiques")
+    table = models.ForeignKey("TableDynamique", on_delete=models.CASCADE, related_name="calculs_statistiques")
+    auteur = models.ForeignKey("MembreEntreprise", on_delete=models.SET_NULL, null=True, blank=True, related_name="calculs_statistiques")
+    genre = models.CharField(max_length=12)                          # test | probabilite
+    saisie = models.JSONField(default=dict, blank=True)              # paramètres du calcul
+    resultat = models.JSONField(default=dict, blank=True)
+    empreinte = models.CharField(max_length=64)                      # même calcul, même résultat : une seule carte
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+
 class SyntheseRedigee(models.Model):
     """Synthèse / analyse RÉDIGÉE à la main sur UNE table, sur le modèle des documents administratifs : un titre et un corps de blocs ordonnés
     (voir reports/_part_008.py : texte, commentaire, explication, à retenir, et blocs « analyse » qui reprennent une carte, un tableau ou un graphique

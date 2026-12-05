@@ -509,6 +509,8 @@ class TableDynamique(models.Model):
     # Formulaire conditionnel (engine/formulaire_conditionnel.py) : sections + renvois selon les réponses, pour le formulaire de
     # saisie client. N'altère JAMAIS les colonnes de la table : les champs des sections non traversées restent simplement vides.
     structure_formulaire = models.JSONField(default=dict, blank=True)
+    # Colonne qui encode les identifiants des entités (consommateur, client…), DÉSIGNÉE par l'analyste (slug ; vide = table ordinaire) : l'analyse des entités repose sur elle.
+    colonne_identifiants = models.CharField(max_length=100, blank=True, default="")
     est_table_membres = models.BooleanField(
         default=False,
         verbose_name=tl("engine/models/_part_001.py:425:23"),

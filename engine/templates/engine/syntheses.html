@@ -23,6 +23,13 @@
   .da-bloc-barre select{background:var(--fond-noir,#000);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px}
   .da-bloc-barre .espace{flex:1}
   .da-bloc-barre .mise-forme{display:flex;gap:4px}
+  .da-bloc-barre .mise-forme button mark{background:#fff176;color:#1a1a1a;padding:0 3px;border-radius:2px;font-weight:700}
+  /* Zone de saisie d'un bloc de texte : texte riche (vrai gras / italique / souligné / surligné), stocké avec des marqueurs pour le PDF */
+  .da-texte{width:100%;box-sizing:border-box;min-height:40px;background:var(--fond-noir,#000);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;outline:none}
+  .da-texte:focus{border-color:var(--accent)}
+  .da-texte:empty::before{content:attr(data-ph);opacity:.55;pointer-events:none}
+  .da-texte[contenteditable=false]{opacity:.7;cursor:not-allowed}
+  .da-texte mark{background:#fff176;color:#1a1a1a;border-radius:2px}
   .da-saut{font-size:12px;color:var(--muted);text-align:center;border-top:1px dashed var(--border);padding-top:6px}
   .da-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
   .da-ajout{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
@@ -124,11 +131,11 @@
   body.da-page .da-feuille input.titre-doc{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-bottom:1px dashed var(--doc-bordure,#cbd5e1);border-radius:0;text-align:center;text-transform:uppercase;text-decoration:underline;font-size:19px;padding:10px 4px;margin:14px 0 10px}
   body.da-page .da-feuille .da-bloc{background:transparent;border:1px solid transparent;border-radius:4px;padding:2px 4px;margin-bottom:2px}
   body.da-page .da-feuille .da-bloc:hover,body.da-page .da-feuille .da-bloc:focus-within{border-color:var(--doc-bordure,#cbd5e1);background:var(--doc-survol,#f8fafc)}
-  body.da-page .da-feuille .da-bloc textarea{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-radius:0;padding:4px;font:inherit;font-size:14.5px;line-height:1.55;min-height:30px !important;resize:none;overflow:hidden}
-  .da-feuille .da-bloc[data-type=titre] textarea{font-weight:700;font-size:16px}
-  .da-feuille .da-bloc[data-type=sous_titre] textarea{font-weight:700;font-style:italic}
-  .da-feuille .da-bloc[data-type=paragraphe] textarea,.da-feuille .da-bloc[data-type=considerant] textarea,.da-feuille .da-bloc[data-type=article] textarea{text-align:justify}
-  .da-feuille .da-bloc[data-type=destinataire] textarea{margin-left:50%;width:50%}
+  body.da-page .da-feuille .da-bloc .da-texte{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-radius:0;padding:4px;font:inherit;font-size:14.5px;line-height:1.55;min-height:30px !important}
+  .da-feuille .da-bloc[data-type=titre] .da-texte{font-weight:700;font-size:16px}
+  .da-feuille .da-bloc[data-type=sous_titre] .da-texte{font-weight:700;font-style:italic}
+  .da-feuille .da-bloc[data-type=paragraphe] .da-texte,.da-feuille .da-bloc[data-type=considerant] .da-texte,.da-feuille .da-bloc[data-type=article] .da-texte{text-align:justify}
+  .da-feuille .da-bloc[data-type=destinataire] .da-texte{margin-left:50%;width:50%}
   .da-feuille .da-bloc-barre{height:0;opacity:0;overflow:hidden;margin:0;transition:opacity .12s}
   .da-feuille .da-bloc:hover .da-bloc-barre,.da-feuille .da-bloc:focus-within .da-bloc-barre{height:auto;opacity:1;overflow:visible;margin-bottom:4px}
   .da-feuille .da-bloc-barre select{background:var(--doc-fond,#fff);color:var(--doc-texte-saisie,#111);border-color:var(--doc-bordure,#cbd5e1)}
@@ -175,6 +182,9 @@
   .sy-carte-actions input[type=text]{flex:1;min-width:160px}
   .sy-etiquette{font-size:12px;font-weight:600;overflow-wrap:anywhere}
   .sy-comm{width:100%;margin-top:8px;border-left:3px solid var(--accent);resize:vertical;text-align:left}
+  .da-bloc-barre .mise-forme .mf-couleur{width:26px;height:24px;padding:0;border:1px solid var(--border);border-radius:4px;background:transparent;cursor:pointer}
+  body.da-page .da-feuille .da-bloc .da-texte.sy-comm{border:1px dashed var(--doc-bordure,#cbd5e1);border-left:3px solid var(--accent);padding:6px 8px;text-align:left}
+  .sy-comm-barre{margin-top:8px;margin-bottom:0}
   .da-feuille .sy-comm{background:transparent;color:var(--doc-texte-saisie,#111);border:1px dashed var(--doc-bordure,#cbd5e1);border-left:3px solid var(--accent);border-radius:0}
   .sy-legende{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
   .sy-legende input[type=text]{flex:1;min-width:160px}
@@ -183,7 +193,7 @@
   .da-feuille .da-bloc[data-type=commentaire]{border-left:3px solid var(--accent)}
   .da-feuille .da-bloc[data-type=explication]{background:#eef2f7 !important}
   .da-feuille .da-bloc[data-type=a_retenir]{border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,#fff) !important}
-  .da-feuille .da-bloc[data-type=commentaire] textarea,.da-feuille .da-bloc[data-type=explication] textarea,.da-feuille .da-bloc[data-type=a_retenir] textarea{text-align:left}
+  .da-feuille .da-bloc[data-type=commentaire] .da-texte,.da-feuille .da-bloc[data-type=explication] .da-texte,.da-feuille .da-bloc[data-type=a_retenir] .da-texte{text-align:left}
   .da-feuille .sy-legende input[type=text]{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-bottom:1px dashed var(--doc-bordure,#cbd5e1);border-radius:0;text-align:center;font-style:italic}
   .da-feuille .sy-legende .ligne-checkbox{color:var(--doc-texte-discret,#444);font-size:12px}
   /* ═════ Coque commune (#sidebar + #principal, comme BI / ontologie) : tout est dans la sidebar, l'espace de travail ne garde que le document ═════ */
@@ -282,6 +292,15 @@
     <button type="button" class="principal" id="btn-nouveau">{% t "engine/templates/engine/syntheses.html:nouveau" %}</button>
   </div>
 
+    {% if est_admin %}
+    <div class="carte" id="carte-modeles">
+      <h2>{% t "engine/templates/engine/documents_administratifs.html:carte_modeles" %}</h2>
+      <h3 class="da-sous-titre">{% t "engine/templates/engine/documents_administratifs.html:titre_modeles_entete" %}</h3>
+      <p class="aide" style="margin-bottom:8px">{% t "engine/templates/engine/documents_administratifs.html:aide_modeles_entete" %}</p>
+      <ul class="da-liste" id="liste-modeles-entete"></ul>
+      <button type="button" class="petit" id="btn-nouveau-modele-entete">{% t "engine/templates/engine/documents_administratifs.html:nouveau_modele_entete" %}</button>
+    </div>
+    {% endif %}
     {% include "engine/_retour_table.html" with auto=1 %}
 </div>
 
@@ -301,16 +320,32 @@
       <p>{% t "engine/templates/engine/syntheses.html:hero_sous_titre" %}</p>
       <p class="sy-table-nom">{% t "engine/templates/engine/syntheses.html:table_label" %} <strong>{{ nom_table|default:table.nom }}</strong></p>
     </div>
+    {% if est_admin %}
+    <div class="da-modele-editeur" id="editeur-modele-entete" style="display:none">
+      <div class="da-ligne-champs">
+        <div class="champ"><label for="me-nom">{% t "engine/templates/engine/documents_administratifs.html:label_nom_modele" %}</label><input type="text" class="champ-texte" id="me-nom" maxlength="100"></div>
+        <div class="champ"><label class="ligne-checkbox" style="margin-top:22px"><input type="checkbox" id="me-defaut"> {% t "engine/templates/engine/documents_administratifs.html:label_entete_defaut" %}</label></div>
+      </div>
+      <div id="me-lignes"></div>
+      <div class="da-actions"><button type="button" class="danger" id="btn-supprimer-modele-entete">{% t "engine/templates/engine/documents_administratifs.html:supprimer_modele" %}</button></div>
+    </div>
+    {% endif %}
   <div class="carte" id="carte-editeur" style="display:none">
 
     <div class="da-feuille" id="da-feuille">
-      <div id="apercu-entete" style="display:none"></div>
+      <div id="apercu-entete"></div>
       <input type="text" class="titre-doc" id="titre-document" maxlength="200" aria-label="{% t 'engine/templates/engine/syntheses.html:a:label_titre' %}" placeholder="{% t 'engine/templates/engine/syntheses.html:a:ph_titre' %}">
       <p class="sy-meta-table">{% t "engine/templates/engine/syntheses.html:table_label" %} {{ nom_table|default:table.nom }}</p>
       <div id="corps-document"></div>
       <div id="da-sceaux" style="display:flex;flex-wrap:wrap;gap:24px;justify-content:flex-end;align-items:flex-end;margin-top:18px"></div>
     </div>
-    <iframe id="apercu-pdf" title="{% t 'engine/templates/engine/syntheses.html:a:apercu_titre' %}" style="display:none;width:100%;height:80vh;border:1px solid var(--border);border-radius:8px;margin-top:10px;background:var(--voile-clair,#fff)"></iframe>
+    <div id="panneau-apercu" style="display:none">
+      <div class="da-apercu-barre" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px">
+        <strong>{% t 'engine/templates/engine/syntheses.html:a:apercu_titre' %}</strong>
+        <button type="button" id="btn-fermer-apercu">{% t "engine/templates/engine/syntheses.html:fermer_apercu" %}</button>
+      </div>
+      <div id="apercu-pdf" role="document" aria-label="{% t 'engine/templates/engine/syntheses.html:a:apercu_titre' %}" style="width:100%;border:1px solid var(--border);background:var(--voile-clair,#fff)"></div>
+    </div>
   </div>
   </div>
 </div>
@@ -339,9 +374,12 @@
 <div id="toast"></div>
 
 {% i18n_js %}
+<script>window.APERCU_PDFJS={lib:"{% static 'engine/vendor/pdfjs/pdf.min.js' %}",worker:"{% static 'engine/vendor/pdfjs/pdf.worker.min.js' %}",base:"{% static 'engine/vendor/pdfjs/' %}"};</script>
+<script src="{% static 'engine/js/apercu_fichier.js' %}"></script>
 <script src="{% static 'engine/js/entete_officiel.js' %}"></script>
 <script src="{% static 'engine/js/gy_couleur.js' %}"></script>
 <script src="{% static 'engine/js/selecteur_couleur.js' %}"></script>
+<script src="{% static 'engine/js/texte_riche.js' %}"></script>
 <script src="{% static 'engine/js/synthese_mise_en_page.js' %}"></script>
 <script>
 const CSRF = document.cookie.match(/gy_csrftoken=([^;]+)/)?.[1] || "{{ csrf_token }}";
@@ -439,6 +477,79 @@ async function chargerEntetes(){
   if (cfg){ CFG = cfg; logoUrl = cfg.afficher_logo_document ? cfg.logo_url : null; }
   if (courant && courant.modele_entete && !ENTETES.some(x => x.id === courant.modele_entete)) courant.modele_entete = null;
   remplirEntete(); majApercuEntete();
+  if (EST_ADMIN) rendreListeModelesEntete();
+}
+
+
+// ══════════════════════════════════════════════════════════════
+//  MODÈLES D'ENTÊTE : mêmes modèles et même éditeur que la page « Documents administratifs ».
+//  Tous les rôles les choisissent ; seul l'administrateur les crée, les modifie, les classe et les supprime.
+// ══════════════════════════════════════════════════════════════
+const EST_ADMIN = {{ est_admin|yesno:"true,false" }};
+const JD = c => tj("engine/templates/engine/documents_administratifs.html:js:" + c);
+const URL_MODELES_ENTETE = "/api/documents-administratifs/modeles-entete/";
+let modeleEnteteCourant = null;       // administrateur : modèle d'entête en cours d'édition
+if (EST_ADMIN){
+  function rendreListeModelesEntete(){
+    const ul = $("liste-modeles-entete");
+    if (!MODELES.length){ ul.innerHTML = `<li style="cursor:default;color:var(--muted);font-size:12px">${esc(JD("aucun_modele_entete"))}</li>`; return; }
+    ul.innerHTML = MODELES.map((m, i) => `
+      <li data-id="${m.id}" class="${m.id === modeleEnteteCourant ? "actif" : ""}">
+        ${m.par_defaut ? `<span class="da-etoile" title="${esc(JD("entete_defaut_titre"))}">★</span>` : ""}
+        <span class="da-titre">${esc(m.nom)}</span>
+        <span class="da-ordre"><button type="button" class="petit" data-o="-1" ${i === 0 ? "disabled" : ""}>↑</button><button type="button" class="petit" data-o="1" ${i === MODELES.length - 1 ? "disabled" : ""}>↓</button></span>
+      </li>`).join("");
+    ul.querySelectorAll("li[data-id]").forEach(li => {
+      li.onclick = () => ouvrirModeleEntete(Number(li.dataset.id));
+      li.querySelectorAll("button[data-o]").forEach(b => b.onclick = ev => { ev.stopPropagation(); deplacerModeleEntete(Number(li.dataset.id), Number(b.dataset.o)); });
+    });
+  }
+  async function deplacerModeleEntete(id, sens){
+    const ids = MODELES.map(m => m.id), i = ids.indexOf(id), j = i + sens;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    try { await api(URL_MODELES_ENTETE + "ordre/", {method: "POST", body: JSON.stringify({ids})}); await chargerEntetes(); } catch(e){}
+  }
+  function ouvrirModeleEntete(id){
+    const m = MODELES.find(x => x.id === id);
+    if (!m) return;
+    modeleEnteteCourant = id;
+    $("editeur-modele-entete").style.display = "block";
+    $("me-nom").value = m.nom;
+    const casePar = $("me-defaut");
+    casePar.checked = m.par_defaut; casePar.disabled = m.par_defaut;       // on fixe un autre modèle pour changer de défaut
+    const forme = x => ({est_agent: false, perso: null, limites: LIM, imposees: {gauche: x.lignes_gauche, droite: x.lignes_droite}});
+    EnteteOfficiel.monterEditeur({
+      racine: $("me-lignes"), logoUrl, sansAide: true,
+      charger: async () => forme(m),
+      sauver: async charge => forme(await EnteteOfficiel.appel(`${URL_MODELES_ENTETE}${id}/`, {method: "PUT", body: JSON.stringify({
+        nom: $("me-nom").value, par_defaut: casePar.checked, lignes_gauche: charge.gauche, lignes_droite: charge.droite})})),
+      apresSauvegarde: async () => {
+        await chargerEntetes();
+        const maj = MODELES.find(x => x.id === id);
+        if (maj){ casePar.checked = maj.par_defaut; casePar.disabled = maj.par_defaut; }
+        rendreListeModelesEntete();
+      },
+    });
+    rendreListeModelesEntete();
+  }
+  $("btn-nouveau-modele-entete").onclick = async () => {
+    const nom = await GY.demander(JD("demander_nom_modele"));
+    if (!nom || !nom.trim()) return;
+    try {
+      const m = await api(URL_MODELES_ENTETE, {method: "POST", body: JSON.stringify({nom})});
+      await chargerEntetes(); ouvrirModeleEntete(m.id); toast(JD("modele_cree"));
+    } catch(e){}
+  };
+  $("btn-supprimer-modele-entete").onclick = async () => {
+    if (modeleEnteteCourant == null || !await GY.confirmer(JD("confirmer_suppr_modele_entete"))) return;
+    try {
+      await api(`${URL_MODELES_ENTETE}${modeleEnteteCourant}/`, {method: "DELETE"});
+      modeleEnteteCourant = null;
+      $("editeur-modele-entete").style.display = "none";
+      await chargerEntetes(); rendreListeModelesEntete(); toast(JD("modele_supprime"));
+    } catch(e){}
+  };
 }
 
 // ── Catalogue des analyses (ce que le moteur a déjà calculé pour la table) ──
@@ -451,6 +562,7 @@ async function chargerSections(){
 const paramTable = tid => (tid && tid !== TABLE_COURANTE) ? `&table=${encodeURIComponent(tid)}` : "";
 function chargerSection(section, forcer, tid){
   const cle = (tid || TABLE_COURANTE || "") + "|" + section;
+  if (section === "tests" || section === "probabilites") delete CATALOGUE[cle];     // calculs conservés : relus à chaque ouverture
   if (forcer || !CATALOGUE[cle]){
     CATALOGUE[cle] = api(`${URL_SYN}catalogue/?section=${encodeURIComponent(section)}${paramTable(tid)}${forcer ? "&rafraichir=1" : ""}`).catch(() => { delete CATALOGUE[cle]; return {cartes: [], erreur: J("section_erreur")}; });
   }
@@ -596,6 +708,24 @@ async function ouvrir(id){
 function rendreCorps(){ rendreBlocs($("corps-document"), courant.corps, modifiable(), () => marquerModifie(true)); }
 function ajuster(z){ if (z.scrollHeight){ z.style.height = "auto"; z.style.height = z.scrollHeight + "px"; } }
 
+/* Barre de mise en forme (gras, italique, souligné, surligné, COULEUR) : la même pour les blocs de texte et pour le commentaire d'une analyse. */
+const BARRE_MISE_EN_FORME = () => `<span class="mise-forme">
+            <button type="button" class="petit" data-f="gras" title="${esc(J("gras"))}"><b>G</b></button>
+            <button type="button" class="petit" data-f="italique" title="${esc(J("italique"))}"><i>I</i></button>
+            <button type="button" class="petit" data-f="souligne" title="${esc(J("souligne"))}"><u>S</u></button>
+            <button type="button" class="petit" data-f="surligne" title="${esc(J("surligne"))}"><mark>A</mark></button>
+            <input type="color" class="mf-couleur" value="#c0392b" title="${esc(J("couleur_texte"))}" aria-label="${esc(J("couleur_texte"))}">
+            <button type="button" class="petit" data-f="couleur-defaut" title="${esc(J("couleur_defaut"))}" aria-label="${esc(J("couleur_defaut"))}"><s>A</s></button></span>`;
+function brancherMiseEnForme(conteneur, zoneTexte, relire){
+  const forme = (f, valeur) => { if (zoneTexte && TexteRiche.mettreEnForme(zoneTexte, f, valeur)) relire(); };
+  conteneur.querySelectorAll("button[data-f]").forEach(btn => {      // gras / italique / souligné / surligné : appliqué à la sélection, affiché aussitôt
+    btn.onmousedown = ev => ev.preventDefault();      // le clic ne doit pas retirer la sélection du texte
+    btn.onclick = () => forme(btn.dataset.f === "couleur-defaut" ? "couleur" : btn.dataset.f, btn.dataset.f === "couleur-defaut" ? TexteRiche.couleurDefaut(zoneTexte) : undefined);
+  });
+  const couleur = conteneur.querySelector("input.mf-couleur");
+  if (couleur) couleur.onchange = () => forme("couleur", couleur.value);      // la sélection est mémorisée par TexteRiche : le sélecteur peut prendre le focus
+}
+
 /* Éditeur de blocs : texte {type, texte} ou analyse {type: "analyse", section, carte, elements, legende, avec_titre, table_id?}. */
 function rendreBlocs(zone, corps, editable, surChangement){
   zone.innerHTML = "";
@@ -613,14 +743,22 @@ function rendreBlocs(zone, corps, editable, surChangement){
         <div class="sy-contenu"><p class="aide">${esc(J("chargement"))}</p></div>
         <div class="sy-legende"><input type="text" class="champ-texte" maxlength="300" placeholder="${esc(J("ph_legende"))}" value="${esc(b.legende || "")}">
           <label class="ligne-checkbox"><input type="checkbox" ${b.avec_titre === false ? "" : "checked"}> ${esc(J("avec_titre"))}</label></div>
-        <textarea class="sy-comm" rows="3" maxlength="5000" placeholder="${esc(J("ph_commentaire_analyse"))}">${esc(b.commentaire || "")}</textarea>`;
+        <div class="da-bloc-barre sy-comm-barre">${BARRE_MISE_EN_FORME()}</div>
+        <div class="da-texte sy-comm" contenteditable="true" role="textbox" aria-multiline="true" style="min-height:72px" data-ph="${esc(J("ph_commentaire_analyse"))}">${TexteRiche.versHtml(b.commentaire || "")}</div>`;
       const contenu = el.querySelector(".sy-contenu"), legende = el.querySelector(".sy-legende input[type=text]"), titre = el.querySelector(".sy-legende input[type=checkbox]");
       legende.disabled = titre.disabled = !editable;
       legende.oninput = () => { b.legende = legende.value; surChangement(); };
       titre.onchange = () => { b.avec_titre = titre.checked; surChangement(); };
-      const comm = el.querySelector("textarea.sy-comm");
-      comm.disabled = !editable;
-      comm.oninput = () => { b.commentaire = comm.value; ajuster(comm); surChangement(); };
+      const comm = el.querySelector(".sy-comm");
+      const relireComm = () => { if (comm.innerHTML === "<br>") comm.innerHTML = ""; b.commentaire = TexteRiche.versMarqueurs(comm).slice(0, 5000); surChangement(); };
+      if (!editable){ comm.contentEditable = "false"; el.querySelectorAll(".sy-comm-barre button, .sy-comm-barre input").forEach(x => x.disabled = true); }
+      comm.oninput = relireComm;
+      comm.onpaste = ev => {      // collage en texte brut : la mise en forme ne vient que des boutons (donc du PDF)
+        ev.preventDefault();
+        document.execCommand("insertText", false, (ev.clipboardData || window.clipboardData).getData("text/plain").replace(/\r\n?/g, "\n"));
+      };
+      comm.onkeydown = ev => { if (ev.key === "Enter"){ ev.preventDefault(); document.execCommand("insertLineBreak"); } };
+      brancherMiseEnForme(el.querySelector(".sy-comm-barre"), comm, relireComm);
       if (b.table_id) chargerSections().then(() => {      // analyse d'une autre table que celle de la synthèse : on la nomme
         const nom = b.table_id !== TABLE_COURANTE ? nomTable(b.table_id) : "";
         if (nom) el.querySelector(".sy-table-etiquette").textContent = " · " + J("table_source", {v1: nom});
@@ -640,38 +778,44 @@ function rendreBlocs(zone, corps, editable, surChangement){
       el.innerHTML = `
         <div class="da-bloc-barre">
           <select>${TYPES_BLOCS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select>
-          ${(saut || grille) ? "" : `<span class="mise-forme">
-            <button type="button" class="petit" data-f="**" title="${esc(J("gras"))}"><b>G</b></button>
-            <button type="button" class="petit" data-f="*" title="${esc(J("italique"))}"><i>I</i></button>
-            <button type="button" class="petit" data-f="__" title="${esc(J("souligne"))}"><u>S</u></button></span>`}
+          ${(saut || grille) ? "" : BARRE_MISE_EN_FORME()}
           ${fleches}
         </div>
         ${saut ? `<div class="da-saut">${esc(J("saut_page_libelle"))}</div>`
                : grille ? `<div class="da-grille-zone"></div>`
-               : `<textarea rows="${lignes}" style="min-height:${lignes > 1 ? 18 * lignes + 14 : 40}px" placeholder="${esc(J(PH_BLOCS[b.type] || "ph_bloc"))}">${esc(b.texte)}</textarea>`}`;
+               : `<div class="da-texte" contenteditable="true" role="textbox" aria-multiline="true" style="min-height:${lignes > 1 ? 18 * lignes + 14 : 40}px" data-ph="${esc(J(PH_BLOCS[b.type] || "ph_bloc"))}">${TexteRiche.versHtml(b.texte)}</div>`}`;
       const sel = el.querySelector("select");
       sel.value = b.type;
-      zoneTexte = el.querySelector("textarea");
-      if (!editable){ el.querySelectorAll("select,button").forEach(x => x.disabled = true); if (zoneTexte) zoneTexte.disabled = true; }
+      zoneTexte = el.querySelector(".da-texte");
+      if (!editable){ el.querySelectorAll("select,button").forEach(x => x.disabled = true); if (zoneTexte) zoneTexte.contentEditable = "false"; }
       const zoneGrille = el.querySelector(".da-grille-zone");
       if (zoneGrille) monterGrille(zoneGrille, b, editable, surChangement);
       sel.onchange = () => { b.type = sel.value; if (b.type === "saut_page") b.texte = ""; surChangement(); rerendre(); };
+      const relire = () => { if (zoneTexte && zoneTexte.innerHTML === "<br>") zoneTexte.innerHTML = ""; b.texte = TexteRiche.versMarqueurs(zoneTexte); surChangement(); };
       if (zoneTexte){
-        zoneTexte.oninput = ev => { b.texte = ev.target.value; ajuster(zoneTexte); surChangement(); };
+        zoneTexte.oninput = relire;
+        zoneTexte.onpaste = ev => {      // collage en texte brut : la mise en forme ne vient que des boutons (donc du PDF)
+          ev.preventDefault();
+          document.execCommand("insertText", false, (ev.clipboardData || window.clipboardData).getData("text/plain").replace(/\r\n?/g, "\n"));
+        };
+        const enFin = () => {      // le curseur est-il à la toute fin du texte ?
+          const sel = window.getSelection();
+          if (!sel.rangeCount || !sel.isCollapsed || !zoneTexte.contains(sel.anchorNode)) return false;
+          const r = document.createRange(); r.selectNodeContents(zoneTexte); r.setStart(sel.anchorNode, sel.anchorOffset);
+          return r.toString() === "";
+        };
         zoneTexte.onkeydown = ev => {      // Entrée en fin de bloc = nouveau paragraphe ; Retour arrière sur un bloc vide = on le retire
-          const aller = n => { const z = zone.querySelectorAll(".da-bloc")[n]; if (z && z.querySelector("textarea")) z.querySelector("textarea").focus(); };
-          if (ev.key === "Enter" && !ev.shiftKey && b.type !== "liste" && !RUBRIQUES_LISTE.includes(b.type) && zoneTexte.selectionStart === zoneTexte.value.length){
+          const aller = n => { const z = zone.querySelectorAll(".da-bloc")[n]; if (z && z.querySelector(".da-texte")) z.querySelector(".da-texte").focus(); };
+          if (ev.key === "Enter" && !ev.shiftKey && b.type !== "liste" && !RUBRIQUES_LISTE.includes(b.type) && enFin()){
             ev.preventDefault(); corps.splice(i + 1, 0, {type: "paragraphe", texte: ""}); surChangement(); rerendre(); aller(i + 1);
-          } else if (ev.key === "Backspace" && !zoneTexte.value && corps.length > 1){
+          } else if (ev.key === "Enter"){
+            ev.preventDefault(); document.execCommand("insertLineBreak");
+          } else if (ev.key === "Backspace" && !zoneTexte.textContent && corps.length > 1){
             ev.preventDefault(); corps.splice(i, 1); surChangement(); rerendre(); aller(Math.max(0, i - 1));
           }
         };
       }
-      el.querySelectorAll("button[data-f]").forEach(btn => btn.onclick = () => {      // entoure la sélection de **…**, *…* ou __…__
-        const m = btn.dataset.f, d = zoneTexte.selectionStart, f = zoneTexte.selectionEnd;
-        zoneTexte.setRangeText(m + zoneTexte.value.slice(d, f) + m, d, f, "select");
-        b.texte = zoneTexte.value; surChangement(); zoneTexte.focus();
-      });
+      brancherMiseEnForme(el, zoneTexte, relire);
     }
     SyntheseMEP.styleBloc(el, b);      // alignement, couleur du texte et fond choisis dans la sidebar
     if (b.type === "analyse" && !editable) el.querySelectorAll("button").forEach(x => x.disabled = true);
@@ -684,7 +828,6 @@ function rendreBlocs(zone, corps, editable, surChangement){
       surChangement(); rerendre();
     });
     zone.appendChild(el);
-    if (zoneTexte) ajuster(zoneTexte);
   });
   if (!corps.length) zone.innerHTML = `<p class="aide">${esc(J("corps_vide"))}</p>`;
 }
@@ -764,7 +907,7 @@ function insererBloc(bloc){
         texte = Array(lig).fill(Array(col).fill("").join(" | ")).join("\n");
       }
       const pos = insererBloc({type: v, texte});
-      const cible = pos >= 0 && $("corps-document").querySelectorAll(".da-bloc")[pos], champ = cible && cible.querySelector("textarea,input");
+      const cible = pos >= 0 && $("corps-document").querySelectorAll(".da-bloc")[pos], champ = cible && cible.querySelector(".da-texte,input");
       if (v !== "saut_page" && champ) champ.focus();
     };
     (RUBRIQUES.includes(v) ? grilleRubriques : grilleTexte).appendChild(btn);
@@ -839,10 +982,15 @@ async function enregistrer(){
   await chargerListe();
   return d;
 }
-function masquerApercu(){
-  const cadre = $("apercu-pdf");
-  cadre.style.display = "none"; cadre.removeAttribute("src");
+function masquerApercu(rendreFocus){
+  // Un seul espace partagé : fermer l'aperçu remet la feuille d'édition à sa place.
+  const zone = $("apercu-pdf"), feuille = $("da-feuille");
+  if (window.ApercuFichier) ApercuFichier.vider(zone);
+  $("panneau-apercu").style.display = "none";
+  if (feuille) feuille.style.display = "";
+  if (rendreFocus){ try { $("titre-document").focus({preventScroll: true}); window.scrollTo({top: 0}); } catch(e){} }
 }
+$("btn-fermer-apercu").onclick = () => masquerApercu(true);
 $("btn-nouveau").onclick = nouvelleSynthese;
 $("btn-retour").onclick = retourListe;
 $("btn-enregistrer").onclick = async () => { try { await enregistrer(); toast(J("enregistre")); } catch(e){} };
@@ -856,19 +1004,29 @@ $("btn-imprimer").onclick = async () => {
   try {
     const d = await enregistrer();
     if (!d) return;
-    const cadre = $("apercu-pdf");
-    cadre.onload = () => { cadre.onload = null; try { cadre.contentWindow.focus(); cadre.contentWindow.print(); } catch(e){ window.open(`${URL_SYN}${d.id}/pdf/?apercu=1`, "_blank"); } };
-    cadre.src = `${URL_SYN}${d.id}/pdf/?apercu=1&t=${Date.now()}`;
-    cadre.style.display = "block";
+    const url = `${URL_SYN}${d.id}/pdf/?apercu=1&t=${Date.now()}`;
+    // L'aperçu est dessiné dans des <canvas> (PDF.js) : l'impression passe par un cadre invisible et temporaire.
+    const cadre = document.createElement("iframe");
+    cadre.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    cadre.onload = () => {
+      try { cadre.contentWindow.focus(); cadre.contentWindow.print(); }
+      catch(e){ window.open(url, "_blank"); }
+      setTimeout(() => cadre.remove(), 60000);
+    };
+    cadre.src = url;
+    document.body.appendChild(cadre);
   } catch(e){}
 };
 $("btn-apercu").onclick = async () => {
   try {
     const d = await enregistrer();      // l'aperçu reflète toujours ce qui est à l'écran
     if (!d) return;
-    const cadre = $("apercu-pdf");
-    cadre.src = `${URL_SYN}${d.id}/pdf/?apercu=1&t=${Date.now()}`;
-    cadre.style.display = "block"; cadre.scrollIntoView({behavior: "smooth", block: "start"});
+    const zone = $("apercu-pdf");
+    $("da-feuille").style.display = "none";        // l'aperçu prend la place de l'édition
+    $("panneau-apercu").style.display = "block";
+    ApercuFichier.monter(zone, `${URL_SYN}${d.id}/pdf/?apercu=1&t=${Date.now()}`, "pdf");
+    $("btn-fermer-apercu").focus({preventScroll: true});
+    window.scrollTo({top: 0});
   } catch(e){}
 };
 $("btn-supprimer").onclick = async () => {

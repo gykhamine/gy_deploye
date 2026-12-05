@@ -22,6 +22,13 @@
   .da-bloc-barre select{background:var(--fond-noir,#000);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px}
   .da-bloc-barre .espace{flex:1}
   .da-bloc-barre .mise-forme{display:flex;gap:4px}
+  .da-bloc-barre .mise-forme button mark{background:#fff176;color:#1a1a1a;padding:0 3px;border-radius:2px;font-weight:700}
+  /* Zone de saisie d'un bloc : texte riche (vrai gras / italique / souligné / surligné), stocké avec des marqueurs pour le PDF */
+  .da-texte{width:100%;box-sizing:border-box;min-height:40px;background:var(--fond-noir,#000);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;outline:none}
+  .da-texte:focus{border-color:var(--accent)}
+  .da-texte:empty::before{content:attr(data-ph);opacity:.55;pointer-events:none}
+  .da-texte[contenteditable=false]{opacity:.7;cursor:not-allowed}
+  .da-texte mark{background:#fff176;color:#1a1a1a;border-radius:2px}
   .da-saut{font-size:12px;color:var(--muted);text-align:center;border-top:1px dashed var(--border);padding-top:6px}
   .da-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
   .da-ajout{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
@@ -123,11 +130,11 @@
   body.da-page .da-feuille input.titre-doc{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-bottom:1px dashed var(--doc-bordure,#cbd5e1);border-radius:0;text-align:center;text-transform:uppercase;text-decoration:underline;font-size:19px;padding:10px 4px;margin:14px 0 10px}
   body.da-page .da-feuille .da-bloc{background:transparent;border:1px solid transparent;border-radius:4px;padding:2px 4px;margin-bottom:2px}
   body.da-page .da-feuille .da-bloc:hover,body.da-page .da-feuille .da-bloc:focus-within{border-color:var(--doc-bordure,#cbd5e1);background:var(--doc-survol,#f8fafc)}
-  body.da-page .da-feuille .da-bloc textarea{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-radius:0;padding:4px;font:inherit;font-size:14.5px;line-height:1.55;min-height:30px !important;resize:none;overflow:hidden}
-  .da-feuille .da-bloc[data-type=titre] textarea{font-weight:700;font-size:16px}
-  .da-feuille .da-bloc[data-type=sous_titre] textarea{font-weight:700;font-style:italic}
-  .da-feuille .da-bloc[data-type=paragraphe] textarea,.da-feuille .da-bloc[data-type=considerant] textarea,.da-feuille .da-bloc[data-type=article] textarea{text-align:justify}
-  .da-feuille .da-bloc[data-type=destinataire] textarea{margin-left:50%;width:50%}
+  body.da-page .da-feuille .da-bloc .da-texte{background:transparent;color:var(--doc-texte-saisie,#111);border:0;border-radius:0;padding:4px;font:inherit;font-size:14.5px;line-height:1.55;min-height:30px !important}
+  .da-feuille .da-bloc[data-type=titre] .da-texte{font-weight:700;font-size:16px}
+  .da-feuille .da-bloc[data-type=sous_titre] .da-texte{font-weight:700;font-style:italic}
+  .da-feuille .da-bloc[data-type=paragraphe] .da-texte,.da-feuille .da-bloc[data-type=considerant] .da-texte,.da-feuille .da-bloc[data-type=article] .da-texte{text-align:justify}
+  .da-feuille .da-bloc[data-type=destinataire] .da-texte{margin-left:50%;width:50%}
   .da-feuille .da-bloc-barre{height:0;opacity:0;overflow:hidden;margin:0;transition:opacity .12s}
   .da-feuille .da-bloc:hover .da-bloc-barre,.da-feuille .da-bloc:focus-within .da-bloc-barre{height:auto;opacity:1;overflow:visible;margin-bottom:4px}
   .da-feuille .da-bloc-barre select{background:var(--doc-fond,#fff);color:var(--doc-texte-saisie,#111);border-color:var(--doc-bordure,#cbd5e1)}
@@ -371,6 +378,7 @@
 
 {% i18n_js %}
 <script src="{% static 'engine/js/entete_officiel.js' %}"></script>
+<script src="{% static 'engine/js/texte_riche.js' %}"></script>
 <script>
 const CSRF = document.cookie.match(/gy_csrftoken=([^;]+)/)?.[1] || "{{ csrf_token }}";
 function toast(msg, err=false){
@@ -634,7 +642,6 @@ async function gererVerrou(){
 window.addEventListener("pagehide", () => { if (courant && courant.id && courant.statut === "brouillon" && !courant.verrouille) appelVerrou(courant.id, "DELETE"); });
 
 function rendreCorps(){ rendreBlocs(document.getElementById("corps-document"), courant.corps, modifiable(), () => marquerModifie(true)); }
-function ajuster(z){ if (z.scrollHeight){ z.style.height = "auto"; z.style.height = z.scrollHeight + "px"; } }   // la zone grandit avec le texte (comme une page)
 /* Date « Fait à …, le … » telle qu'elle s'imprimera, à la place choisie (haut, bas ou aucune). */
 function majDate(){
   if (!courant) return;
@@ -660,9 +667,10 @@ function rendreBlocs(zone, corps, editable, surChangement){
       <div class="da-bloc-barre">
         <select>${TYPES_BLOCS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
         ${(saut || grille) ? "" : `<span class="mise-forme">
-          <button type="button" class="petit" data-f="**" title="${J("gras")}"><b>G</b></button>
-          <button type="button" class="petit" data-f="*" title="${J("italique")}"><i>I</i></button>
-          <button type="button" class="petit" data-f="__" title="${J("souligne")}"><u>S</u></button></span>`}
+          <button type="button" class="petit" data-f="gras" title="${J("gras")}"><b>G</b></button>
+          <button type="button" class="petit" data-f="italique" title="${J("italique")}"><i>I</i></button>
+          <button type="button" class="petit" data-f="souligne" title="${J("souligne")}"><u>S</u></button>
+          <button type="button" class="petit" data-f="surligne" title="${J("surligne")}"><mark>A</mark></button></span>`}
         <span class="espace"></span>
         <button type="button" class="petit" data-a="haut">↑</button>
         <button type="button" class="petit" data-a="bas">↓</button>
@@ -670,27 +678,42 @@ function rendreBlocs(zone, corps, editable, surChangement){
       </div>
       ${saut ? `<div class="da-saut">${J("saut_page_libelle")}</div>`
              : grille ? `<div class="da-grille-zone"></div>`
-             : `<textarea rows="${lignes}" style="min-height:${lignes > 1 ? 18 * lignes + 14 : 40}px" placeholder="${J(PH_BLOCS[b.type] || "ph_bloc")}">${esc(b.texte)}</textarea>`}`;
+             : `<div class="da-texte" contenteditable="true" role="textbox" aria-multiline="true" style="min-height:${lignes > 1 ? 18 * lignes + 14 : 40}px" data-ph="${esc(J(PH_BLOCS[b.type] || "ph_bloc"))}">${TexteRiche.versHtml(b.texte)}</div>`}`;
     const sel = el.querySelector("select");
     sel.value = b.type;
-    const zoneTexte = el.querySelector("textarea");
-    if (!editable){ el.querySelectorAll("select,button").forEach(x => x.disabled = true); if (zoneTexte) zoneTexte.disabled = true; }
+    const zoneTexte = el.querySelector(".da-texte");
+    if (!editable){ el.querySelectorAll("select,button").forEach(x => x.disabled = true); if (zoneTexte) zoneTexte.contentEditable = "false"; }
     const zoneGrille = el.querySelector(".da-grille-zone");
     if (zoneGrille) monterGrille(zoneGrille, b, editable, surChangement);
     sel.onchange = () => { b.type = sel.value; if (b.type === "saut_page") b.texte = ""; surChangement(); rerendre(); };
-    if (zoneTexte) zoneTexte.oninput = ev => { b.texte = ev.target.value; ajuster(zoneTexte); surChangement(); };
-    if (zoneTexte) zoneTexte.onkeydown = ev => {      // Entrée en fin de bloc = nouveau paragraphe ; Retour arrière sur un bloc vide = on le retire
-      const aller = n => { const z = zone.querySelectorAll(".da-bloc")[n]; if (z && z.querySelector("textarea")) z.querySelector("textarea").focus(); };
-      if (ev.key === "Enter" && !ev.shiftKey && !["liste", "destinataire", "copie"].includes(b.type) && zoneTexte.selectionStart === zoneTexte.value.length){
-        ev.preventDefault(); corps.splice(i + 1, 0, {type: "paragraphe", texte: ""}); surChangement(); rerendre(); aller(i + 1);
-      } else if (ev.key === "Backspace" && !zoneTexte.value && corps.length > 1){
-        ev.preventDefault(); corps.splice(i, 1); surChangement(); rerendre(); aller(Math.max(0, i - 1));
-      }
-    };
-    el.querySelectorAll("button[data-f]").forEach(btn => btn.onclick = () => {      // entoure la sélection de **…**, *…* ou __…__
-      const m = btn.dataset.f, d = zoneTexte.selectionStart, f = zoneTexte.selectionEnd;
-      zoneTexte.setRangeText(m + zoneTexte.value.slice(d, f) + m, d, f, "select");
-      b.texte = zoneTexte.value; surChangement(); zoneTexte.focus();
+    const relire = () => { if (zoneTexte.innerHTML === "<br>") zoneTexte.innerHTML = ""; b.texte = TexteRiche.versMarqueurs(zoneTexte); surChangement(); };
+    if (zoneTexte){
+      zoneTexte.oninput = relire;
+      zoneTexte.onpaste = ev => {      // collage en texte brut : la mise en forme ne vient que des boutons (donc du PDF)
+        ev.preventDefault();
+        const brut = (ev.clipboardData || window.clipboardData).getData("text/plain").replace(/\r\n?/g, "\n");
+        document.execCommand("insertText", false, brut);
+      };
+      const enFin = () => {      // le curseur est-il à la toute fin du texte ?
+        const sel = window.getSelection();
+        if (!sel.rangeCount || !sel.isCollapsed || !zoneTexte.contains(sel.anchorNode)) return false;
+        const r = document.createRange(); r.selectNodeContents(zoneTexte); r.setStart(sel.anchorNode, sel.anchorOffset);
+        return r.toString() === "";
+      };
+      zoneTexte.onkeydown = ev => {      // Entrée en fin de bloc = nouveau paragraphe ; Retour arrière sur un bloc vide = on le retire
+        const aller = n => { const z = zone.querySelectorAll(".da-bloc")[n]; if (z && z.querySelector(".da-texte")) z.querySelector(".da-texte").focus(); };
+        if (ev.key === "Enter" && !ev.shiftKey && !["liste", "destinataire", "copie"].includes(b.type) && enFin()){
+          ev.preventDefault(); corps.splice(i + 1, 0, {type: "paragraphe", texte: ""}); surChangement(); rerendre(); aller(i + 1);
+        } else if (ev.key === "Enter"){
+          ev.preventDefault(); document.execCommand("insertLineBreak");
+        } else if (ev.key === "Backspace" && !zoneTexte.textContent && corps.length > 1){
+          ev.preventDefault(); corps.splice(i, 1); surChangement(); rerendre(); aller(Math.max(0, i - 1));
+        }
+      };
+    }
+    el.querySelectorAll("button[data-f]").forEach(btn => {      // gras / italique / souligné / surligné : appliqué à la sélection, affiché aussitôt
+      btn.onmousedown = ev => ev.preventDefault();      // le clic ne doit pas retirer la sélection du texte
+      btn.onclick = () => { if (zoneTexte && TexteRiche.mettreEnForme(zoneTexte, btn.dataset.f)) relire(); };
     });
     el.querySelectorAll("button[data-a]").forEach(btn => btn.onclick = () => {
       const a = btn.dataset.a;
@@ -701,7 +724,6 @@ function rendreBlocs(zone, corps, editable, surChangement){
       surChangement(); rerendre();
     });
     zone.appendChild(el);
-    if (zoneTexte) ajuster(zoneTexte);
   });
   if (!corps.length) zone.innerHTML = `<p class="aide">${tj("engine/templates/engine/documents_administratifs.html:js:corps_vide")}</p>`;
 }
@@ -771,7 +793,7 @@ function monterBoutonsBlocs(zoneAjout, zoneBlocs, obtenirCorps, editable, surCha
       const pos = zoneBlocs._actif != null && zoneBlocs._actif < corps.length ? zoneBlocs._actif + 1 : corps.length;
       corps.splice(pos, 0, {type: v, texte}); zoneBlocs._actif = pos;
       surChangement(); rendreBlocs(zoneBlocs, corps, editable(), surChangement);
-      const cible = zoneBlocs.querySelectorAll(".da-bloc")[pos], champ = cible && cible.querySelector("textarea,input");
+      const cible = zoneBlocs.querySelectorAll(".da-bloc")[pos], champ = cible && cible.querySelector(".da-texte,input");
       if (v !== "saut_page" && champ) champ.focus();
     };
     (ESSENTIELS.includes(v) ? grilleTexte : grilleMentions).appendChild(btn);

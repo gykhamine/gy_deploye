@@ -6,7 +6,7 @@ vient de la configuration du contexte « courrier » : l'utilisateur n'a rien d'
 
 Blocs du corps (TYPES_BLOCS) : titre, sous-titre, paragraphe ; objet / destinataire / copie à ; vu / considérant /
 article (numérotés automatiquement) ; liste numérotée ; tableau simple ; saut de page. Dans le texte : **gras**,
-*italique*, __souligné__ (une balise mal fermée reste du texte, jamais d'erreur).
+*italique*, __souligné__, ==surligné== (combinables ; une balise mal fermée reste du texte, jamais d'erreur).
 Pagination : l'entête officiel n'est qu'un flowable placé au début, donc imprimé en page 1 seulement ; les pages
 suivantes ne portent que le numéro de référence rappelé en haut (document émis).
 """
@@ -50,26 +50,149 @@ def normaliser_corps(brut):
     return blocs
 
 
-_MARQUES = ((re.compile(r"\*\*(.+?)\*\*", re.S), "b"), (re.compile(r"__(.+?)__", re.S), "u"),
-            (re.compile(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", re.S), "i"))
+_BALISES_MARQUE = {"b": ("<b>", "</b>"), "i": ("<i>", "</i>"), "u": ("<u>", "</u>"),
+                   "mark": ('<span backColor="#fff176">', "</span>")}      # ==surligné== : fond jaune
+_LITTERAL_MARQUE = {"b": "**", "i": "*", "u": "__", "mark": "=="}
+
+
+def _jetons_marques(brut):
+    """Texte (déjà échappé) -> liste de ("t", texte) et ("m", genre, avant, apres). Les genres : b (**), i (*), u (__),
+    mark (==). Une suite de `*` est découpée selon l'état : `***x***` ouvre gras puis italique, le `***` suivant les ferme ;
+    `*a***b**` ferme l'italique puis ouvre le gras. `__` et `==` ne comptent que seuls (« ____ » ou « ==== » de remplissage
+    restent du texte)."""
+    jetons, tampon, i, n = [], [], 0, len(brut)
+    b_ouvert = i_ouvert = False
+
+    def vider():
+        if tampon:
+            jetons.append(("t", "".join(tampon)))
+            tampon.clear()
+
+    def marque(genre, debut, fin):
+        vider()
+        jetons.append(("m", genre, brut[debut - 1] if debut > 0 else "", brut[fin] if fin < n else ""))
+
+    while i < n:
+        c = brut[i]
+        if c not in "*_=":
+            tampon.append(c)
+            i += 1
+            continue
+        j = i
+        while j < n and brut[j] == c:
+            j += 1
+        longueur = j - i
+        if c == "*":
+            genres, reste = [], longueur
+            while reste:
+                if reste == 4:
+                    genres += ["b", "b"]
+                    reste = 0
+                elif reste >= 3:
+                    genres += ["i", "b"] if i_ouvert else ["b", "i"]
+                    reste -= 3
+                    for g in genres[-2:]:
+                        if g == "b":
+                            b_ouvert = not b_ouvert
+                        else:
+                            i_ouvert = not i_ouvert
+                    continue
+                elif reste == 2:
+                    genres.append("b")
+                    b_ouvert = not b_ouvert
+                    reste = 0
+                else:
+                    genres.append("i")
+                    i_ouvert = not i_ouvert
+                    reste = 0
+            for g in genres:
+                marque(g, i, j)
+        elif longueur == 2:
+            marque("u" if c == "_" else "mark", i, j)
+        else:
+            tampon.append(c * longueur)
+        i = j
+    vider()
+    return jetons
+
+
+_RE_COULEUR = re.compile(r"(\[c=#[0-9a-fA-F]{6}\]|\[/c\])")
+
+
+def _jetons_couleur(jetons):
+    """Les marques de couleur `[c=#rrggbb]texte[/c]` deviennent des jetons ("m", "c", "", "", valeur) : valeur = « #rrggbb » à l'ouverture,
+    None à la fermeture. Elles passent ensuite par le même appariement et la même pile que gras / italique / souligné / surligné."""
+    sortie = []
+    for jt in jetons:
+        if jt[0] != "t":
+            sortie.append(jt)
+            continue
+        for morceau in _RE_COULEUR.split(jt[1]):
+            if not morceau:
+                continue
+            if morceau == "[/c]":
+                sortie.append(("m", "c", "", "", None))
+            elif _RE_COULEUR.fullmatch(morceau):
+                sortie.append(("m", "c", "", "", morceau[3:-1].lower()))
+            else:
+                sortie.append(("t", morceau))
+    return sortie
+
+
+def _ouvre_marque(genre, valeur=None):
+    return f'<font color="{valeur}">' if genre == "c" else _BALISES_MARQUE[genre][0]
+
+
+def _ferme_marque(genre):
+    return "</font>" if genre == "c" else _BALISES_MARQUE[genre][1]
 
 
 def _html(texte):
-    """Texte saisi -> markup ReportLab : échappé, sauts de ligne conservés, **gras** / *italique* / __souligné__.
-    Le texte est échappé AVANT de poser les balises (aucune balise saisie ne passe). Si les balises obtenues se
-    chevauchent (`*a **b* c**`), on garde le texte sans mise en forme plutôt que de faire échouer le PDF."""
-    brut = _esc(texte)
-    formate = brut
-    for motif, balise in _MARQUES:
-        formate = motif.sub(lambda m, b=balise: f"<{b}>{m.group(1)}</{b}>", formate)
-    pile = []
-    for fermeture, nom in re.findall(r"<(/?)([biu])>", formate):
-        if not fermeture:
-            pile.append(nom)
-        elif not pile or pile.pop() != nom:
-            return brut.replace("\n", "<br/>")
-    if pile:
-        return brut.replace("\n", "<br/>")
+    """Texte saisi -> markup ReportLab : échappé, sauts de ligne conservés, **gras** / *italique* / __souligné__ / ==surligné== /
+    [c=#rrggbb]couleur[/c]. Le texte est échappé AVANT de poser les balises (aucune balise saisie ne passe ; la couleur est validée : 6 chiffres
+    hexadécimaux). Les marques se combinent et peuvent se chevaucher (`**a *b** c*` : les balises sont fermées puis rouvertes) ;
+    une marque sans sa jumelle reste du texte."""
+    jetons = _jetons_couleur(_jetons_marques(_esc(texte)))
+    # Appariement : 1re avec 2e, 3e avec 4e… pour chaque genre ; la dernière seule reste du texte. « == » exige du texte collé.
+    par_genre = {}
+    for k, jt in enumerate(jetons):
+        if jt[0] == "m":
+            par_genre.setdefault(jt[1], []).append(k)
+    role = {}
+    for genre, positions in par_genre.items():
+        for ouvre, ferme in zip(positions[0::2], positions[1::2]):
+            if genre == "mark" and (jetons[ouvre][3] in ("", " ", "\n") or jetons[ferme][2] in ("", " ", "\n")):
+                continue
+            if genre == "c" and not (jetons[ouvre][4] and jetons[ferme][4] is None):
+                continue
+            role[ouvre], role[ferme] = "o", "f"
+    sortie, pile = [], []      # pile : (genre, valeur) des marques ouvertes
+    for k, jt in enumerate(jetons):
+        if jt[0] == "t":
+            sortie.append(jt[1])
+        elif k not in role:
+            if jt[1] == "c":
+                sortie.append(f"[c={jt[4]}]" if jt[4] else "[/c]")
+            else:
+                sortie.append(_LITTERAL_MARQUE[jt[1]])
+        elif role[k] == "o":
+            valeur = jt[4] if jt[1] == "c" else None
+            pile.append((jt[1], valeur))
+            sortie.append(_ouvre_marque(jt[1], valeur))
+        else:
+            pos = max(n for n, (g, _) in enumerate(pile) if g == jt[1])
+            au_dessus = pile[pos + 1:]
+            for g, _v in reversed(au_dessus):
+                sortie.append(_ferme_marque(g))
+            sortie.append(_ferme_marque(jt[1]))
+            del pile[pos:]
+            for g, v in au_dessus:
+                pile.append((g, v))
+                sortie.append(_ouvre_marque(g, v))
+    formate = "".join(sortie)
+    vide = re.compile(r"<(b|i|u|span backColor=\"#fff176\"|font color=\"#[0-9a-f]{6}\")></(?:b|i|u|span|font)>")
+    while vide.search(formate):
+        formate = vide.sub("", formate)
     return formate.replace("\n", "<br/>")
 
 

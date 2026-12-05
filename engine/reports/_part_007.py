@@ -2003,6 +2003,12 @@ def _elements_table_complete(table, doc, styles_rg, couleurs, premiere=False, se
         _section(_pt("engine/reports/_part_007.py:pdf:599:13"), lambda: _bloc_anova(table, largeur, couleurs, st, cache), st, elements, num())
     if veut("factoriel"):
         _section(_pt("engine/reports/_part_007.py:pdf:600:13"), lambda: _bloc_factoriel(table, largeur, couleurs, st, cache), st, elements, num())
+    if veut("tests") or veut("probabilites"):
+        from ._calculs_conserves import bloc_tests, bloc_probabilites      # importé ici : ce module lit les outils de mise en page de celui-ci
+        if veut("tests"):
+            _section(_pt("rg.cc.section_tests"), lambda: bloc_tests(table, largeur, couleurs, st), st, elements, num())
+        if veut("probabilites"):
+            _section(_pt("rg.cc.section_probas"), lambda: bloc_probabilites(table, largeur, couleurs, st), st, elements, num())
     if veut("series"):
         _section(_pt("engine/reports/_part_007.py:pdf:601:13"), lambda: _bloc_series(table, largeur, couleurs, st, cache), st, elements, num())
     if veut("geospatial"):
@@ -2014,11 +2020,11 @@ def _elements_table_complete(table, doc, styles_rg, couleurs, premiere=False, se
 
 
 SECTIONS_RAPPORT_GENERAL = [_ptl("engine/reports/_part_007.py:pdf:608:28"), _ptl("engine/reports/_part_007.py:pdf:608:41"), _ptl("engine/reports/_part_007.py:pdf:608:62"), _ptl("engine/reports/_part_007.py:pdf:608:101"), _ptl("engine/reports/_part_007.py:pdf:608:122"),
-                            _ptl("engine/reports/_part_007.py:pdf:609:28"), _ptl("sg.section"), _ptl("engine/reports/_part_007.py:pdf:609:44"), _ptl("engine/reports/_part_007.py:pdf:609:53"), _ptl("engine/reports/_part_007.py:pdf:609:94"), _ptl("engine/reports/_part_007.py:pdf:609:117"), _ptl("rg.syn.section")]
+                            _ptl("engine/reports/_part_007.py:pdf:609:28"), _ptl("sg.section"), _ptl("engine/reports/_part_007.py:pdf:609:44"), _ptl("engine/reports/_part_007.py:pdf:609:53"), _ptl("rg.cc.section_tests"), _ptl("rg.cc.section_probas"), _ptl("engine/reports/_part_007.py:pdf:609:94"), _ptl("engine/reports/_part_007.py:pdf:609:117"), _ptl("rg.syn.section")]
 
 
 # Identifiants des sections du rapport, DANS L'ORDRE de SECTIONS_RAPPORT_GENERAL (libellés) et de _elements_table_complete.
-SECTIONS_RAPPORT_GENERAL_IDS = ("structure", "kpi", "dashboards", "skills", "bi", "statistiques", "groupes", "anova", "factoriel", "series", "geospatial", "synthese")
+SECTIONS_RAPPORT_GENERAL_IDS = ("structure", "kpi", "dashboards", "skills", "bi", "statistiques", "groupes", "anova", "factoriel", "tests", "probabilites", "series", "geospatial", "synthese")
 
 
 def sections_rapport_general():

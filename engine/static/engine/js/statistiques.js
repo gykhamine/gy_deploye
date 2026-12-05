@@ -36,14 +36,16 @@ function toast(msg, err) {
   const t = $("toast"); t.textContent = msg; t.className = err ? "err" : ""; t.style.display = "block";
   clearTimeout(t._t); t._t = setTimeout(() => { t.style.display = "none"; }, 4500);
 }
-async function api(chemin, params) {
+const api = (chemin, params) => GY.avecVides(async choix => {      // valeurs vides : taux au-dessus du seuil -> question à l'utilisateur (vides.js)
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params || {})) if (v !== null && v !== undefined && v !== "") q.set(k, v);
+  if (choix) q.set("vides", choix);
   const res = await fetch(`/api/tables/${C.tableId}/statistiques/${chemin}/?` + q.toString(), {headers: {"Accept": "application/json"}});
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.erreur || (tj("engine/static/engine/js/statistiques.js:36:49") + res.status));
+  if (data.conserve !== undefined) toast(tj(data.conserve ? "rg.cc.conserve" : "rg.cc.non_conserve"), !data.conserve);
   return data;
-}
+});
 const nf = new Intl.NumberFormat((window.I18N_LOCALE||"fr-FR"), {maximumSignificantDigits: 6});
 const fmt = v => (v == null || (typeof v === "number" && !isFinite(v))) ? "—" : (typeof v === "number" ? nf.format(v) : String(v));
 const fmtPct = v => v == null ? "—" : nf.format(Math.round(v * 100) / 100) + " %";
@@ -780,6 +782,74 @@ function carteParQuali(a) {
     v.graphique ? grapheLien(v.graphique) : null))));
   return c;
 }
+// ── DÉTAIL des analyses groupées (AJOUT) : même profondeur que les statistiques individuelles, réutilise carteQuanti / carteQuali ──────
+const repli = (titre, ...contenu) => el("details", {}, el("summary", {class: "sx-note"}, titre), ...contenu.filter(x => x));
+const arrondi1 = x => fmt(Math.round(x * 10) / 10);
+function entetesQuanti(premiere) {
+  return [premiere, tj("sg.col.n"), tj("sg.d.col.manquants"), tj("sg.col.moyenne"), tj("sg.d.col.ic_bas"), tj("sg.d.col.ic_haut"), tj("sg.col.mediane"), tj("sg.col.ecart_type"), tj("sg.d.col.cv"),
+    tj("sg.d.col.min"), "Q1", "Q3", tj("sg.d.col.max"), tj("sg.d.col.iqr"), tj("sg.d.col.asymetrie"), tj("sg.d.col.aplatissement"), tj("sg.d.col.normalite_p"), tj("sg.d.col.aberrantes")];
+}
+function ligneQuanti(nom, v) {
+  if (v.erreur) return [nom, v.n, v.manquants, ...Array(15).fill(null)];
+  return [nom, v.n, v.manquants, v.moyenne, v.ic_moyenne ? v.ic_moyenne[0] : null, v.ic_moyenne ? v.ic_moyenne[1] : null, v.mediane, v.ecart_type, v.cv == null ? null : fmtPct(v.cv),
+    v.min, v.q1, v.q3, v.max, v.iqr, v.asymetrie, v.aplatissement, v.normalite ? fmtP(v.normalite.p) : null, v.aberrantes ? v.aberrantes.n : null];
+}
+function detailContinues(d) {
+  const b = el("div", {class: "sx-graphe"}, sousTitre(tj("sg.d.titre.variables_continues")), el("div", {class: "sx-note"}, tj("sg.d.aide.continues")));
+  b.append(tableau(entetesQuanti(tj("sg.col.variable")), d.variables.map(v => ligneQuanti(v.nom, v))));
+  b.append(repli(tj("sg.d.titre.fiches_variables", {v1: d.variables.length}), ...d.variables.map(v => v.genre === "date" ? null : carteQuanti(v))));
+  return b;
+}
+function detailQualitatives(d) {
+  const b = el("div", {class: "sx-graphe"}, sousTitre(tj("sg.d.titre.variables_qualitatives")), el("div", {class: "sx-note"}, tj("sg.d.aide.qualitatives")));
+  b.append(tableau([tj("sg.col.variable"), tj("sg.col.n"), tj("sg.d.col.manquants"), tj("sg.col.modalites"), tj("sg.d.col.mode"), tj("sg.d.col.entropie_relative"), tj("sg.d.col.gini"), tj("sg.d.col.uniques"), tj("sg.d.col.part_rares")],
+    d.variables.map(v => [v.nom, v.n, v.manquants, v.distincts, (v.modes || []).join(", "), v.entropie_relative, v.gini_simpson, v.denombrement ? v.denombrement.uniques : null, v.denombrement ? fmtPct(v.denombrement.part_rares) : null])));
+  b.append(repli(tj("sg.d.titre.fiches_variables", {v1: d.variables.length}), ...d.variables.map(v => v.erreur ? null : carteQuali(v))));
+  if (d.croisements.length) {
+    b.append(sousTitre(tj("sg.d.titre.croisements", {v1: d.croisements.length})), el("div", {class: "sx-note"}, tj("sg.d.aide.croisements")));
+    for (const c of d.croisements) {
+      const lig = c.effectifs.map(r => r.reduce((x, y) => x + y, 0)), col = c.colonnes.map((_, j) => c.effectifs.reduce((x, r) => x + r[j], 0));
+      const bloc = [el("div", {class: "sx-note"}, tj("sg.d.lien_v", {v1: fmt(Math.round(c.v * 1000) / 1000), v2: fmtP(c.p), v3: fmtP(c.p_ajuste), v4: c.n})),
+        sousTitre(tj("sg.d.titre.effectifs_pct_lignes")),
+        tableau([c.a + " \\ " + c.b, ...c.colonnes, tj("sg.d.col.total")], [...c.lignes.map((l, i) => [l, ...c.effectifs[i].map((e, j) => `${e} (${arrondi1(c.pct_lignes[i][j])} %)`), lig[i]]), [tj("sg.d.col.total"), ...col, c.n]]),
+        sousTitre(tj("sg.d.titre.pct_colonnes")),
+        tableau([c.a + " \\ " + c.b, ...c.colonnes], c.lignes.map((l, i) => [l, ...c.pct_colonnes[i].map(x => arrondi1(x) + " %")])),
+        sousTitre(tj("sg.d.titre.residus")), matriceRect(c.lignes, c.colonnes, c.residus, 4)];
+      const at = liste(c.atypiques.map(k => tj(k.sens === "sur" ? "sg.d.lec.sur" : "sg.d.lec.sous", {v1: k.ligne, v2: k.colonne, v3: k.effectif, v4: fmt(Math.round(k.attendu * 10) / 10), v5: fmt(Math.round(k.residu * 100) / 100)})));
+      if (at) bloc.push(at);
+      if (c.cellules_faibles_pct > 20) bloc.push(el("div", {class: "sx-avert"}, tj("sg.d.avert.attendus", {v1: arrondi1(c.cellules_faibles_pct), v2: fmt(Math.round(c.attendu_min * 100) / 100)})));
+      b.append(repli(`${c.a} × ${c.b}`, ...bloc));
+    }
+  }
+  return b;
+}
+function detailParQuali(d) {
+  const b = el("div", {class: "sx-graphe"}, sousTitre(tj("sg.d.titre.variables_par_groupe", {v1: d.groupe})), el("div", {class: "sx-note"}, tj("sg.d.aide.par_quali")));
+  for (const v of d.variables) {
+    const bloc = [];
+    const l = liste(v.lecture); if (l) bloc.push(l);
+    bloc.push(sousTitre(tj("sg.d.titre.stats_groupes")), tableau(entetesQuanti(tj("sg.col.groupe")), v.groupes.map(g => ligneQuanti(g.nom, g))));
+    if (v.anova) bloc.push(sousTitre(tj("sg.d.titre.anova")), tableau([tj("sg.d.col.source"), tj("sg.d.col.ss"), tj("sg.col.ddl"), tj("sg.d.col.ms"), "F", tj("sg.col.p")],
+      v.anova.map(r => [tj("sg.d.src." + r.source), r.ss, r.ddl, r.ms, r.f, r.p == null ? null : fmtP(r.p)])));
+    if (v.welch) bloc.push(sousTitre(tj("sg.d.titre.welch")), paires([["F (Welch)", v.welch.f], [tj("sg.col.ddl"), fmt(v.welch.ddl[0]) + " ; " + fmt(v.welch.ddl[1])], [tj("sg.col.p"), fmtP(v.welch.p)]]));
+    if (v.comparaisons.length) {
+      bloc.push(sousTitre(tj("sg.d.titre.comparaisons", {v1: v.n_comparaisons})), el("div", {class: "sx-note"}, tj("sg.d.aide.comparaisons")),
+        tableau([tj("sg.d.col.groupe_a"), tj("sg.d.col.groupe_b"), tj("sg.d.col.difference"), tj("sg.d.col.ic95"), "t", tj("sg.col.ddl"), tj("sg.col.p"), tj("sg.col.p_ajuste"), tj("sg.d.col.g_hedges"), tj("sg.col.force"),
+          tj("sg.d.col.superiorite"), tj("sg.d.col.mw_p_ajuste"), tj("sg.d.col.significatif")],
+        v.comparaisons.map(q => [q.a, q.b, q.difference, q.ic ? fmt(q.ic[0]) + " ; " + fmt(q.ic[1]) : null, q.t, q.ddl, fmtP(q.p), fmtP(q.p_ajuste), q.g, q.force, q.superiorite, fmtP(q.mw_p_ajuste), q.significatif ? tj("engine/static/engine/js/statistiques.js:oui") : tj("engine/static/engine/js/statistiques.js:non")])));
+    }
+    bloc.push(repli(tj("sg.d.titre.fiches_groupes", {v1: v.groupes.length}), ...v.groupes.map(g => g.erreur ? null : carteQuanti({...g, nom: v.nom + " · " + g.nom}))));
+    b.append(repli(v.nom, ...bloc));
+  }
+  return b;
+}
+function detailGroupes(a, mode) {
+  const d = a.detail;
+  if (!d) return null;
+  const c = el("div", {}, sousTitre(tj("sg.d.titre.detail")));
+  c.append(mode === "continues" ? detailContinues(d) : mode === "qualitatives" ? detailQualitatives(d) : detailParQuali(d));
+  return c;
+}
 function majGroupes() {
   const mode = $("g-mode").value;
   $("g-par-zone").style.display = mode === "continues_par_quali" ? "" : "none";
@@ -793,7 +863,11 @@ async function lancerGroupes() {
     const d = await api("ensembles", {...parametresCommuns(), mode, colonnes: cols.join(","), par: mode === "continues_par_quali" ? $("g-par").value : ""});
     zone.textContent = "";
     zone.append(...resumeMemoire(d));
-    for (const a of d.analyses) zone.append(mode === "continues" ? carteContinues(a) : mode === "qualitatives" ? carteQualitatives(a) : carteParQuali(a));
+    for (const a of d.analyses) {
+      const k = mode === "continues" ? carteContinues(a) : mode === "qualitatives" ? carteQualitatives(a) : carteParQuali(a);
+      const det = detailGroupes(a, mode); if (det) k.append(det);   // AJOUT : détail complet sous l'analyse existante
+      zone.append(k);
+    }
   } catch (e) { erreur(zone, e); }
 }
 

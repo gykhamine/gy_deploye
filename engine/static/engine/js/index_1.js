@@ -1441,6 +1441,40 @@ function construireStatsColonnes(champs, toutesLignes, tableSlug){
     <div class="grille-stats-colonnes" id="grille-stats-colonnes" data-table="${escapeHtml(tableSlug || "")}" style="display:none">${barreNoire}${cartes}</div>
   </div>`;
 }
+// ── Entités identifiées (analyse exploratoire) : l'ANALYSTE désigne la colonne qui encode les identifiants des entités (consommateur, client…) ; le logiciel ne devine rien.
+// Sur cette colonne : occurrences par entité et nombre RÉEL d'entités (calcul serveur, engine/entites_donnees.py, toutes les lignes). Sans désignation : table ordinaire.
+async function _chargerEntites(table, post){
+  const zone = document.getElementById("zone-entites");
+  if(!zone || !table || !table.id) return;
+  const nb = v => Number(v).toLocaleString(window.I18N_LOCALE || undefined);
+  const T = (k, p) => tj("engine/static/engine/js/index_1.js:ent_" + k, p);
+  try{
+    const url = `/api/tables/${table.id}/entites/`;
+    const rep = post === undefined ? await fetch(url, {headers: {"Accept": "application/json"}})
+      : await fetch(url, {method: "POST", headers: {"X-CSRFToken": getCookie("gy_csrftoken"), "Content-Type": "application/json", "Accept": "application/json"}, body: JSON.stringify({slug: post})});
+    const d = await rep.json().catch(() => ({}));
+    if(!rep.ok){ if(post !== undefined) (window.GY && GY.alerter ? GY.alerter(d.erreur || T("erreur")) : null); return; }
+    if(d.restreint || !document.body.contains(zone)) return;
+    const f = d.colonne, l = (lib, val) => `<div class="ligne-stat"><span>${escapeHtml(lib)}</span><b>${escapeHtml(String(val))}</b></div>`;
+    const options = `<option value="">${escapeHtml(T("choix_aucune"))}</option>` + (d.colonnes || []).map(c => `<option value="${escapeHtml(c.slug)}"${c.slug === d.colonne_choisie ? " selected" : ""}>${escapeHtml(c.nom)}</option>`).join("");
+    const choix = d.peut_choisir ? `<div style="margin-bottom:8px"><label style="font-size:12px;opacity:.8;display:block;margin-bottom:4px">${escapeHtml(T("choix_aide"))}</label><select id="choix-colonne-identifiants" style="max-width:100%">${options}</select></div>` : "";
+    let corps = "";
+    if(f){
+      corps = `<div style="font-weight:600;margin-bottom:8px">${escapeHtml(T("resume", {v1: f.nom, v2: nb(f.lignes_renseignees), v3: nb(f.entites)}))}</div>
+        ${l(T("moyenne"), nb(f.moyenne))}${l(T("mediane"), nb(f.mediane))}${l(T("min_max"), nb(f.minimum) + " / " + nb(f.maximum))}
+        ${l(T("unique"), nb(f.une_seule_ligne))}${l(T("premiere"), nb(f.part_premiere) + " %")}${l(T("dix"), nb(f.part_dix_pourcent) + " %")}
+        ${f.lignes_sans_valeur ? l(T("sans_valeur"), nb(f.lignes_sans_valeur)) : ""}
+        <div style="margin-top:8px;font-weight:600">${escapeHtml(T("tranches"))}</div>${f.tranches.map(t => `<div style="font-size:12px">${escapeHtml(T("tranche", {v1: t.cle, v2: nb(t.entites), v3: nb(t.lignes)}))}</div>`).join("")}
+        <div style="margin-top:8px;font-weight:600">${escapeHtml(T("top"))}</div>${f.top.map(t => `<div style="font-size:12px">${escapeHtml(T("top_ligne", {v1: t.valeur, v2: nb(t.lignes), v3: nb(t.part)}))}</div>`).join("")}`;
+    }else if(d.colonne_choisie){
+      corps = `<div style="font-size:12px;opacity:.8">${escapeHtml(T("vide"))}</div>`;
+    }
+    if(!choix && !corps){ zone.innerHTML = ""; return; }      // lecteur sans colonne désignée : rien à montrer
+    zone.innerHTML = `<div class="carte" id="carte-entites"><div class="stats-colonnes-entete"><span class="titre-stats">${escapeHtml(T("titre"))}</span></div><div style="padding:8px 12px">${choix}${corps}</div></div>`;
+    const sel = document.getElementById("choix-colonne-identifiants");
+    if(sel) sel.addEventListener("change", () => _chargerEntites(table, sel.value));
+  }catch(e){ /* rubrique facultative : jamais d'erreur visible */ }
+}
 // Fenêtre des listes de l'analyse exploratoire. Modes : « vides » (champ vide ou nul), « bas » / « haut » (valeurs aberrantes basses / hautes),
 // « noire » (lignes de la liste noire). Chaque ligne a une CASE À COCHER : cocher puis « Ajouter à la liste noire » écarte les lignes de toutes
 // les analyses SANS les supprimer (la suppression reste possible, séparément). En mode « noire », la même case sert à les remettre dans les analyses.
@@ -1758,6 +1792,7 @@ async function afficherTable(slug, page){
   const _finRech = html.length;   // fin du sous-onglet « Zone de recherche »
 
   html += construireStatsColonnes(champs, data.lignes, slug);
+  html += `<div id="zone-entites"></div>`;      // rubrique « Entités identifiées » (remplie après coup par _chargerEntites)
   const _finStats = html.length;  // fin du sous-onglet « Analyse exploratoire » ; le reste est le « Tableau »
 
   // Tableau de données — pliant lui aussi, mais ouvert par défaut (c'est le
@@ -1916,6 +1951,8 @@ async function afficherTable(slug, page){
   // L'analyse exploratoire a maintenant son propre sous-onglet : ses cartes y sont dépliées d'emblée.
   { const _gs = document.getElementById("grille-stats-colonnes"), _ts = document.getElementById("toggle-stats-colonnes");
     if(_gs){ _gs.style.display = "grid"; if(_ts) _ts.classList.add("ouvert"); } }
+
+  _chargerEntites(table);
 
   const toggleStats = document.getElementById("toggle-stats-colonnes");
   if(toggleStats){
