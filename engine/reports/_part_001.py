@@ -754,6 +754,32 @@ POLICES_DOCUMENT = {
     "times":     ("Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic"),
     "courier":   ("Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique"),
 }
+def _embarquer_helvetica():
+    """Police « Helvetica » de l'entreprise EMBARQUÉE dans le PDF (Liberation Sans, métriques d'Arial/Helvetica) : le gras et l'italique sont alors portés par le
+    fichier PDF lui-même. Les polices standard non embarquées (Helvetica-Bold…) sont remplacées par chaque lecteur selon ses propres polices : certains les
+    affichent en graisse normale. Sans les fichiers (ou si l'enregistrement échoue) : None, et les polices standard restent utilisées comme avant."""
+    try:
+        from pathlib import Path
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+        dossier = Path(__file__).resolve().parent.parent / "static" / "engine" / "vendor" / "pdfjs" / "standard_fonts"
+        voulues = (("GYSans", "LiberationSans-Regular.ttf"), ("GYSans-Bold", "LiberationSans-Bold.ttf"),
+                   ("GYSans-Italic", "LiberationSans-Italic.ttf"), ("GYSans-BoldItalic", "LiberationSans-BoldItalic.ttf"))
+        if not all((dossier / f).is_file() for _n, f in voulues):
+            return None
+        deja = set(pdfmetrics.getRegisteredFontNames())
+        for nom, fichier in voulues:
+            if nom not in deja:
+                pdfmetrics.registerFont(TTFont(nom, str(dossier / fichier)))
+        pdfmetrics.registerFontFamily("GYSans", normal="GYSans", bold="GYSans-Bold", italic="GYSans-Italic", boldItalic="GYSans-BoldItalic")
+        return tuple(n for n, _f in voulues)
+    except Exception:
+        return None
+
+
+_HELVETICA_EMBARQUEE = _embarquer_helvetica()
+if _HELVETICA_EMBARQUEE:
+    POLICES_DOCUMENT["helvetica"] = _HELVETICA_EMBARQUEE
 LIBELLES_POLICES = {"helvetica": tl("engine/reports/_part_001.py:g:598:34"), "times": tl("engine/reports/_part_001.py:g:598:75"), "courier": _ptl("engine/reports/_part_001.py:pdf:755:141")}
 _TRANSLATION_POLICE = {"Helvetica": 0, "Helvetica-Bold": 1, "Helvetica-Oblique": 2, "Helvetica-BoldOblique": 3,
                        "Times-Roman": 0, "Times-Bold": 1, "Times-Italic": 2, "Times-BoldItalic": 3,
