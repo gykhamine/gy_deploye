@@ -136,18 +136,60 @@ function initEchantillon() {
 const LARG = () => { const z = document.getElementById("zone-series"); return Math.max(420, Math.min(1600, (z ? z.clientWidth : 640) - 70)); };
 function cadre(w, h) { return sv("svg", {viewBox: `0 0 ${w} ${h}`, class: "sx-svg", role: "img"}); }
 
+// ── Libellés lisibles : largeur réelle mesurée, retour à la ligne, texte en colonne, info-bulle avec le texte complet ──
+const _mes = (() => { let c = null; return (t, px) => { t = String(t); try { c = c || document.createElement("canvas").getContext("2d"); c.font = px + "px sans-serif"; return c.measureText(t).width * 1.04; } catch (e) { return t.length * px * .6; } }; })();
+function tronque(t, maxW, px) {   // coupe avec « … » seulement si le texte dépasse vraiment la place disponible
+  t = String(t); if (_mes(t, px) <= maxW) return t;
+  let a = 1, b = t.length;
+  while (a < b) { const m = Math.ceil((a + b) / 2); if (_mes(t.slice(0, m) + "…", px) <= maxW) a = m; else b = m - 1; }
+  return t.slice(0, a).trimEnd() + "…";
+}
+function coupe(t, maxW, px, maxL = 2) {   // au plus maxL lignes : coupe aux espaces, puis caractère par caractère pour un mot trop long
+  t = String(t); if (_mes(t, px) <= maxW) return [t];
+  const lignes = []; let cur = "";
+  for (const mot of t.split(/\s+/)) {
+    const essai = cur ? cur + " " + mot : mot;
+    if (_mes(essai, px) <= maxW) { cur = essai; continue; }
+    if (cur) { lignes.push(cur); cur = ""; }
+    let reste = mot;
+    while (_mes(reste, px) > maxW && reste.length > 1) { let k = reste.length - 1; while (k > 1 && _mes(reste.slice(0, k), px) > maxW) k--; lignes.push(reste.slice(0, k)); reste = reste.slice(k); }
+    cur = reste;
+  }
+  if (cur) lignes.push(cur);
+  return lignes.length > maxL ? lignes.slice(0, maxL - 1).concat([tronque(lignes.slice(maxL - 1).join(" "), maxW, px)]) : lignes;
+}
+function margeG(etiqs, px, W) { const m = Math.max(0, ...etiqs.map(e => _mes(e, px))); return Math.round(Math.min(Math.max(m + 14, 70), Math.max(90, W * .34))); }   // marge gauche adaptée au libellé le plus long
+function hauteurLigne(etiqs, px, L) { return Math.max(0, ...etiqs.map(e => _mes(e, px))) > L - 12 ? Math.round(px * 2.3 + 8) : 22; }   // lignes plus hautes si un libellé passe sur deux lignes
+function libG(txt, x, c, maxW, px, fill) {   // libellé à gauche d'une barre horizontale, centré sur c, sur une ou deux lignes
+  const ls = coupe(txt, maxW, px, 2), complet = String(txt), t = sv("text", {x, "text-anchor": "end", fill, "font-size": px});
+  ls.forEach((l, k) => t.append(sv("tspan", {x, y: c + px * .35 + (k - (ls.length - 1) / 2) * px * 1.1}, l)));
+  if (ls.length > 1 || ls[0] !== complet) t.append(sv("title", {}, complet));
+  return t;
+}
+function dispoX(etiq, pas, px = 10) {   // libellés sous les colonnes : à plat s'ils tiennent, sinon en colonne (verticaux)
+  const mx = Math.max(0, ...etiq.map(e => _mes(e, px))), plat = mx <= pas - 4, cap = 130;
+  return {px, plat, cap, B: plat ? 30 : Math.round(Math.min(cap, mx)) + 18, saut: plat ? 1 : Math.max(1, Math.ceil((px + 4) / pas))};
+}
+function etiqX(txt, i, cx, yAxe, d) {   // renvoie le libellé de la colonne i (ou null s'il est sauté faute de place)
+  if (i % d.saut !== 0) return null;
+  txt = String(txt);
+  if (d.plat) return sv("text", {x: cx, y: yAxe + 13, "text-anchor": "middle", fill: gyCouleur("--texte-discret","#999"), "font-size": d.px}, txt);
+  const y0 = yAxe + 7;
+  return sv("text", {x: cx, y: y0, dy: ".35em", transform: `rotate(-90 ${cx} ${y0})`, "text-anchor": "end", fill: gyCouleur("--texte-discret","#999"), "font-size": d.px}, tronque(txt, d.cap, d.px), sv("title", {}, txt));
+}
+
 // Légende : chaque couleur du graphique porte son libellé. entrees = [[couleur, libellé, forme]] (forme : "carre" | "ligne" | "point"), posée sous le tracé ; la hauteur du cadre grandit d'autant.
 function legende(svg, entrees, x0) {
   const vb = svg.getAttribute("viewBox").split(" ").map(Number), W = vb[2], H = vb[3], g0 = x0 == null ? 8 : x0;
   let x = g0, y = H + 4, lignes = 1;
   const liste = entrees.length > 48 ? entrees.slice(0, 47).concat([["#9ca3af", "… +" + (entrees.length - 47), "carre"]]) : entrees;
   liste.forEach(([coul, lib, forme]) => {
-    lib = String(lib);
-    const w = 22 + lib.length * 5.6;
+    lib = String(lib); const complet = lib; lib = tronque(lib, W - 34, 10);
+    const w = 22 + _mes(lib, 10) + 6;
     if (x + w > W - 4 && x > g0) { x = g0; y += 14; lignes++; }
     svg.append(forme === "ligne" ? sv("line", {x1: x, x2: x + 12, y1: y + 5, y2: y + 5, stroke: coul, "stroke-width": 2})
       : forme === "point" ? sv("circle", {cx: x + 5, cy: y + 5, r: 3.4, fill: coul}) : sv("rect", {x, y, width: 10, height: 10, fill: coul, opacity: .9}),
-      sv("text", {x: x + 15, y: y + 9, fill: gyCouleur("--texte-clair", "#d4d4d4"), "font-size": 10}, lib));
+      sv("text", {x: x + 15, y: y + 9, fill: gyCouleur("--texte-clair", "#d4d4d4"), "font-size": 10}, lib, lib !== complet ? sv("title", {}, complet) : null));
     x += w;
   });
   svg.setAttribute("viewBox", `0 0 ${W} ${H + 8 + lignes * 14}`);
@@ -182,47 +224,47 @@ function histogramme(h) {
 function barres(etiq, vals, horizontal) {
   const n = etiq.length, maxi = Math.max(...vals, 1), pal = palette(n);
   if (horizontal) {
-    const ligne = 22, W = LARG(), L = 150, H = n * ligne + 12, svg = cadre(W, H);
+    const W = LARG(), L = margeG(etiq, 11, W), ligne = hauteurLigne(etiq, 11, L), H = n * ligne + 12, svg = cadre(W, H);
     etiq.forEach((e, i) => {
-      const w = vals[i] / maxi * (W - L - 70);
-      svg.append(sv("text", {x: L - 6, y: 8 + i * ligne + 13, "text-anchor": "end", fill: COUL.texte, "font-size": 11}, e.length > 22 ? e.slice(0, 21) + "…" : e),
+      const w = vals[i] / maxi * (W - L - 70), c = 8 + i * ligne + ligne / 2 - 1;
+      svg.append(libG(e, L - 6, c, L - 10, 11, COUL.texte),
         sv("rect", {x: L, y: 8 + i * ligne + 2, width: Math.max(1, w), height: ligne - 6, fill: pal[i], opacity: .85}),
-        sv("text", {x: L + w + 5, y: 8 + i * ligne + 13, fill: gyCouleur("--texte-discret","#999"), "font-size": 10}, fmt(vals[i])));
+        sv("text", {x: L + w + 5, y: c + 4, fill: gyCouleur("--texte-discret","#999"), "font-size": 10}, fmt(vals[i])));
     });
-    legende(svg, etiq.map((e, i) => [pal[i], String(e).slice(0, 24), "carre"]));
+    legende(svg, etiq.map((e, i) => [pal[i], String(e), "carre"]));
     return svg;
   }
-  const W = LARG(), H = 200, L = 46, B = 40, T = 10, svg = cadre(W, H), pas = (W - L - 10) / n;
+  const W = LARG(), L = 46, T = 10, pas = (W - L - 10) / n, dx = dispoX(etiq, pas), B = dx.B, H = 160 + B, svg = cadre(W, H);
   axeY(svg, L, H - B, T, 0, maxi);
   etiq.forEach((e, i) => {
     const h = vals[i] / maxi * (H - B - T);
     svg.append(sv("rect", {x: L + i * pas + pas * .1, y: H - B - h, width: pas * .8, height: h, fill: pal[i], opacity: .85}, sv("title", {}, e + " : " + fmt(vals[i]))));
-    if (n <= 24 || i % Math.ceil(n / 24) === 0) svg.append(sv("text", {x: L + i * pas + pas / 2, y: H - B + 13, "text-anchor": "middle", fill: gyCouleur("--texte-discret","#999"), "font-size": 10}, String(e).slice(0, 8)));
+    svg.append(...[etiqX(e, i, L + i * pas + pas / 2, H - B, dx)].filter(Boolean));
   });
-  legende(svg, etiq.map((e, i) => [pal[i], String(e).slice(0, 24), "carre"]));
+  legende(svg, etiq.map((e, i) => [pal[i], String(e), "carre"]));
   return svg;
 }
 function secteurs(etiq, vals) {   // anneau de répartition (12 parts au plus, légende à droite)
-  const W = 440, H = 210, cx = 105, cy = 105, r = 95, ri = 50, tot = vals.reduce((a, b) => a + b, 0) || 1, svg = cadre(W, H), P = (R, a) => `${cx + R * Math.cos(a)} ${cy + R * Math.sin(a)}`;
-  svg.style.maxWidth = "460px";
+  const lib12 = vals.slice(0, 12).map((v, i) => String(etiq[i]) + " (" + fmt(Math.round(v / (vals.reduce((a, b) => a + b, 0) || 1) * 1000) / 10) + " %)"), W = Math.min(720, Math.max(440, 241 + Math.max(0, ...lib12.map(t => _mes(t, 11))) + 8)), H = 210, cx = 105, cy = 105, r = 95, ri = 50, tot = vals.reduce((a, b) => a + b, 0) || 1, svg = cadre(W, H), P = (R, a) => `${cx + R * Math.cos(a)} ${cy + R * Math.sin(a)}`;
+  svg.style.maxWidth = (W + 20) + "px";
   const pal = palette(Math.min(vals.length, 12));
   let a0 = -Math.PI / 2;
   vals.slice(0, 12).forEach((v, i) => {
     const a1 = a0 + Math.min(v / tot, 0.9999) * 2 * Math.PI, c = pal[i];
     svg.append(sv("path", {d: `M ${P(r, a0)} A ${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${P(r, a1)} L ${P(ri, a1)} A ${ri} ${ri} 0 ${a1 - a0 > Math.PI ? 1 : 0} 0 ${P(ri, a0)} Z`, fill: c}, sv("title", {}, `${etiq[i]} : ${fmt(v)}`)),
-      sv("rect", {x: 225, y: 8 + i * 16, width: 10, height: 10, fill: c}), sv("text", {x: 241, y: 17 + i * 16, fill: COUL.texte, "font-size": 11}, `${String(etiq[i]).slice(0, 20)} (${fmt(Math.round(v / tot * 1000) / 10)} %)`));
+      sv("rect", {x: 225, y: 8 + i * 16, width: 10, height: 10, fill: c}), sv("text", {x: 241, y: 17 + i * 16, fill: COUL.texte, "font-size": 11}, tronque(lib12[i], W - 245, 11), sv("title", {}, lib12[i])));
     a0 = a1;
   });
   return svg;
 }
 function pareto(etiq, vals, cumuls) {   // barres décroissantes + courbe des cumuls (0 à 100 %)
-  const n = etiq.length, W = LARG(), H = 220, L = 46, R = 40, T = 10, B = 40, svg = cadre(W, H), pas = (W - L - R) / n, maxi = Math.max(...vals, 1), y = c => H - B - c / 100 * (H - B - T), pal = palette(n + 1);
+  const n = etiq.length, W = LARG(), L = 46, R = 40, T = 10, pas = (W - L - R) / n, dx = dispoX(etiq, pas), B = dx.B, H = 180 + B, svg = cadre(W, H), maxi = Math.max(...vals, 1), y = c => H - B - c / 100 * (H - B - T), pal = palette(n + 1);
   axeY(svg, L, H - B, T, 0, maxi);
   vals.forEach((v, i) => svg.append(sv("rect", {x: L + i * pas + pas * .1, y: H - B - v / maxi * (H - B - T), width: pas * .8, height: v / maxi * (H - B - T), fill: pal[i], opacity: .85}, sv("title", {}, etiq[i] + " : " + fmt(v))),
-    ...(n <= 24 || i % Math.ceil(n / 24) === 0 ? [sv("text", {x: L + i * pas + pas / 2, y: H - B + 13, "text-anchor": "middle", fill: gyCouleur("--texte-discret","#999"), "font-size": 10}, String(etiq[i]).slice(0, 8))] : [])));
+    ...[etiqX(etiq[i], i, L + i * pas + pas / 2, H - B, dx)].filter(Boolean)));
   svg.append(gyLigneDegrade(cumuls.map((c, i) => [L + i * pas + pas / 2, y(c)]), pal[n], {"stroke-width": 2}));   // cumul = évolution : dégradé du plus sombre au plus clair
   for (const c of [0, 50, 100]) svg.append(sv("text", {x: W - R + 4, y: y(c) + 3, fill: pal[n], "font-size": 10}, c + " %"));
-  legende(svg, etiq.map((e, i) => [pal[i], String(e).slice(0, 24), "carre"]).concat([[pal[n], "Cumul des effectifs (%, axe de droite)", "ligne"]]));
+  legende(svg, etiq.map((e, i) => [pal[i], String(e), "carre"]).concat([[pal[n], "Cumul des effectifs (%, axe de droite)", "ligne"]]));
   return svg;
 }
 function ogive(pts) {   // fonction de répartition empirique : part des valeurs inférieures ou égales à x
@@ -233,23 +275,22 @@ function ogive(pts) {   // fonction de répartition empirique : part des valeurs
   return svg;
 }
 function empilees(lignes, colonnes, eff) {   // barres empilées à 100 % : composition de chaque ligne du tableau croisé
-  const ligne = 22, W = LARG(), L = 150, H = lignes.length * ligne + 34, svg = cadre(W, H), pal = palette(colonnes.length), coul = j => pal[j];
+  const W = LARG(), L = margeG(lignes, 11, W), ligne = hauteurLigne(lignes, 11, L), H = lignes.length * ligne + 12, svg = cadre(W, H), pal = palette(colonnes.length), coul = j => pal[j];
   lignes.forEach((l, i) => {
-    const tot = eff[i].reduce((a, b) => a + b, 0) || 1; let x = L;
-    svg.append(sv("text", {x: L - 6, y: 8 + i * ligne + 13, "text-anchor": "end", fill: COUL.texte, "font-size": 11}, String(l).slice(0, 22)));
+    const tot = eff[i].reduce((a, b) => a + b, 0) || 1, c = 8 + i * ligne + ligne / 2 - 1; let x = L;
+    svg.append(libG(l, L - 6, c, L - 10, 11, COUL.texte));
     eff[i].forEach((e, j) => { const w = e / tot * (W - L - 10); svg.append(sv("rect", {x, y: 8 + i * ligne + 2, width: Math.max(0, w), height: ligne - 6, fill: coul(j)}, sv("title", {}, `${l} / ${colonnes[j]} : ${e} (${fmt(Math.round(e / tot * 1000) / 10)} %)`))); x += w; });
   });
-  colonnes.slice(0, Math.max(1, Math.floor((W - L) / 90))).forEach((c, j) => svg.append(sv("rect", {x: L + j * 90, y: H - 18, width: 9, height: 9, fill: coul(j)}), sv("text", {x: L + j * 90 + 13, y: H - 10, fill: COUL.texte, "font-size": 10}, String(c).slice(0, 10))));
-  return svg;
+  return legende(svg, colonnes.map((c, j) => [coul(j), String(c), "carre"]));   // toutes les colonnes, sur plusieurs lignes si besoin
 }
 function intervalles(gs) {   // un groupe par ligne : étendue (trait), moyenne ± écart-type (barre), moyenne (trait orange), médiane (point)
   gs = gs.filter(g => Number.isFinite(g.min) && Number.isFinite(g.max) && Number.isFinite(g.moyenne));
   const ng = gs.length, pal = palette(4 * ng);   // par groupe : barre ± écart-type (teinte du groupe), étendue, moyenne, médiane : chacun sa couleur
-  const ligne = 26, W = LARG(), L = 150, R = 20, H = gs.length * ligne + 34, svg = cadre(W, H), lo = Math.min(...gs.map(g => g.min)), hi = Math.max(...gs.map(g => g.max)), x = v => L + (v - lo) / ((hi - lo) || 1) * (W - L - R);
+  const W = LARG(), L = margeG(gs.map(g => g.nom), 11, W), ligne = Math.max(26, hauteurLigne(gs.map(g => g.nom), 11, L)), R = 20, H = gs.length * ligne + 34, svg = cadre(W, H), lo = Math.min(...gs.map(g => g.min)), hi = Math.max(...gs.map(g => g.max)), x = v => L + (v - lo) / ((hi - lo) || 1) * (W - L - R);
   axeX(svg, L, W - R, H - 24, lo, hi);
   gs.forEach((g, i) => {
     const y = 12 + i * ligne, sd = g.ecart_type || 0;
-    svg.append(sv("text", {x: L - 6, y: y + 4, "text-anchor": "end", fill: pal[i], "font-size": 11}, String(g.nom).slice(0, 22)), sv("line", {x1: x(g.min), x2: x(g.max), y1: y, y2: y, stroke: pal[ng + i]}),
+    svg.append(libG(g.nom, L - 6, y, L - 10, 11, pal[i]), sv("line", {x1: x(g.min), x2: x(g.max), y1: y, y2: y, stroke: pal[ng + i]}),
       sv("rect", {x: x(g.moyenne - sd), y: y - 7, width: Math.max(1, x(g.moyenne + sd) - x(g.moyenne - sd)), height: 14, fill: pal[i], opacity: .55}), sv("line", {x1: x(g.moyenne), x2: x(g.moyenne), y1: y - 9, y2: y + 9, stroke: pal[2 * ng + i], "stroke-width": 2}),
       ...(Number.isFinite(g.mediane) ? [sv("circle", {cx: x(g.mediane), cy: y, r: 3, fill: pal[3 * ng + i]})] : []));
   });
@@ -257,12 +298,12 @@ function intervalles(gs) {   // un groupe par ligne : étendue (trait), moyenne 
   return svg;
 }
 function observeAttendu(tab) {   // effectifs observés (bleu) et attendus (orange) côte à côte
-  const n = tab.length, W = LARG(), H = 200, L = 46, B = 40, T = 10, svg = cadre(W, H), pas = (W - L - 10) / n, maxi = Math.max(...tab.map(t => Math.max(t.observe, t.attendu)), 1), h = v => v / maxi * (H - B - T), pal = palette(2 * n);
+  const n = tab.length, W = LARG(), L = 46, T = 10, pas = (W - L - 10) / n, dx = dispoX(tab.map(t => t.modalite), pas), B = dx.B, H = 160 + B, svg = cadre(W, H), maxi = Math.max(...tab.map(t => Math.max(t.observe, t.attendu)), 1), h = v => v / maxi * (H - B - T), pal = palette(2 * n);
   axeY(svg, L, H - B, T, 0, maxi);
   tab.forEach((t, i) => {
     svg.append(sv("rect", {x: L + i * pas + pas * .08, y: H - B - h(t.observe), width: pas * .4, height: h(t.observe), fill: pal[i], opacity: .85}, sv("title", {}, tj("engine/static/engine/js/statistiques.js:221:170", {v1: t.modalite, v2: fmt(t.observe)}))),
       sv("rect", {x: L + i * pas + pas * .5, y: H - B - h(t.attendu), width: pas * .4, height: h(t.attendu), fill: pal[n + i], opacity: .85}, sv("title", {}, tj("engine/static/engine/js/statistiques.js:lbl_attendu", {v1: t.modalite, v2: fmt(t.attendu)}))));
-    if (n <= 24 || i % Math.ceil(n / 24) === 0) svg.append(sv("text", {x: L + i * pas + pas / 2, y: H - B + 13, "text-anchor": "middle", fill: gyCouleur("--texte-discret","#999"), "font-size": 10}, String(t.modalite).slice(0, 8)));
+    svg.append(...[etiqX(t.modalite, i, L + i * pas + pas / 2, H - B, dx)].filter(Boolean));
   });
   svg.append(sv("text", {x: W - 150, y: 12, fill: COUL.texte, "font-size": 11}, tj("engine/static/engine/js/statistiques.js:225:82")), sv("text", {x: W - 80, y: 12, fill: COUL.texte, "font-size": 11}, tj("engine/static/engine/js/statistiques.js:lbl_attendu")));
   legende(svg, tab.map((t, i) => [pal[i], t.modalite + " – observé", "carre"]).concat(tab.map((t, i) => [pal[n + i], t.modalite + " – attendu", "carre"])));

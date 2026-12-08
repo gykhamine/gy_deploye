@@ -8,6 +8,10 @@ en mémoire. Un simple avis dit ce qui a été ignoré.
   • PORTÉE « table »   (plusieurs colonnes ensemble) : les lignes ayant au moins un vide parmi les colonnes analysées sont écartées.
     (Si toutes les lignes sont incomplètes, rien n'est écarté et chaque calcul n'ignore que ses propres vides.)
 
+CONVENTION : on ne retire des lignes en amont (memoire(colonnes=…)) que si le calcul exige des lignes alignées (ANOVA, factorielles, tests appariés ou liés).
+Quand chaque calcul sait écarter ses propres vides (descriptives, groupes de variables, échantillons indépendants), on ne passe pas `colonnes` :
+chaque colonne garde toutes ses valeurs renseignées et affiche n (renseignées) et manquants (vides ou nulles).
+
 Textes : i18n (clés « vides.* »). Le paramètre `vides` des anciennes API est accepté mais sans effet.
 """
 from engine.i18n import tf

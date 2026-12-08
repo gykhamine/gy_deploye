@@ -115,13 +115,13 @@ def _reponse(fonction, refusees=()):
 def calculer_descriptives(tables, refs, forces=None, echantillon=None, par=None, vides="garder"):
     """Calcul de la page Statistiques descriptives : UNE seule implémentation, appelée par l'API de la page ET par le rapport général
     (qui reprend le résultat tel quel, sans rien recalculer de son côté — même principe que `calculer_anova`)."""
-    memo = donnees.memoire(tables, echantillon, colonnes=refs + ([par] if par else []), vides=vides)   # lignes à valeur vide rares : retirées, table de calcul par table de calcul
+    memo = donnees.memoire(tables, echantillon)   # aucune ligne retirée en amont : chaque colonne écarte SES vides et les compte (n / manquants), voir valeurs_vides.py
     return donnees.descriptives(memo, refs, forces, par)
 
 
 def calculer_ensembles(tables, mode, refs, forces=None, echantillon=None, par=None, vides="garder"):
     """Analyses groupées de la page Statistiques (onglet « Groupes de variables ») : UNE seule implémentation, reprise telle quelle par le rapport général."""
-    memo = donnees.memoire(tables, echantillon, colonnes=list(refs) + ([par] if par else []), vides=vides)
+    memo = donnees.memoire(tables, echantillon)   # même convention : les analyses groupées écartent elles-mêmes les vides, calcul par calcul
     return donnees.ensembles(memo, mode, list(refs), forces, par)
 
 
@@ -193,6 +193,8 @@ def api_stat_test(request, table_id):
         refs = {role: q.get(role) or None for role in ("a", "b", "groupe", "groupe2")}
         refs["explicatives"] = _liste(q.get("explicatives"))
         colonnes = [r for k in ("a", "b", "groupe", "groupe2") for r in [refs.get(k)] if r] + list(refs["explicatives"][:12])
+        if fiche["cle"] in donnees.INDEPENDANTS[:-1] and not refs["groupe"]:
+            colonnes = []      # échantillons indépendants : un vide dans une colonne ne retire rien à l'autre
         memo = donnees.memoire(tables, _echantillon(q), colonnes=colonnes, vides=_vv.choix_de(q) or "demander") if fiche["roles"] else {"classes": [], "homogene": True, "avertissements": [], "echantillon": None}
         return donnees.tester(memo, fiche["cle"], refs, params, _forces(q.get("types")))
     return _reponse(lambda: conserver(request, table, "test", _faire(), lecture_seule), refusees)
