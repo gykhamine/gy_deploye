@@ -18,7 +18,7 @@ function graphGroupes(groupes) {   // boîtes (min-max, quartiles, médiane) + m
     svg.append(sv("line", {x1: cx - w / 2, y1: Y(g.mediane), x2: cx + w / 2, y2: Y(g.mediane), stroke: cd, "stroke-width": 2}));
     if (g.ic_bas != null) svg.append(sv("line", {x1: cx + w / 2 + 8, y1: Y(g.ic_bas), x2: cx + w / 2 + 8, y2: Y(g.ic_haut), stroke: ci, "stroke-width": 2}));
     svg.append(sv("circle", {cx: cx + w / 2 + 8, cy: Y(g.moyenne), r: 4, fill: cy}));
-    svg.append(sv("text", {x: cx, y: H - M + 14, "text-anchor": "middle", fill: gyCouleur("--texte-clair","#d4d4d4"), "font-size": 11}, g.nom.length > 14 ? g.nom.slice(0, 13) + "…" : g.nom));
+    svg.append(sv("text", {x: cx, y: H - M + 14, "text-anchor": "middle", fill: gyCouleur("--texte-clair","#d4d4d4"), "font-size": 11}, G.ajuste(g.nom, bw - 6, 11), sv("title", {}, g.nom)));
     svg.append(sv("text", {x: cx, y: H - M + 27, "text-anchor": "middle", fill: gyCouleur("--texte-discret","#888"), "font-size": 10}, "n=" + g.n));
   });
   G.legende(svg, groupes.map((g, i) => [pal[n + i], g.nom + " (boîte Q1–Q3)", "carre"]).concat([[pal[0], "Trait fin : minimum → maximum", "ligne"], [pal[2 * n], "Trait épais : médiane", "ligne"], [pal[3 * n], "Barre : intervalle de confiance à 95 % de la moyenne", "ligne"], [pal[4 * n], "Point : moyenne", "point"]]));
@@ -32,14 +32,14 @@ function graphInteraction(c) {   // moyennes par modalité du 1er facteur, une c
   let a = Math.min(...vals), b = Math.max(...vals);
   if (a === b) { a -= 1; b += 1; }
   const X = i => M + (n === 1 ? 0.5 : i / (n - 1)) * (W - 2 * M - 80), Y = v => H - M - (v - a) / (b - a) * (H - 2 * M);
-  c.x.forEach((m, i) => svg.append(sv("text", {x: X(i), y: H - M + 16, "text-anchor": "middle", fill: gyCouleur("--texte-clair","#d4d4d4"), "font-size": 11}, m.length > 12 ? m.slice(0, 11) + "…" : m)));
+  c.x.forEach((m, i) => svg.append(sv("text", {x: X(i), y: H - M + 16, "text-anchor": "middle", fill: gyCouleur("--texte-clair","#d4d4d4"), "font-size": 11}, G.ajuste(m, Math.max(40, (W - 2 * M - 80) / Math.max(1, n - 1) - 6), 11), sv("title", {}, String(m)))));
   for (const t of [a, b]) svg.append(sv("text", {x: M - 4, y: Y(t) + 4, "text-anchor": "end", fill: gyCouleur("--texte-discret","#999"), "font-size": 10}, fmt(t)));
   const pal = gyPaletteSuite(c.series.length);
   c.series.forEach((s, k) => {
     const col = pal[k];
     svg.append(gyLigneDegrade(s.moyennes.map((v, i) => v == null ? null : [X(i), Y(v)]), col, {"stroke-width": 2}));   // moyennes d'une modalité à l'autre = évolution : dégradé de la couleur de la série
     s.moyennes.forEach((v, i) => { if (v != null) svg.append(sv("circle", {cx: X(i), cy: Y(v), r: 3.5, fill: col})); });
-    svg.append(sv("text", {x: W - M - 70, y: M + k * 14, fill: col, "font-size": 11}, "— " + (s.nom.length > 14 ? s.nom.slice(0, 13) + "…" : s.nom)));
+    svg.append(sv("text", {x: W - M - 70, y: M + k * 16, fill: col, "font-size": 11}, G.ajuste("— " + s.nom, M + 66, 11), sv("title", {}, s.nom)));
   });
   return el("div", {class: "sx-graphe"}, sous(tj("engine/static/engine/js/anova.js:42:48", {v1: c.facteur_x, v2: c.facteur_serie})), svg);
 }

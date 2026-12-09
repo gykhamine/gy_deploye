@@ -578,7 +578,7 @@ def _carte_quanti(v, table, largeur, couleurs, st):
             _sure(lambda: _fig_ogive(v["ogive"], largeur), table, out)
     fr = v.get("frequences")
     if fr:
-        out.append(Paragraph(_esc_rg(_tj("382:93") + ", ".join(_fmt_page(m) for m in v.get("modes") or []) + ")"), st["sous"]))
+        out.append(Paragraph(_esc_rg(_tj("382:93") + (", ".join(_fmt_page(m) for m in v.get("modes") or []) or _tj("lbl_aucun_mode")) + ")"), st["sous"]))
         _sure(lambda: _fig_barres([_fmt_page(f.get("valeur")) for f in fr], [f.get("effectif") for f in fr], largeur), table, out)
         out.append(_tableau([_tj("383:15"), _tj("lbl_effectif"), _tj("383:37"), _tj("383:135")], [[f.get("valeur"), f.get("effectif"), _pct_page(f.get("frequence")), _pct_page(f.get("cumul"))] for f in fr], largeur, couleurs, st))
     if v.get("boite"):
@@ -614,7 +614,7 @@ def _carte_quali(v, table, largeur, couleurs, st):
     from reportlab.platypus import KeepTogether
     from reportlab.graphics.shapes import Drawing, Rect
     d = v.get("denombrement") or {}
-    paires = [(_tj("lbl_effectif_n"), v.get("n")), (_tj("404:43"), v.get("manquants")), (_tj("404:80"), v.get("distincts")), ("Mode", ", ".join(str(m) for m in v.get("modes") or [])),
+    paires = [(_tj("lbl_effectif_n"), v.get("n")), (_tj("404:43"), v.get("manquants")), (_tj("404:80"), v.get("distincts")), (_tj("lbl_mode"), ", ".join(str(m) for m in v.get("modes") or []) or _tj("lbl_aucun_mode")),
               (_tj("lbl_entropie_bits"), v.get("entropie")), (_tj("404:179"), v.get("entropie_relative")), (_tj("404:223"), v.get("gini_simpson")), (_tj("404:270"), d.get("uniques")),
               (_tj("404:327"), d.get("rares")), (_tj("404:378"), _pct_page(d.get("part_rares")))]
     if "mediane" in v:

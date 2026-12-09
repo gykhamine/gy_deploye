@@ -72,6 +72,8 @@ function dessinerTables() {
       bloc.append(el("label", {class: "geo-case st-col"},
         el("input", {type: "checkbox", "data-table": t.id, "data-slug": c.slug, onchange: majMemoire}), " " + c.nom, sel));
     }
+    if ((t.identifiants || []).length) bloc.append(el("div", {class: "geo-note"}, el("b", {}, tj("engine/static/engine/js/statistiques.js:ident_section"))),
+      ...t.identifiants.map(c => el("label", {class: "geo-case st-col"}, el("input", {type: "checkbox", "data-ident": t.id, "data-slug": c.slug, onchange: majMemoire}), " " + c.nom)));
     zone.append(bloc);
     if (courante) { entete.firstChild.checked = true; bloc.querySelectorAll("input[data-table]").forEach(i => { i.checked = true; }); }
   }
@@ -81,8 +83,11 @@ function dessinerTables() {
 function colonnesCochees() {
   return Array.from(document.querySelectorAll("#sx-tables input[data-table]:checked")).map(i => i.getAttribute("data-table") + ":" + i.getAttribute("data-slug"));
 }
+function identifiantsCoches() {
+  return Array.from(document.querySelectorAll("#sx-tables input[data-ident]:checked")).map(i => i.getAttribute("data-ident") + ":" + i.getAttribute("data-slug"));
+}
 function tablesRetenues() {
-  const ids = new Set(colonnesCochees().map(r => Number(r.split(":")[0])));
+  const ids = new Set(colonnesCochees().concat(identifiantsCoches()).map(r => Number(r.split(":")[0])));
   ids.add(C.tableId);
   return Array.from(ids);
 }
@@ -134,10 +139,12 @@ function initEchantillon() {
 // ── Graphiques SVG ───────────────────────────────────────────────────────────
 // Largeur des graphiques = largeur libre de la page (le SVG est ensuite mis à l'échelle à 100 % : sidebar masquée ou affichée, rien ne reste figé)
 const LARG = () => { const z = document.getElementById("zone-series"); return Math.max(420, Math.min(1600, (z ? z.clientWidth : 640) - 70)); };
-function cadre(w, h) { return sv("svg", {viewBox: `0 0 ${w} ${h}`, class: "sx-svg", role: "img"}); }
+function cadre(w, h) { _pol = null; return sv("svg", {viewBox: `0 0 ${w} ${h}`, class: "sx-svg", role: "img", "font-family": POLICE()}); }
 
 // ── Libellés lisibles : largeur réelle mesurée, retour à la ligne, texte en colonne, info-bulle avec le texte complet ──
-const _mes = (() => { let c = null; return (t, px) => { t = String(t); try { c = c || document.createElement("canvas").getContext("2d"); c.font = px + "px sans-serif"; return c.measureText(t).width * 1.04; } catch (e) { return t.length * px * .6; } }; })();
+let _pol = null;
+const POLICE = () => _pol || (_pol = getComputedStyle(document.body).fontFamily || "sans-serif");   // police réellement affichée (monospace ou autre) : mesure et dessin utilisent la même
+const _mes = (() => { let c = null; return (t, px) => { t = String(t); try { c = c || document.createElement("canvas").getContext("2d"); c.font = px + "px " + POLICE(); return c.measureText(t).width * 1.04; } catch (e) { return t.length * px * .6; } }; })();
 function tronque(t, maxW, px) {   // coupe avec « … » seulement si le texte dépasse vraiment la place disponible
   t = String(t); if (_mes(t, px) <= maxW) return t;
   let a = 1, b = t.length;
@@ -167,8 +174,8 @@ function libG(txt, x, c, maxW, px, fill) {   // libellé à gauche d'une barre h
   return t;
 }
 function dispoX(etiq, pas, px = 10) {   // libellés sous les colonnes : à plat s'ils tiennent, sinon en colonne (verticaux)
-  const mx = Math.max(0, ...etiq.map(e => _mes(e, px))), plat = mx <= pas - 4, cap = 130;
-  return {px, plat, cap, B: plat ? 30 : Math.round(Math.min(cap, mx)) + 18, saut: plat ? 1 : Math.max(1, Math.ceil((px + 4) / pas))};
+  const mx = Math.max(0, ...etiq.map(e => _mes(e, px))), plat = mx <= pas - 14, cap = 190;
+  return {px, plat, cap, B: plat ? 30 : Math.round(Math.min(cap, mx)) + 18, saut: plat ? 1 : Math.max(1, Math.ceil((px + 10) / pas))};
 }
 function etiqX(txt, i, cx, yAxe, d) {   // renvoie le libellé de la colonne i (ou null s'il est sauté faute de place)
   if (i % d.saut !== 0) return null;
@@ -185,14 +192,14 @@ function legende(svg, entrees, x0) {
   const liste = entrees.length > 48 ? entrees.slice(0, 47).concat([["#9ca3af", "… +" + (entrees.length - 47), "carre"]]) : entrees;
   liste.forEach(([coul, lib, forme]) => {
     lib = String(lib); const complet = lib; lib = tronque(lib, W - 34, 10);
-    const w = 22 + _mes(lib, 10) + 6;
-    if (x + w > W - 4 && x > g0) { x = g0; y += 14; lignes++; }
+    const w = 22 + _mes(lib, 10) + 20;
+    if (x + w > W - 4 && x > g0) { x = g0; y += 18; lignes++; }
     svg.append(forme === "ligne" ? sv("line", {x1: x, x2: x + 12, y1: y + 5, y2: y + 5, stroke: coul, "stroke-width": 2})
       : forme === "point" ? sv("circle", {cx: x + 5, cy: y + 5, r: 3.4, fill: coul}) : sv("rect", {x, y, width: 10, height: 10, fill: coul, opacity: .9}),
       sv("text", {x: x + 15, y: y + 9, fill: gyCouleur("--texte-clair", "#d4d4d4"), "font-size": 10}, lib, lib !== complet ? sv("title", {}, complet) : null));
     x += w;
   });
-  svg.setAttribute("viewBox", `0 0 ${W} ${H + 8 + lignes * 14}`);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H + 8 + lignes * 18}`);
   return svg;
 }
 function axeX(svg, x0, x1, y, lo, hi, n = 5) {
@@ -245,7 +252,7 @@ function barres(etiq, vals, horizontal) {
   return svg;
 }
 function secteurs(etiq, vals) {   // anneau de répartition (12 parts au plus, légende à droite)
-  const lib12 = vals.slice(0, 12).map((v, i) => String(etiq[i]) + " (" + fmt(Math.round(v / (vals.reduce((a, b) => a + b, 0) || 1) * 1000) / 10) + " %)"), W = Math.min(720, Math.max(440, 241 + Math.max(0, ...lib12.map(t => _mes(t, 11))) + 8)), H = 210, cx = 105, cy = 105, r = 95, ri = 50, tot = vals.reduce((a, b) => a + b, 0) || 1, svg = cadre(W, H), P = (R, a) => `${cx + R * Math.cos(a)} ${cy + R * Math.sin(a)}`;
+  const lib12 = vals.slice(0, 12).map((v, i) => String(etiq[i]) + " (" + fmt(Math.round(v / (vals.reduce((a, b) => a + b, 0) || 1) * 1000) / 10) + " %)"), W = Math.min(Math.max(720, LARG()), Math.max(440, 241 + Math.max(0, ...lib12.map(t => _mes(t, 11))) + 8)), H = 210, cx = 105, cy = 105, r = 95, ri = 50, tot = vals.reduce((a, b) => a + b, 0) || 1, svg = cadre(W, H), P = (R, a) => `${cx + R * Math.cos(a)} ${cy + R * Math.sin(a)}`;
   svg.style.maxWidth = (W + 20) + "px";
   const pal = palette(Math.min(vals.length, 12));
   let a0 = -Math.PI / 2;
@@ -471,7 +478,7 @@ function carteQuanti(v) {
   if (v.histogramme) c.append(el("div", {class: "sx-graphe"}, el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:lbl_histogramme")), histogramme(v.histogramme),
     el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:380:36")), tableau([tj("engine/static/engine/js/statistiques.js:lbl_de"), tj("engine/static/engine/js/statistiques.js:lbl_a"), tj("engine/static/engine/js/statistiques.js:lbl_effectif"), tj("engine/static/engine/js/statistiques.js:380:96"), tj("engine/static/engine/js/statistiques.js:380:177")], v.classes.map(k => [k.de, k.a, k.effectif, fmtPct(k.frequence), fmtPct(k.cumul)])),
     el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:381:36")), ogive(v.ogive)));
-  if (v.frequences) c.append(el("div", {class: "sx-graphe"}, el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:382:93") + (v.modes || []).map(fmt).join(", ") + ")"), barres(v.frequences.map(f => fmt(f.valeur)), v.frequences.map(f => f.effectif)),
+  if (v.frequences) c.append(el("div", {class: "sx-graphe"}, el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:382:93") + ((v.modes || []).map(fmt).join(", ") || tj("engine/static/engine/js/statistiques.js:lbl_aucun_mode")) + ")"), barres(v.frequences.map(f => fmt(f.valeur)), v.frequences.map(f => f.effectif)),
     tableau([tj("engine/static/engine/js/statistiques.js:383:15"), tj("engine/static/engine/js/statistiques.js:lbl_effectif"), tj("engine/static/engine/js/statistiques.js:383:37"), tj("engine/static/engine/js/statistiques.js:383:135")], v.frequences.map(f => [f.valeur, f.effectif, fmtPct(f.frequence), fmtPct(f.cumul)]))));
   if (v.boite) c.append(el("div", {class: "sx-graphe"}, el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:384:88", {v1: v.aberrantes.n}) + (v.aberrantes.extremes ? tj("engine/static/engine/js/statistiques.js:384:179", {v1: v.aberrantes.extremes}) : "")), boite(v.boite)));
   if (v.normalite) c.append(el("div", {class: "sx-graphe"}, el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:385:92", {v1: v.normalite.test, v2: fmtP(v.normalite.p), v3: v.normalite.conclusion})), qq(v.normalite.qq)));
@@ -493,7 +500,7 @@ function carteDate(v) {
 function carteQuali(v) {
   const c = carte(v.nom + " ", el("span", {class: "sx-badge"}, GENRES[v.genre] || v.genre), el("small", {class: "sx-note"}, v.table ? "  · " + v.table : ""));
   if (v.erreur) { c.append(el("div", {class: "sx-erreur"}, v.erreur)); return c; }
-  c.append(paires([[tj("engine/static/engine/js/statistiques.js:lbl_effectif_n"), v.n], [tj("engine/static/engine/js/statistiques.js:404:43"), v.manquants], [tj("engine/static/engine/js/statistiques.js:404:80"), v.distincts], ["Mode", (v.modes || []).join(", ")], [tj("engine/static/engine/js/statistiques.js:lbl_entropie_bits"), v.entropie], [tj("engine/static/engine/js/statistiques.js:404:179"), v.entropie_relative], [tj("engine/static/engine/js/statistiques.js:404:223"), v.gini_simpson], [tj("engine/static/engine/js/statistiques.js:404:270"), v.denombrement.uniques], [tj("engine/static/engine/js/statistiques.js:404:327"), v.denombrement.rares], [tj("engine/static/engine/js/statistiques.js:404:378"), fmtPct(v.denombrement.part_rares)],
+  c.append(paires([[tj("engine/static/engine/js/statistiques.js:lbl_effectif_n"), v.n], [tj("engine/static/engine/js/statistiques.js:404:43"), v.manquants], [tj("engine/static/engine/js/statistiques.js:404:80"), v.distincts], [tj("engine/static/engine/js/statistiques.js:lbl_mode"), (v.modes || []).join(", ") || tj("engine/static/engine/js/statistiques.js:lbl_aucun_mode")], [tj("engine/static/engine/js/statistiques.js:lbl_entropie_bits"), v.entropie], [tj("engine/static/engine/js/statistiques.js:404:179"), v.entropie_relative], [tj("engine/static/engine/js/statistiques.js:404:223"), v.gini_simpson], [tj("engine/static/engine/js/statistiques.js:404:270"), v.denombrement.uniques], [tj("engine/static/engine/js/statistiques.js:404:327"), v.denombrement.rares], [tj("engine/static/engine/js/statistiques.js:404:378"), fmtPct(v.denombrement.part_rares)],
     ...(v.mediane !== undefined ? [[tj("engine/static/engine/js/statistiques.js:405:38"), v.mediane], ["1er quartile", v.q1], ["3e quartile", v.q3]] : [])]));
   const l = liste(v.lecture); if (l) c.append(l);
   const ordo = v.genre === "quali_ordinale";
@@ -503,6 +510,21 @@ function carteQuali(v) {
     ...(!ordo && sansAutres && v.tableau.length > 2 ? [el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:411:87")), pareto(mods, effs, v.tableau.map(t => t.cumul))] : []),
     tableau([tj("engine/static/engine/js/statistiques.js:412:15"), tj("engine/static/engine/js/statistiques.js:lbl_effectif"), tj("engine/static/engine/js/statistiques.js:412:39"), "", tj("engine/static/engine/js/statistiques.js:383:135")], (pb => v.tableau.map((t, i) => [t.modalite, t.effectif, fmtPct(t.frequence), barreFrequence(t.frequence, pb[i]), t.cumul == null ? null : fmtPct(t.cumul)]))(palette(v.tableau.length)))));
   if (v.par) c.append(parGroupe(v.par));
+  return c;
+}
+function carteIdentifiant(v) {   // mêmes mesures et mêmes libellés que « Entités identifiées » de l'analyse exploratoire
+  const T = (k, p) => tj("engine/static/engine/js/index_1.js:ent_" + k, p), f = v.fiche;
+  const c = carte((v.nom || v.ref) + " ", el("span", {class: "sx-badge"}, T("titre")), el("small", {class: "sx-note"}, v.table ? "  · " + v.table : ""));
+  if (!f) { c.append(el("div", {class: "sx-erreur"}, v.erreur || T("vide"))); return c; }
+  c.append(el("div", {class: "sx-sous"}, T("resume", {v1: f.nom, v2: fmt(f.lignes_renseignees), v3: fmt(f.entites)})),
+    paires([[T("moyenne"), f.moyenne], [T("mediane"), f.mediane], [T("min_max"), fmt(f.minimum) + " / " + fmt(f.maximum)], [T("unique"), f.une_seule_ligne],
+      [T("premiere"), fmtPct(f.part_premiere)], [T("dix"), fmtPct(f.part_dix_pourcent)], [T("sans_valeur"), f.lignes_sans_valeur]]),
+    el("div", {class: "sx-graphe"}, el("div", {class: "sx-sous"}, T("tranches")), barres(f.tranches.map(x => x.cle), f.tranches.map(x => x.entites)),
+      liste(f.tranches.map(x => T("tranche", {v1: x.cle, v2: fmt(x.entites), v3: fmt(x.lignes)})))),
+    el("div", {class: "sx-graphe"}, el("div", {class: "sx-sous"}, T("seg_titre")),
+      liste(f.segments.map(g => T("seg_ligne", {v1: T("seg_" + g.cle), v2: g.bas, v3: g.haut, v4: fmt(g.entites), v5: fmt(g.part_entites), v6: fmt(g.lignes), v7: fmt(g.part_lignes)})))),
+    el("div", {class: "sx-graphe"}, el("div", {class: "sx-sous"}, T("top")), barres(f.top.map(x => x.valeur), f.top.map(x => x.lignes), true),
+      liste(f.top.map(x => T("top_ligne", {v1: x.valeur, v2: fmt(x.lignes), v3: fmt(x.part)})))));
   return c;
 }
 function parGroupe(p) {
@@ -542,14 +564,15 @@ function matriceCorr(m, titre) {
   return el("div", {class: "sx-defil"}, t);
 }
 async function lancerDescriptives() {
-  const zone = $("d-res"), cols = colonnesCochees();
-  if (!cols.length) { toast(tj("engine/static/engine/js/statistiques.js:454:30"), true); return; }
+  const zone = $("d-res"), cols = colonnesCochees(), idents = identifiantsCoches();
+  if (!cols.length && !idents.length) { toast(tj("engine/static/engine/js/statistiques.js:454:30"), true); return; }
   chargement(zone); _curseur = 0;
   try {
-    const d = await api("descriptives", {...parametresCommuns(), colonnes: cols.join(","), par: $("d-par").value});
+    const d = await api("descriptives", {...parametresCommuns(), colonnes: cols.join(","), identifiants: idents.join(","), par: $("d-par").value});
     zone.textContent = "";
     zone.append(...resumeMemoire(d));
-    if (d.synthese) zone.append(carteSynthese(d.synthese));
+    if (d.synthese && d.variables.length) zone.append(carteSynthese(d.synthese));
+    for (const v of d.identifiants || []) zone.append(carteIdentifiant(v));
     for (const v of d.variables) zone.append(v.genre && v.genre.startsWith("quanti") ? carteQuanti(v) : (v.genre === "date" ? carteDate(v) : v.genre ? carteQuali(v) : carte(v.ref, el("div", {class: "sx-erreur"}, v.erreur || ""))));
     for (const r of d.relations || []) {
       const c = carte(tj("engine/static/engine/js/statistiques.js:liens_entre_variables", {v1: r.table}));
@@ -844,7 +867,7 @@ function detailContinues(d) {
 function detailQualitatives(d) {
   const b = el("div", {class: "sx-graphe"}, sousTitre(tj("sg.d.titre.variables_qualitatives")), el("div", {class: "sx-note"}, tj("sg.d.aide.qualitatives")));
   b.append(tableau([tj("sg.col.variable"), tj("sg.col.n"), tj("sg.d.col.manquants"), tj("sg.col.modalites"), tj("sg.d.col.mode"), tj("sg.d.col.entropie_relative"), tj("sg.d.col.gini"), tj("sg.d.col.uniques"), tj("sg.d.col.part_rares")],
-    d.variables.map(v => [v.nom, v.n, v.manquants, v.distincts, (v.modes || []).join(", "), v.entropie_relative, v.gini_simpson, v.denombrement ? v.denombrement.uniques : null, v.denombrement ? fmtPct(v.denombrement.part_rares) : null])));
+    d.variables.map(v => [v.nom, v.n, v.manquants, v.distincts, (v.modes || []).join(", ") || tj("engine/static/engine/js/statistiques.js:lbl_aucun_mode"), v.entropie_relative, v.gini_simpson, v.denombrement ? v.denombrement.uniques : null, v.denombrement ? fmtPct(v.denombrement.part_rares) : null])));
   b.append(repli(tj("sg.d.titre.fiches_variables", {v1: d.variables.length}), ...d.variables.map(v => v.erreur ? null : carteQuali(v))));
   if (d.croisements.length) {
     b.append(sousTitre(tj("sg.d.titre.croisements", {v1: d.croisements.length})), el("div", {class: "sx-note"}, tj("sg.d.aide.croisements")));

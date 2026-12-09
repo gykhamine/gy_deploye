@@ -18,6 +18,7 @@ import re
 
 import numpy as np
 
+from . import entites_donnees as _ent        # analyse des identifiants : le MÊME calcul que l'analyse exploratoire
 from . import identifiants_analyse as _ident   # matricule / clé d'accès : colonnes de LECTURE (voir ce module)
 from . import statistiques as _s
 from . import statistiques_lois as _l
@@ -61,10 +62,11 @@ def decrire(table) -> dict | None:
                  "famille": "quanti" if c.type_champ in _s.TYPES_QUANTI else "ordinal" if c.type_champ in _s.TYPES_ORDINAL else "quali"}
                 for c in champs if c.type_champ in TYPES_ANALYSABLES]
     colonnes = _tranche(colonnes, _limites()["colonnes"])
+    identifiants = [{"slug": c.slug, "nom": c.nom} for c in champs if str(c.type_champ or "").lower() not in _ent.TYPES_NON_CHOISISSABLES]
     if not colonnes:
         return None
     from .vue_groupe import nom_vue
-    return {"id": table.id, "nom": nom_vue(table), "groupe": bool(table.groupe_id), "signature": _signature(table), "colonnes": colonnes}
+    return {"id": table.id, "nom": nom_vue(table), "groupe": bool(table.groupe_id), "signature": _signature(table), "colonnes": colonnes, "identifiants": identifiants}
 
 
 def tables_disponibles(entreprise) -> list[dict]:
@@ -203,6 +205,9 @@ def variable(memo: dict, ref: str, forces: dict | None = None) -> dict:
         valeurs, nom, type_champ = [ligne.get(slug) for ligne in classe["lignes"]], champ.nom, champ.type_champ
     genre = _s.classer(valeurs, type_champ, (forces or {}).get(ref))
     if genre == "exclue":
+        raison = _s.raison_exclusion(valeurs, type_champ)
+        if raison != "autre":      # raison précise (vide / identifiant / texte libre) ; sinon message général d'origine
+            raise ValueError(tf("rg.exclue." + raison, v1=nom))
         raise ValueError(tf("engine/statistiques_donnees.py:g:168:26", v1=nom))
     return {"nom": nom + (f" ({classe['noms'][0]})" if len(memo["classes"]) > 1 else ""), "genre": genre, "valeurs": valeurs, "ref": ref,
             "ordre": _ordre(champ) if champ is not None and genre == "quali_ordinale" and champ.type_champ == "choix_unique" else None,
@@ -289,6 +294,25 @@ def descriptives(memo: dict, refs: list[str], forces: dict | None = None, par: s
             rel = _s.relations([{"nom": v["nom"], "genre": v["genre"], "valeurs": v["valeurs"]} for v in vs])
             relations.append({"table": vs[0]["table"], **rel})
     return _s.nettoyer({"variables": sortie, "relations": relations, "synthese": _s.synthese(sortie, relations), **resume_memoire(memo)})
+
+
+def analyser_identifiants(memo: dict, refs: list[str]) -> list[dict]:
+    """Occurrences et nombre réel d'entités de chaque colonne d'identifiants cochée, sur la table de calcul (échantillon compris)."""
+    sortie = []
+    for ref in refs:
+        try:
+            tid, slug = _ref(ref)
+        except ValueError as e:
+            sortie.append({"ref": ref, "erreur": str(e)})
+            continue
+        classe = next((c for c in memo["classes"] if tid in c["ids"]), None)
+        champ = classe["champs"].get(slug) if classe else None
+        if champ is None or str(champ.type_champ or "").lower() in _ent.TYPES_NON_CHOISISSABLES:
+            sortie.append({"ref": ref, "erreur": _i18n_t("engine/statistiques_donnees.py:g:164:30")})
+            continue
+        fiche = _ent.analyser_colonne(slug, champ.nom, [ligne.get(slug) for ligne in classe["lignes"]], len(classe["lignes"]))
+        sortie.append({"ref": ref, "nom": champ.nom, "table": ", ".join(classe["noms"]), "fiche": fiche})
+    return sortie
 
 
 # ── Analyses GROUPÉES : plusieurs variables ensemble (voir engine/statistiques_groupes.py) ──────────────────────────────────────────

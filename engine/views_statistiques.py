@@ -4,6 +4,7 @@
   GET  /api/tables/<id>/statistiques/descriptives/             statistiques descriptives complètes, lecture seule. Paramètres :
         tables=<id,id>                   autres tables analysées avec celle-ci (même structure = empilées, sinon séparées)
         colonnes=<id>:<slug>,...         colonnes décrites (l'identifiant de table est obligatoire)
+        identifiants=<id>:<slug>,...     colonnes d'identifiants : occurrences et nombre réel d'entités
         types=<id>:<slug>:<genre>,...    genre forcé (quanti_continue, quanti_discrete, quali_nominale, quali_ordinale) ; sinon reconnu automatiquement
         par=<id>:<slug>                  découpage par les modalités d'une colonne qualitative
         echantillon=aleatoire|systematique|stratifie|premieres, taille=<n>, graine=<n>, remise=0|1, strate=<id>:<slug>
@@ -112,11 +113,14 @@ def _reponse(fonction, refusees=()):
     return JsonResponse(resultat, encoder=_Encodeur)
 
 
-def calculer_descriptives(tables, refs, forces=None, echantillon=None, par=None, vides="garder"):
+def calculer_descriptives(tables, refs, forces=None, echantillon=None, par=None, vides="garder", identifiants=()):
     """Calcul de la page Statistiques descriptives : UNE seule implémentation, appelée par l'API de la page ET par le rapport général
     (qui reprend le résultat tel quel, sans rien recalculer de son côté — même principe que `calculer_anova`)."""
     memo = donnees.memoire(tables, echantillon)   # aucune ligne retirée en amont : chaque colonne écarte SES vides et les compte (n / manquants), voir valeurs_vides.py
-    return donnees.descriptives(memo, refs, forces, par)
+    resultat = donnees.descriptives(memo, refs, forces, par)
+    if identifiants:
+        resultat["identifiants"] = donnees.analyser_identifiants(memo, list(identifiants))
+    return resultat
 
 
 def calculer_ensembles(tables, mode, refs, forces=None, echantillon=None, par=None, vides="garder"):
@@ -152,10 +156,10 @@ def api_stat_descriptives(request, table_id):
     tables, refusees = _tables(request, table, q)
 
     def _faire():
-        refs = _liste(q.get("colonnes"))
-        if not refs:
+        refs, idents = _liste(q.get("colonnes")), _liste(q.get("identifiants"))
+        if not refs and not idents:
             raise ValueError(_i18n_t("engine/views_statistiques.py:g:135:30"))
-        return calculer_descriptives(tables, refs, _forces(q.get("types")), _echantillon(q), q.get("par") or None, _vv.choix_de(q) or "demander")
+        return calculer_descriptives(tables, refs, _forces(q.get("types")), _echantillon(q), q.get("par") or None, _vv.choix_de(q) or "demander", idents)
     return _reponse(_faire, refusees)
 
 

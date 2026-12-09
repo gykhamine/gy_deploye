@@ -101,6 +101,10 @@ G.lancer = async function (chemin, params, dessiner) {
 };
 
 // ── Graphiques SVG ───────────────────────────────────────────────────────────
+// Largeur réelle d'un texte dans la police affichée (monospace ou autre) : sert à toutes les légendes et étiquettes, plus d'estimation au caractère
+G.mes = (() => { let c = null; return (t, px) => { t = String(t); try { c = c || document.createElement("canvas").getContext("2d"); c.font = px + "px " + (getComputedStyle(document.body).fontFamily || "sans-serif"); return c.measureText(t).width * 1.04; } catch (e) { return t.length * px * .62; } }; })();
+// Libellé ajusté à la place réellement disponible (largeur mesurée) : coupé avec « … » seulement s'il dépasse, jamais au nombre de caractères
+G.ajuste = (t, maxW, px) => { t = String(t); if (G.mes(t, px) <= maxW) return t; let a = 1, b = t.length; while (a < b) { const m = Math.ceil((a + b) / 2); if (G.mes(t.slice(0, m) + "…", px) <= maxW) a = m; else b = m - 1; } return t.slice(0, a).trimEnd() + "…"; };
 G.couleur = i => gyCouleurN(i);   // couleur hexadécimale n° i (24 teintes, puis on repart du début)
 // Légende : chaque couleur du graphique porte son libellé. entrees = [[couleur, libellé, forme]] (forme : "carre" | "ligne" | "point"), posée sous le tracé ; la hauteur du cadre grandit d'autant.
 G.legende = function (svg, entrees) {
@@ -109,14 +113,14 @@ G.legende = function (svg, entrees) {
   const liste = entrees.length > 48 ? entrees.slice(0, 47).concat([["#9ca3af", "… +" + (entrees.length - 47), "carre"]]) : entrees;
   liste.forEach(([coul, lib, forme]) => {
     lib = String(lib);
-    const w = 22 + lib.length * 5.6;
-    if (x + w > W - 4 && x > 8) { x = 8; y += 14; lignes++; }
+    const w = 22 + G.mes(lib, 10) + 20;
+    if (x + w > W - 4 && x > 8) { x = 8; y += 18; lignes++; }
     svg.append(forme === "ligne" ? sv("line", {x1: x, x2: x + 12, y1: y + 5, y2: y + 5, stroke: coul, "stroke-width": 2})
       : forme === "point" ? sv("circle", {cx: x + 5, cy: y + 5, r: 3.4, fill: coul}) : sv("rect", {x, y, width: 10, height: 10, fill: coul, opacity: .9}),
       sv("text", {x: x + 15, y: y + 9, fill: gyCouleur("--texte-clair", "#d4d4d4"), "font-size": 10}, lib));
     x += w;
   });
-  svg.setAttribute("viewBox", `0 0 ${W} ${H + 8 + lignes * 14}`);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H + 8 + lignes * 18}`);
   return svg;
 };
 function echelle(vals, marge) { let a = Math.min(...vals), b = Math.max(...vals); if (!isFinite(a)) { a = -1; b = 1; } if (a === b) { a -= 1; b += 1; } const m = (b - a) * (marge == null ? 0.08 : marge); return [a - m, b + m]; }
@@ -149,12 +153,12 @@ G.nuage = function (pts, opts) {
   // même endroit. Chaque étiquette cherche une place libre autour de son point (8 positions, puis décalée avec un trait de rappel) ; si aucune
   // n'est libre elle est masquée (nom au survol). Les étiquettes en gras sont placées d'abord.
   const poses = [];
-  const lw = t => t ? t.length * 0.62 * 12 : 0;
+  const lw = t => t ? G.mes(t, 12) : 0;
   const occupe = [{x: W - M - lw(opts.libX || "") * 0.92, y: H - 23, w: lw(opts.libX || "") * 0.92, h: 13}, {x: M + 4, y: M - 19, w: lw(opts.libY || "") * 0.92, h: 13}];
   const libre = b => b.x >= M && b.x + b.w <= W - M + 20 && b.y >= 4 && b.y + b.h <= H - 4 && !occupe.some(q => b.x < q.x + q.w && b.x + b.w > q.x && b.y < q.y + q.h && b.y + b.h > q.y);
   let masquees = 0;
   etiquettes.sort((a, b) => (b.p.gras ? 1 : 0) - (a.p.gras ? 1 : 0) || a.i - b.i).forEach(({p, c, r}) => {
-    const fs = p.gras ? 12 : 10, w = p.nom.length * 0.62 * fs, h = fs + 2, px = X(p.x), py = Y(p.y), d = r + 3;
+    const fs = p.gras ? 12 : 10, w = G.mes(p.nom, fs), h = fs + 2, px = X(p.x), py = Y(p.y), d = r + 3;
     const essais = [[d, -h / 2], [d, -h - d / 2], [d, d / 2], [-d - w, -h / 2], [-d - w, -h - d / 2], [-d - w, d / 2], [-w / 2, -h - d], [-w / 2, d]];
     for (let k = 1; k <= 3; k++) essais.push([d + 6, -h / 2 - k * (h + 1)], [d + 6, -h / 2 + k * (h + 1)], [-d - 6 - w, -h / 2 - k * (h + 1)], [-d - 6 - w, -h / 2 + k * (h + 1)]);
     const choix = essais.map(([dx, dy], n) => ({x: px + dx, y: py + dy, w, h, loin: n >= 8})).find(libre);

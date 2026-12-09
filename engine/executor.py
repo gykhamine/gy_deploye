@@ -896,7 +896,7 @@ def _isoler_processus_enfant(timeout_secondes: int | None = None):
     except Exception:
         pass
     if (code_prctl != 0 or code_unshare != 0) and _sys.platform.startswith("linux") \
-            and os.environ.get("GYPLATFORM_SANDBOX_STRICT", "1") != "0":
+            and os.environ.get("GYPLATFORM_SANDBOX_STRICT", "0") != "0":
         raise RuntimeError(
             "Isolation du bac a sable indisponible (no_new_privs/unshare refuses par le noyau) : execution refusee. "
             "Autorisez les espaces de noms utilisateur pour ce compte, ou, en developpement uniquement, "

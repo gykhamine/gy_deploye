@@ -70,11 +70,11 @@ def _nombres(valeurs) -> np.ndarray:
 
 def etiquette(v) -> str | None:
     """Libellé d'une modalité (Oui/Non pour un booléen, entier sans « .0 »), None si la valeur est vide."""
-    if v is None or (isinstance(v, str) and not v.strip()):
+    if v is None or (isinstance(v, str) and not v.strip()) or (isinstance(v, float) and v != v):   # None, texte blanc, NaN : vide
         return None
     if isinstance(v, bool):
         return _i18n_t("engine/statistiques.py:g:65:16") if v else _i18n_t("engine/statistiques.py:g:65:32")
-    if isinstance(v, float) and v == int(v) and abs(v) < 1e15:
+    if isinstance(v, float) and math.isfinite(v) and v == int(v) and abs(v) < 1e15:
         return str(int(v))
     return str(v).strip()
 
@@ -147,8 +147,29 @@ def nettoyer(o):
 
 
 # ── Classification des variables ─────────────────────────────────────────────
+def _texte_de_dates(plein) -> bool:
+    """Vrai si au moins 90 % des valeurs textuelles sont des dates écrites avec séparateurs (JJ/MM/AAAA, AAAA-MM-JJ, …) : jamais de simples nombres."""
+    from .series_temporelles import _secondes
+    if not plein:
+        return False
+    ok = 0
+    for v in plein:
+        s = str(v).strip()
+        if isinstance(v, str) and s and not s.isdigit() and any(c in s for c in "/-") and _secondes(s) is not None:
+            ok += 1
+    return ok >= 0.9 * len(plein)
+
+
+def raison_exclusion(valeurs, type_champ: str) -> str:
+    """Pourquoi une colonne est « exclue » : « vide » (aucune valeur) ou « autre »."""
+    plein = [v for v in valeurs if v is not None and not (isinstance(v, str) and not v.strip())]
+    if not plein:
+        return "vide"
+    return "autre"
+
+
 def classer(valeurs, type_champ: str, forcer: str | None = None) -> str:
-    """Genre d'une colonne (clé de GENRES, ou « exclue » : vide, identifiant, texte libre, type non statistique).
+    """Genre d'une colonne (clé de GENRES, ou « exclue » uniquement si la colonne n'a aucune valeur : aucune limite n'est imposée aux autres).
     Entiers avec 30 valeurs distinctes au plus → discrète ; sinon continue. Une note (1-5) est ordinale. Texte : nominal s'il a peu de modalités."""
     plein = [v for v in valeurs if v is not None and not (isinstance(v, str) and not v.strip())]
     if not plein:
@@ -163,20 +184,19 @@ def classer(valeurs, type_champ: str, forcer: str | None = None) -> str:
         return forcer
     if type_champ in TYPES_DATE:      # colonne de dates : répartition par année, mois, jour (decrire_date) ; pas de tests ni de liaisons
         from .series_temporelles import _secondes
-        return "date" if sum(1 for v in plein if _secondes(v) is not None) >= 0.9 * len(plein) else "exclue"
+        return "date" if sum(1 for v in plein if _secondes(v) is not None) >= 0.9 * len(plein) else "quali_nominale"      # dates illisibles : décrites telles quelles, pas écartées
     if type_champ in TYPES_ORDINAL:
         return "quali_ordinale"
     if type_champ in TYPES_QUANTI:
         if len(nums) >= 0.9 * len(plein):
             entiers = all(v == int(v) for v in nums)
             return "quanti_discrete" if entiers and len(set(nums)) <= LIMITES["distincts_discrets"] else "quanti_continue"
-        return "exclue"
+        return "quali_nominale"      # valeurs non numériques dans une colonne numérique : décrites telles quelles, pas écartées
     if type_champ in TYPES_QUALI:
-        etiquettes = {etiquette(v) for v in plein}
-        if type_champ == "texte" and (len(etiquettes) > 50 or (len(plein) > 20 and len(etiquettes) > 0.8 * len(plein))):
-            return "exclue"
-        return "quali_nominale"
-    return "exclue"
+        if type_champ == "texte" and _texte_de_dates(plein):      # texte contenant des dates (ex. date_naissance) : traité en colonne de dates, pas écarté comme identifiant
+            return "date"
+        return "quali_nominale"      # aucune limite imposée : une colonne texte est toujours décrite telle qu'elle est (modalités, effectifs, valeurs uniques, doublons)
+    return "quali_nominale"      # tout autre type (email, url, téléphone, texte long, choix multiple, fichier, image, json, relation, …) : décrit tel quel ; seule une colonne sans aucune valeur est « exclue »
 
 
 def est_quanti(genre):
@@ -247,6 +267,12 @@ def _normalite_sortie(nm, qq):
             "conclusion": td("engine/statistiques.py:g:255:46") if nm[1] >= 0.05 else td("engine/statistiques.py:g:255:102")}
 
 
+def _modes(cpt, ordre):
+    """Valeurs de plus fort effectif ; aucune s'il y a plusieurs valeurs et que toutes ont le même effectif (ex. chacune apparaît une fois : pas de mode)."""
+    maxi = max(cpt.values())
+    return [] if len(cpt) > 1 and all(c == maxi for c in cpt.values()) else [v for v in ordre if cpt[v] == maxi][:10]
+
+
 def _frequences_discretes(valeurs, effectifs, n):
     """(tableau des 200 premières valeurs, modes) d'une variable discrète : une passe par valeur distincte (valeurs arrondies à 10 décimales)."""
     cpt = Counter()
@@ -257,8 +283,7 @@ def _frequences_discretes(valeurs, effectifs, n):
     for v in sorted(cpt):
         cum += cpt[v]
         tab.append({"valeur": v, "effectif": cpt[v], "frequence": cpt[v] / n * 100, "cumul": cum / n * 100})
-    maxi = max(cpt.values())
-    return tab[:200], [v for v in sorted(cpt) if cpt[v] == maxi][:10]
+    return tab[:200], _modes(cpt, sorted(cpt))
 
 
 def _lecture_quanti(asym, cv, moy, med, sd, hors_n, bas, haut):
@@ -415,10 +440,10 @@ def decrire_quali(valeurs, ordinal: bool = False, ordre: list | None = None) -> 
     p = [c / n for c in cpt.values()]
     h = -sum(q * math.log2(q) for q in p)
     maxi = max(cpt.values())
-    sortie.update({"distincts": len(cpt), "tableau": tab, "modes": [m for m in mods if cpt[m] == maxi][:10], "entropie": h,
+    sortie.update({"distincts": len(cpt), "tableau": tab, "modes": _modes(cpt, mods), "entropie": h,
                    "entropie_relative": h / math.log2(len(cpt)) if len(cpt) > 1 else 0.0, "gini_simpson": 1 - sum(q * q for q in p),
                    "denombrement": {"uniques": sum(1 for c in cpt.values() if c == 1), "rares": sum(1 for c in cpt.values() if c / n < 0.05), "part_rares": sum(c for c in cpt.values() if c / n < 0.05) / n * 100}})
-    lecture = [tf("engine/statistiques.py:g:366:16", v1=len(cpt), v2=sortie['modes'][0], v3=_fmt(maxi / n * 100, 3))]
+    lecture = [tf("engine/statistiques.py:g:366:16", v1=len(cpt), v2=sortie['modes'][0], v3=_fmt(maxi / n * 100, 3))] if sortie['modes'] else [tf("engine/statistiques.py:lbl_aucun_mode_lecture", v1=len(cpt))]
     if ordinal:
         acc, med, q1, q3 = 0, None, None, None
         for m in mods:
