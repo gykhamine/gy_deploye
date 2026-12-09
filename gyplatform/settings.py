@@ -246,9 +246,9 @@ def _config_base():
             nom, utilisateur, mdp = unquote(u.path.lstrip("/")), unquote(u.username or ""), unquote(u.password or "")
             hote, port = u.hostname or "localhost", str(u.port or "")
         else:
-            nom, utilisateur = os.environ.get("GYPLATFORM_PG_NOM", "gykhamine"), os.environ.get("GYPLATFORM_PG_UTILISATEUR", "gykhamine")
-            mdp, hote = os.environ.get("GYPLATFORM_PG_MOT_DE_PASSE", "85159512Dieu"), os.environ.get("GYPLATFORM_PG_HOTE", "localhost")
-            port = os.environ.get("GYPLATFORM_PG_PORT", "5432")
+            nom, utilisateur = os.environ.get("GYPLATFORM_PG_NOM", ""), os.environ.get("GYPLATFORM_PG_UTILISATEUR", "")
+            mdp, hote = os.environ.get("GYPLATFORM_PG_MOT_DE_PASSE", ""), os.environ.get("GYPLATFORM_PG_HOTE", "")
+            port = os.environ.get("GYPLATFORM_PG_PORT", "")
         return choix, {"ENGINE": "django.db.backends.postgresql", "NAME": nom, "USER": utilisateur, "PASSWORD": mdp,
                        "HOST": hote, "PORT": port, "CONN_MAX_AGE": 60, "OPTIONS": {}}
     return choix, {
