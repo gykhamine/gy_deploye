@@ -2756,7 +2756,8 @@ body.page-modules .mod-groupe h2{font-size:15px;margin-bottom:10px;color:var(--m
 body.page-modules .mod-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 body.page-modules .mod-carte{display:flex;flex-direction:column;gap:6px;padding:14px 16px;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);text-decoration:none;transition:border-color .15s,background .15s}
 body.page-modules .mod-carte:hover,body.page-modules .mod-carte:focus-visible{border-color:var(--accent);background:var(--hover,var(--panel2,var(--panel)));outline:none}
-body.page-modules .mod-icone{font-size:22px;line-height:1}
+body.page-modules .mod-icone{font-size:22px;line-height:1;color:var(--accent)}
+body.page-modules .mod-icone .gy-ic{margin:0}
 body.page-modules .mod-titre{font-weight:700;font-size:15px;color:var(--accent)}
 body.page-modules .mod-desc{font-size:13px;line-height:1.5;color:var(--muted)}
 

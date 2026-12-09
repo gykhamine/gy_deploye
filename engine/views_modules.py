@@ -21,31 +21,31 @@ from .models import MembreEntreprise, PageOntologie, TableDynamique
 from .views import (_entreprise_courante, _interdit_table_non_exposee, _table_autorisee_agent, _table_permise_client,
                     _table_via_partage, _vue_autorisee)
 
-# (identifiant, pictogramme, vue de VUES_DISPONIBLES, adresse ; {id} = identifiant de la table ouverte, {slug} = son slug)
+# (identifiant, icône du sprite static/engine/icons/modules.svg, vue de VUES_DISPONIBLES, adresse ; {id} = identifiant de la table ouverte, {slug} = son slug)
 GROUPES = [
     ("vues", [
-        ("dashboard", "📊", "dashboard", "/tables/{slug}/?vue=dashboard"),
-        ("donnees", "🗂️", "donnees", "/tables/{slug}/?vue=donnees"),
-        ("documents", "🧾", "documents", "/tables/{slug}/?vue=documents"),
-        ("calcul", "🧮", "calcul", "/tables/{slug}/?vue=calcul"),
+        ("dashboard", "mod-dashboard", "dashboard", "/tables/{slug}/?vue=dashboard"),
+        ("donnees", "mod-donnees", "donnees", "/tables/{slug}/?vue=donnees"),
+        ("documents", "mod-documents", "documents", "/tables/{slug}/?vue=documents"),
+        ("calcul", "mod-calcul", "calcul", "/tables/{slug}/?vue=calcul"),
     ]),
     ("analyse", [
-        ("dashboard_bi", "📈", "dashboard_bi", "/tables/{id}/dashboard-bi/"),
-        ("statistiques", "🧮", "statistiques", "/tables/{id}/statistiques/"),
-        ("anova", "📐", "anova", "/tables/{id}/anova/"),
-        ("analyse_factorielle", "🧭", "analyse_factorielle", "/tables/{id}/analyse-factorielle/"),
-        ("syntheses", "📝", "syntheses", "/tables/{id}/syntheses/"),
-        ("series_temporelles", "📉", "series_temporelles", "/tables/{id}/series-temporelles/"),
-        ("analyse_media", "🎞️", "analyse_media", "/tables/{id}/analyse-media/"),
-        ("geolocalisation", "🌍", "geolocalisation", "/tables/{id}/geolocalisation/"),
+        ("dashboard_bi", "mod-dashboard_bi", "dashboard_bi", "/tables/{id}/dashboard-bi/"),
+        ("statistiques", "mod-statistiques", "statistiques", "/tables/{id}/statistiques/"),
+        ("anova", "mod-anova", "anova", "/tables/{id}/anova/"),
+        ("analyse_factorielle", "mod-analyse_factorielle", "analyse_factorielle", "/tables/{id}/analyse-factorielle/"),
+        ("syntheses", "mod-syntheses", "syntheses", "/tables/{id}/syntheses/"),
+        ("series_temporelles", "mod-series_temporelles", "series_temporelles", "/tables/{id}/series-temporelles/"),
+        ("analyse_media", "mod-analyse_media", "analyse_media", "/tables/{id}/analyse-media/"),
+        ("geolocalisation", "mod-geolocalisation", "geolocalisation", "/tables/{id}/geolocalisation/"),
     ]),
     ("confiance", [
-        ("ontologie", "🕸️", "ontologie", "/ontologie/"),
-        ("blockchain", "⛓️", "blockchain", "/blockchain/?table={id}"),
+        ("ontologie", "mod-ontologie", "ontologie", "/ontologie/"),
+        ("blockchain", "mod-blockchain", "blockchain", "/blockchain/?table={id}"),
     ]),
     ("automatisation", [
-        ("taches", "⏱", "taches", "/taches/"),
-        ("entrainement_ia", "🧠", "ia", "/ia/"),
+        ("taches", "mod-taches", "taches", "/taches/"),
+        ("entrainement_ia", "mod-entrainement_ia", "ia", "/ia/"),
     ]),
 ]
 

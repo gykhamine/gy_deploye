@@ -19,7 +19,7 @@
     <div class="mod-grille">
       {% for m in g.modules %}
       <a class="mod-carte" href="{{ m.url }}" id="module-{{ m.id }}">
-        <span class="mod-icone" aria-hidden="true">{{ m.icone }}</span>
+        <span class="mod-icone" aria-hidden="true"><svg class="gy-ic"><use href="{% static 'engine/icons/modules.svg' %}#{{ m.icone }}"></use></svg></span>
         <span class="mod-titre">{{ m.titre }}</span>
         <span class="mod-desc">{{ m.description }}</span>
       </a>
@@ -31,5 +31,6 @@
   {% endfor %}
 </div>
 {% i18n_js %}
+<script src="{% static 'engine/js/icones.js' %}"></script>
 </body>
 </html>
