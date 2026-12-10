@@ -77,6 +77,10 @@ def predict_mlp(model: Dict[str, Any], X) -> Dict[str, Any]:
     if X.ndim == 1:
         X = X.reshape(1, -1)
 
+    # mêmes entrées standardisées qu'à l'entraînement (absent d'un ancien .gy : valeurs brutes, comme alors)
+    if model.get('x_mean') is not None and model.get('x_std') is not None:
+        X = (X - np.asarray(model['x_mean'], dtype=np.float64).reshape(1, -1)) / np.asarray(model['x_std'], dtype=np.float64).reshape(1, -1)
+
     weights = model['weights']
     biases = model['biases']
     multiclass = model.get('multiclass', False)

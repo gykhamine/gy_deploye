@@ -988,7 +988,7 @@ function majHero(m){
   $("hero-chiffres").innerHTML = ch.map(([b, s]) => `<div class="chiffre"><b>${escapeHtml(b)}</b><span>${s}</span></div>`).join("");
   majTrouve(m);
   const e = $("erreur-modele");
-  if(e){ e.style.display = m.statut === "erreur" && m.erreur ? "" : "none"; e.textContent = m.erreur || ""; }
+  if(e){ e.style.display = m.erreur && (m.statut === "erreur" || (m.metriques && m.metriques.validation_rejetee)) ? "" : "none"; e.textContent = m.erreur || ""; }
 }
 // Encart « ce que le modèle a trouvé » : groupes (nombre, tailles, bruit, silhouette), projection (composantes, information
 // conservée) ou anomalies (nombre, taux, part visée par le réglage).

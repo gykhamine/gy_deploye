@@ -406,6 +406,67 @@ def _signaler_test_automatique(journal, test):
         journal.log(tf("ia.test_auto.surapprentissage", v1=round(test["score_entrainement"] * 100, 1), v2=round(test["score"] * 100, 1)), "warn")
 
 
+def _texte_controle(c, test):
+    """Message traduit d'un contrôle de IA/validation.py (clé `ia.validation.ctrl.<code>`) ; les scores sont mis en forme selon la mesure du test."""
+    acc = (test or {}).get("metrique") == "accuracy"
+    def fmt(x):
+        if not isinstance(x, (int, float)):
+            return "" if x is None else str(x)
+        return f"{round(x * 100, 1)} %" if acc else str(round(x, 3))
+    mesures = c["code"] in ("qualite_test", "surapprentissage", "regression_champion")
+    params = [fmt(p) if mesures else ("" if p is None else str(p)) for p in c.get("params") or []]
+    famille_cle = "nv" if c["statut"] == "non_verifie" else "ctrl"   # « nv » : contrôle impossible à réaliser (≠ contrôle échoué)
+    return tf(f"ia.validation.{famille_cle}.{c['code']}", **{f"v{i + 1}": p for i, p in enumerate(params)})
+
+
+def _valider_avant_promotion(modele_entraine, chemin_tmp, X_ref, test_auto, modele_ia, finetune, T):
+    """Contrôles automatiques (IA/validation.py) AVANT que le modèle remplace celui en service. Ne lève jamais.
+    Rend (décision, résumé stocké dans ModeleIA.metriques[\"validation\"])."""
+    from IA import validation as _val
+    ancien = (modele_ia.metriques or {}).get("test_automatique") if modele_ia.fichier_modele else None
+    forcer = bool((modele_ia.parametres or {}).get("promotion_forcee"))   # parametres[\"promotion_forcee\"] = true : pas de comparaison au modèle en service
+    decision = _val.valider_modele(modele_entraine, X_ref=X_ref, recharger=lambda: T.Trainer.load(chemin_tmp), test_auto=test_auto,
+                                   ancien_test=ancien, finetune=finetune is not None, regression_ignoree=forcer)
+    try:
+        empreinte = _val.empreinte_fichier(chemin_tmp)
+    except OSError:
+        empreinte = None
+    return decision, _val.resume(decision, empreinte)
+
+
+def _signaler_validation(journal, decision, test_auto):
+    """Journal d'entraînement : chaque contrôle bloquant ou non vérifié, puis le verdict de la porte qualité."""
+    from IA import validation as _val
+    for c in decision["controles"]:
+        if c["bloquant"]:
+            journal.log(_texte_controle(c, test_auto), "warn")
+        elif c["statut"] in (_val.AVERTISSEMENT, _val.NON_VERIFIE):
+            journal.log(_texte_controle(c, test_auto), "warn")
+    if decision["verdict"] == _val.VERDICT_VALIDE:
+        journal.log(_i18n_t("ia.validation.valide"), phase="termine")
+    elif decision["verdict"] == _val.VERDICT_NON_VERIFIE:
+        journal.log(_i18n_t("ia.validation.non_verifie"), "warn")
+
+
+def _refuser_modele(modele_ia, journal, decision, resume_validation, chemin_abs, test_auto):
+    """Le modèle n'a pas passé la porte qualité : il n'est PAS mis en service. S'il y en avait déjà un, il reste en place et utilisable ;
+    sinon l'entraînement est en erreur (message = les contrôles échoués)."""
+    raisons = " ".join(_texte_controle(c, test_auto) for c in decision["controles"] if c["bloquant"])
+    message = tf("ia.validation.rejete", v1=raisons)
+    journal.arreter()
+    if modele_ia.fichier_modele and os.path.exists(chemin_abs):
+        journal.log(message, "err", phase="termine")
+        metriques = dict(modele_ia.metriques or {})
+        metriques["validation_rejetee"] = dict(resume_validation, date=timezone.now().isoformat())
+        modele_ia.statut, modele_ia.erreur = "entraine", message
+        modele_ia.metriques = metriques
+        modele_ia.progression = dict(journal.etat)
+        modele_ia.demande_annulation = modele_ia.demande_pause = False
+        modele_ia.save(update_fields=["statut", "erreur", "metriques", "progression", "demande_annulation", "demande_pause", "modifie_le"])
+        return modele_ia
+    raise EntrainementError(message)
+
+
 def _executer_entrainement(modele_ia, journal, finetune=None):
     """Resout le dataset depuis les tables source, caste les hyperparametres,
     impose les contraintes de l'algorithme, entraine via IA.Trainer vers un
@@ -606,19 +667,33 @@ def _executer_entrainement(modele_ia, journal, finetune=None):
             modele_ia.save(update_fields=["statut", "erreur", "demande_annulation", "demande_pause",
                                           "progression", "modifie_le"])
             return modele_ia
+        # Test automatique sur les 20 % jamais vus : le modèle est-il bon ? Sinon, l'algorithme est signalé « pas approprié ».
+        test_auto = None
+        if jeu_test is not None:
+            test_auto = _tester_apres_entrainement(modele_entraine, type_modele, donnees_train[0], donnees_train[1], jeu_test,
+                                                   classification_test, nb_classes_test, texte=bool(supervise_texte and dataset.get("sentences")))
+            test_auto.update(fraction_entrainement=_sep.FRACTION_ENTRAINEMENT, fraction_test=_sep.FRACTION_TEST)
+            _signaler_test_automatique(journal, test_auto)
+        # PORTE QUALITÉ (IA/validation.py) : vérification (poids sains, entrées normalisées, prédictions finies et identiques après
+        # rechargement du .gy) et validation (test sur données jamais vues, pas de régression face au modèle en service). Le modèle
+        # précédent n'est remplacé que si tout passe : on ne met jamais en service un modèle dont la qualité n'est pas prouvée mauvaise.
+        if jeu_test is not None and not (supervise_texte and dataset.get("sentences")):
+            X_ref = jeu_test[0]
+        elif not (supervise_texte and dataset.get("sentences")) and isinstance(X_final, np.ndarray):
+            X_ref = X_final
+        else:
+            X_ref = None
+        decision, resume_validation = _valider_avant_promotion(modele_entraine, chemin_tmp, X_ref, test_auto, modele_ia, finetune, T)
+        _signaler_validation(journal, decision, test_auto)
+        if not decision["accepte"]:
+            _supprimer(chemin_tmp)
+            return _refuser_modele(modele_ia, journal, decision, resume_validation, chemin_abs, test_auto)
         if finetune is not None and os.path.exists(chemin_abs):
             shutil.copyfile(chemin_abs, os.path.join(dossier, f"{slug_fichier}.avant-finetune.gy"))
         os.replace(chemin_tmp, chemin_abs)
     finally:
         _supprimer(chemin_tmp)
 
-    # Test automatique sur les 20 % jamais vus : le modèle est-il bon ? Sinon, l'algorithme est signalé « pas approprié ».
-    test_auto = None
-    if jeu_test is not None:
-        test_auto = _tester_apres_entrainement(modele_entraine, type_modele, donnees_train[0], donnees_train[1], jeu_test,
-                                               classification_test, nb_classes_test, texte=bool(supervise_texte and dataset.get("sentences")))
-        test_auto.update(fraction_entrainement=_sep.FRACTION_ENTRAINEMENT, fraction_test=_sep.FRACTION_TEST)
-        _signaler_test_automatique(journal, test_auto)
     journal.arreter()
     journal.log(tf("engine/ia_integration/_part_003.py:g:393:17", v1=time.time() - t0), phase="termine")
     modele_ia.statut = "entraine"
@@ -628,6 +703,7 @@ def _executer_entrainement(modele_ia, journal, finetune=None):
         "epoques_effectuees": len(trainer.history),
         "derniere_epoque": trainer.history[-1] if trainer.history else None,
     }
+    modele_ia.metriques["validation"] = resume_validation
     if test_auto is not None:
         modele_ia.metriques["test_automatique"] = test_auto
         if test_auto.get("metrique") == "accuracy" and test_auto.get("score") is not None:

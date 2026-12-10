@@ -294,6 +294,8 @@ def predict_image(model, image):
     )
     features = extractor.extract(image)
     feature_vector = features.copy()
+    if model.get('x_mean') is not None and model.get('x_std') is not None:   # mêmes caractéristiques standardisées qu'à l'entraînement
+        features = (np.asarray(features, dtype=np.float64) - np.asarray(model['x_mean'], dtype=np.float64)) / np.asarray(model['x_std'], dtype=np.float64)
 
     # Forward pass multi-couches
     logits = _predict_image_classifier_new(model, features)
@@ -460,6 +462,8 @@ def predict_speech(model, audio_signal):
     )
     features = extractor.extract(audio_signal)
     feature_vector = features.copy()
+    if model.get('x_mean') is not None and model.get('x_std') is not None:   # mêmes caractéristiques standardisées qu'à l'entraînement
+        features = (np.asarray(features, dtype=np.float64).reshape(-1) - np.asarray(model['x_mean'], dtype=np.float64)) / np.asarray(model['x_std'], dtype=np.float64)
 
     x_2d = features.reshape(1, -1)
 

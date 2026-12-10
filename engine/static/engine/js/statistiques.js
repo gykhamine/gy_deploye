@@ -252,7 +252,7 @@ function barres(etiq, vals, horizontal) {
   return svg;
 }
 function secteurs(etiq, vals) {   // anneau de répartition (12 parts au plus, légende à droite)
-  const lib12 = vals.slice(0, 12).map((v, i) => String(etiq[i]) + " (" + fmt(Math.round(v / (vals.reduce((a, b) => a + b, 0) || 1) * 1000) / 10) + " %)"), W = Math.min(Math.max(720, LARG()), Math.max(440, 241 + Math.max(0, ...lib12.map(t => _mes(t, 11))) + 8)), H = 210, cx = 105, cy = 105, r = 95, ri = 50, tot = vals.reduce((a, b) => a + b, 0) || 1, svg = cadre(W, H), P = (R, a) => `${cx + R * Math.cos(a)} ${cy + R * Math.sin(a)}`;
+  const lib12 = vals.slice(0, 12).map((v, i) => String(etiq[i]) + " (" + (p => p > 0 && p < 0.1 ? "< " + fmt(0.1) : fmt(Math.round(p * 10) / 10))(v / (vals.reduce((a, b) => a + b, 0) || 1) * 100) + " %)"), W = Math.min(Math.max(720, LARG()), Math.max(440, 241 + Math.max(0, ...lib12.map(t => _mes(t, 11))) + 8)), H = 210, cx = 105, cy = 105, r = 95, ri = 50, tot = vals.reduce((a, b) => a + b, 0) || 1, svg = cadre(W, H), P = (R, a) => `${cx + R * Math.cos(a)} ${cy + R * Math.sin(a)}`;
   svg.style.maxWidth = (W + 20) + "px";
   const pal = palette(Math.min(vals.length, 12));
   let a0 = -Math.PI / 2;
@@ -468,7 +468,7 @@ function barreFrequence(pct, couleur) { return el("div", {class: "sx-bar"}, el("
 function carteQuanti(v) {
   const c = carte(v.nom + " ", el("span", {class: "sx-badge"}, GENRES[v.genre] || v.genre), el("small", {class: "sx-note"}, v.table ? "  · " + v.table : ""));
   if (v.erreur) { c.append(el("div", {class: "sx-erreur"}, v.erreur)); return c; }
-  c.append(paires([[tj("engine/static/engine/js/statistiques.js:lbl_effectif_n"), v.n], [tj("engine/static/engine/js/statistiques.js:372:43"), v.manquants], [tj("engine/static/engine/js/statistiques.js:372:80"), v.somme], [tj("engine/static/engine/js/statistiques.js:372:100"), v.moyenne], [tj("engine/static/engine/js/statistiques.js:372:124"), v.mediane], [tj("engine/static/engine/js/statistiques.js:372:148"), v.min], [tj("engine/static/engine/js/statistiques.js:372:168"), v.max], [tj("engine/static/engine/js/statistiques.js:372:188"), v.etendue],
+  c.append(paires([[tj("engine/static/engine/js/statistiques.js:lbl_effectif_n"), v.n], [tj("engine/static/engine/js/statistiques.js:372:43"), v.manquants], [tj("engine/static/engine/js/statistiques.js:372:80"), v.somme], [tj("engine/static/engine/js/statistiques.js:372:100"), v.moyenne], [tj("engine/static/engine/js/statistiques.js:372:124"), v.mediane], [tj("engine/static/engine/js/statistiques.js:lbl_mode"), (v.modes || []).map(fmt).join(" ; ") || tj("engine/static/engine/js/statistiques.js:lbl_aucun_mode")], [tj("engine/static/engine/js/statistiques.js:372:148"), v.min], [tj("engine/static/engine/js/statistiques.js:372:168"), v.max], [tj("engine/static/engine/js/statistiques.js:372:188"), v.etendue],
     ["1er quartile", v.q1], ["3e quartile", v.q3], [tj("engine/static/engine/js/statistiques.js:lbl_intervalle_interquartile"), v.iqr], [tj("engine/static/engine/js/statistiques.js:373:91"), v.ecart_type], [tj("engine/static/engine/js/statistiques.js:373:135"), v.variance], [tj("engine/static/engine/js/statistiques.js:373:175"), v.ecart_type_pop],
     [tj("engine/static/engine/js/statistiques.js:374:7"), v.cv == null ? null : fmtPct(v.cv)], [tj("engine/static/engine/js/statistiques.js:374:73"), v.erreur_standard], [tj("engine/static/engine/js/statistiques.js:374:113"), v.asymetrie], [tj("engine/static/engine/js/statistiques.js:lbl_aplatissement"), v.aplatissement],
     [tj("engine/static/engine/js/statistiques.js:375:7"), v.moyenne_geometrique], [tj("engine/static/engine/js/statistiques.js:375:55"), v.moyenne_harmonique], ...Object.entries(v.percentiles || {}).map(([k, x]) => [tj("engine/static/engine/js/statistiques.js:lbl_centile_k", {v1: k}), x]),
@@ -505,8 +505,14 @@ function carteQuali(v) {
   const l = liste(v.lecture); if (l) c.append(l);
   const ordo = v.genre === "quali_ordinale";
   const mods = v.tableau.map(t => t.modalite), effs = v.tableau.map(t => t.effectif), sansAutres = v.tableau.every(t => t.cumul != null);
+  if (v.n > 12 && v.distincts === v.n) {   // chaque valeur n'apparaît qu'une fois : aucun graphique ni regroupement utile
+    c.append(el("p", {class: "sx-note"}, tj("engine/static/engine/js/statistiques.js:lbl_tout_unique", {v1: v.n})),
+      tableau([tj("engine/static/engine/js/statistiques.js:lbl_exemples")], v.tableau.slice(0, 5).map(t => [t.modalite])));
+    if (v.par) c.append(parGroupe(v.par));
+    return c;
+  }
   c.append(el("div", {class: "sx-graphe"}, barres(mods, effs, v.tableau.length > 8 && !ordo),
-    ...(v.tableau.length > 1 ? [el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:410:64")), secteurs(mods.length > 12 ? [...mods.slice(0, 11), tj("engine/static/engine/js/statistiques.js:lbl_autres", {v1: mods.length - 11})] : mods, mods.length > 12 ? [...effs.slice(0, 11), effs.slice(11).reduce((a, b) => a + b, 0)] : effs)] : []),
+    ...(v.tableau.length > 1 ? [el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:410:64")), secteurs(mods.length > 12 ? [...mods.slice(0, 11), tj("engine/static/engine/js/statistiques.js:lbl_autres", {v1: v.distincts - 11})] : mods, mods.length > 12 ? [...effs.slice(0, 11), effs.slice(11).reduce((a, b) => a + b, 0)] : effs)] : []),
     ...(!ordo && sansAutres && v.tableau.length > 2 ? [el("div", {class: "sx-sous"}, tj("engine/static/engine/js/statistiques.js:411:87")), pareto(mods, effs, v.tableau.map(t => t.cumul))] : []),
     tableau([tj("engine/static/engine/js/statistiques.js:412:15"), tj("engine/static/engine/js/statistiques.js:lbl_effectif"), tj("engine/static/engine/js/statistiques.js:412:39"), "", tj("engine/static/engine/js/statistiques.js:383:135")], (pb => v.tableau.map((t, i) => [t.modalite, t.effectif, fmtPct(t.frequence), barreFrequence(t.frequence, pb[i]), t.cumul == null ? null : fmtPct(t.cumul)]))(palette(v.tableau.length)))));
   if (v.par) c.append(parGroupe(v.par));

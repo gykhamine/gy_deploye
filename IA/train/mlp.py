@@ -5,7 +5,8 @@ Architecture : couches denses empilées avec ReLU + sortie sigmoid/softmax.
 Conçu pour données tabulaires : le MLP choisit seul entre classification et
 régression selon la cible (IA/tache_cible.py : classes -> classification,
 valeur continue -> régression ; sortie linéaire, perte MSE, cible
-standardisée dont moyenne et écart-type sont mémorisés dans le modèle).
+standardisée dont moyenne et écart-type sont mémorisés dans le modèle). Les entrées X sont toujours standardisées
+(moyenne et écart-type par colonne mémorisés dans le modèle et réappliqués à l'inférence).
 
 Le forward/backward est délégué à Flax (flax.linen) + optax (SGD) : plus de
 rétropropagation manuelle. Les poids finaux sont extraits du pytree Flax
@@ -193,6 +194,20 @@ def train_mlp(X=None, y=None, hidden_sizes=None, lr=0.01, epochs=500,
 
     # --- Modèle Flax + optimiseur --------------------------------------------
     model_def = _MLPFlax(hidden_sizes=tuple(hidden_sizes), n_out=n_out)
+    # --- Normalisation des entrées (obligatoire pour un réseau de neurones) -----
+    # Standardisation par colonne (moyenne 0, écart-type 1), mémorisée dans le modèle : l'inférence applique la même transformation.
+    # Fine-tuning : on réutilise celle du modèle d'origine (jamais recalculée sur le delta). Un ancien .gy sans normalisation
+    # reste entraîné et prédit sans (ses poids ont été appris sur les valeurs brutes).
+    if init_cfg is not None:
+        x_mean = None if init_cfg.get('x_mean') is None else np.asarray(init_cfg['x_mean'], dtype=np.float64).reshape(1, -1)
+        x_std = None if init_cfg.get('x_std') is None else np.asarray(init_cfg['x_std'], dtype=np.float64).reshape(1, -1)
+    else:
+        x_mean = np.nanmean(X, axis=0, keepdims=True)
+        x_std = np.nanstd(X, axis=0, keepdims=True)
+        x_std = np.where(x_std < 1e-12, 1.0, x_std)
+    if x_mean is not None:
+        X = (X - x_mean) / x_std
+
     key = jax.random.PRNGKey(seed)
     params = model_def.init(key, jnp.zeros((1, n_features), dtype=jnp.float64))['params']
     if init_w is not None:
@@ -238,6 +253,8 @@ def train_mlp(X=None, y=None, hidden_sizes=None, lr=0.01, epochs=500,
             'task': task,
             'y_mean': None if y_mean is None else y_mean.ravel().tolist(),
             'y_std': None if y_std is None else y_std.ravel().tolist(),
+            'x_mean': None if x_mean is None else x_mean.ravel().tolist(),
+            'x_std': None if x_std is None else x_std.ravel().tolist(),
         }
 
     for epoch in range(epochs):
@@ -315,6 +332,8 @@ def train_mlp(X=None, y=None, hidden_sizes=None, lr=0.01, epochs=500,
         'task': task,
         'y_mean': None if y_mean is None else y_mean.ravel().tolist(),
         'y_std': None if y_std is None else y_std.ravel().tolist(),
+        'x_mean': None if x_mean is None else x_mean.ravel().tolist(),
+        'x_std': None if x_std is None else x_std.ravel().tolist(),
         **extra,
     }
 

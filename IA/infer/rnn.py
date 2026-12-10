@@ -75,6 +75,9 @@ def predict_rnn(model: Dict[str, Any], sequence) -> Dict[str, Any]:
         dict: {'probability', 'class', 'confidence', 'hidden_states'}
     """
     sequence = validate_sequence(sequence, "sequence")
+    # mêmes entrées standardisées qu'à l'entraînement (absent d'un ancien .gy : valeurs brutes, comme alors)
+    if model.get('x_mean') is not None and model.get('x_std') is not None:
+        sequence = (sequence - np.asarray(model['x_mean'], dtype=np.float64).reshape(1, -1)) / np.asarray(model['x_std'], dtype=np.float64).reshape(1, -1)
 
     hidden_size = model['hidden_size']
     num_layers = model.get('num_layers', 1)

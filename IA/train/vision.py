@@ -423,6 +423,12 @@ def train_image_classifier(X=None, y=None, num_classes=3, feature_dim=128,
 
     X = np.asarray(X, dtype=np.float64)
     y_int = np.asarray(y, dtype=np.int32)
+    # Normalisation des caractéristiques (échelles très différentes d'une colonne à l'autre) : standardisation par colonne,
+    # mémorisée dans le modèle ; l'inférence applique la même transformation (absente d'un ancien .gy : valeurs brutes, comme alors).
+    x_mean = np.nanmean(X, axis=0)
+    x_std = np.nanstd(X, axis=0)
+    x_std = np.where(x_std < 1e-12, 1.0, x_std)
+    X = (X - x_mean) / x_std
 
     # --- Modèle Flax + optimiseur --------------------------------------------
     model_def = _ImageClassifierNet(hidden_sizes=tuple(layer_sizes), num_classes=num_classes)
@@ -459,6 +465,7 @@ def train_image_classifier(X=None, y=None, num_classes=3, feature_dim=128,
             'feature_dim': feature_dim, 'hidden_dim': hidden_dim,
             'num_classes': num_classes, 'class_names': IMAGE_CLASSES,
             'hidden_layers': hidden_layers,
+            'x_mean': x_mean.tolist(), 'x_std': x_std.tolist(),
         })
         return d
 
@@ -495,6 +502,7 @@ def train_image_classifier(X=None, y=None, num_classes=3, feature_dim=128,
         'feature_dim': feature_dim, 'hidden_dim': hidden_dim,
         'num_classes': num_classes, 'accuracy': accuracy,
         'hidden_layers': hidden_layers, 'class_names': IMAGE_CLASSES,
+        'x_mean': x_mean.tolist(), 'x_std': x_std.tolist(),
     })
 
     header, tensors = serialize_model_dict(model)
@@ -607,6 +615,12 @@ def train_speech_classifier(X=None, y=None, num_classes=3, feature_dim=26,
 
     X = np.asarray(X, dtype=np.float64)
     y_int = np.asarray(y, dtype=np.int32)
+    # Normalisation des caractéristiques (échelles très différentes d'une colonne à l'autre) : standardisation par colonne,
+    # mémorisée dans le modèle ; l'inférence applique la même transformation (absente d'un ancien .gy : valeurs brutes, comme alors).
+    x_mean = np.nanmean(X, axis=0)
+    x_std = np.nanstd(X, axis=0)
+    x_std = np.where(x_std < 1e-12, 1.0, x_std)
+    X = (X - x_mean) / x_std
 
     # --- Initialisation des paramètres (xavier, comme l'ancien moteur) -------
     key = jax.random.PRNGKey(seed)
@@ -676,6 +690,7 @@ def train_speech_classifier(X=None, y=None, num_classes=3, feature_dim=26,
             'num_classes': num_classes, 'class_names': SPEECH_CLASSES,
             'hidden_layers': hidden_layers if hidden_layers is not None else [],
             'num_features': feature_dim,
+            'x_mean': x_mean.tolist(), 'x_std': x_std.tolist(),
         }
         if hidden_layers is None:
             d['W_fc'] = np.asarray(current_params['W_fc'])
@@ -733,6 +748,7 @@ def train_speech_classifier(X=None, y=None, num_classes=3, feature_dim=26,
         'accuracy': accuracy,
         'hidden_layers': hidden_layers if hidden_layers is not None else [],
         'num_features': feature_dim,
+        'x_mean': x_mean.tolist(), 'x_std': x_std.tolist(),
     }
     if hidden_layers is None:
         model['W_fc'] = np.asarray(best_params['W_fc'])

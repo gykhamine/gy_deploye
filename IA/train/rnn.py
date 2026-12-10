@@ -165,6 +165,13 @@ def train_rnn(X=None, y=None, hidden_size=4, lr=0.1, epochs=1000,
     input_size = X.shape[2]
     n_samples = len(X)
 
+    # Normalisation des entrées (obligatoire avec tanh) : standardisation par feature, calculée sur toutes les séquences et tous les
+    # pas de temps, puis mémorisée dans le modèle (l'inférence applique la même transformation).
+    x_mean = np.nanmean(X, axis=(0, 1))
+    x_std = np.nanstd(X, axis=(0, 1))
+    x_std = np.where(x_std < 1e-12, 1.0, x_std)
+    X = (X - x_mean.reshape(1, 1, -1)) / x_std.reshape(1, 1, -1)
+
     # ------------------------------------------------------------------ #
     #  Modèle Flax + optimiseur                                          #
     # ------------------------------------------------------------------ #
@@ -204,6 +211,7 @@ def train_rnn(X=None, y=None, hidden_size=4, lr=0.1, epochs=1000,
             'seq_len': seq_len,
             'input_size': input_size,
             'activations': {'hidden': 'tanh', 'output': 'sigmoid'},
+            'x_mean': x_mean.tolist(), 'x_std': x_std.tolist(),
         }
         d.update(_extract_rnn_params(current_params, num_layers))
         return d
@@ -249,6 +257,7 @@ def train_rnn(X=None, y=None, hidden_size=4, lr=0.1, epochs=1000,
         'input_size': input_size,
         'activations': {'hidden': 'tanh', 'output': 'sigmoid'},
         'accuracy': accuracy,
+        'x_mean': x_mean.tolist(), 'x_std': x_std.tolist(),
     }
     model.update(_extract_rnn_params(params, num_layers))
 

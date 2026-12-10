@@ -32,6 +32,9 @@ def register_model_type(model_type: str, train_fn: Callable,
 def _predict_mlp(weights, config, X):
     """Inférence MLP : forward pass couches denses."""
     X = np.asarray(X, dtype=np.float64)
+    # mêmes entrées standardisées qu'à l'entraînement (absent d'un ancien .gy : valeurs brutes, comme alors)
+    if config.get('x_mean') is not None and config.get('x_std') is not None:
+        X = (X - np.asarray(config['x_mean'], dtype=np.float64).reshape(1, -1)) / np.asarray(config['x_std'], dtype=np.float64).reshape(1, -1)
     # Reconstruction des listes depuis le dict aplati (format .gy)
     n_layers = config['n_layers']
     W_list = [weights[f'W_{i}'] for i in range(n_layers)]
@@ -63,6 +66,9 @@ def _predict_rnn(weights, config, X):
     X = np.asarray(X, dtype=np.float64)
     if X.ndim == 2:
         X = X[np.newaxis, ...]
+    # mêmes entrées standardisées qu'à l'entraînement (absent d'un ancien .gy : valeurs brutes, comme alors)
+    if config.get('x_mean') is not None and config.get('x_std') is not None:
+        X = (X - np.asarray(config['x_mean'], dtype=np.float64).reshape(1, 1, -1)) / np.asarray(config['x_std'], dtype=np.float64).reshape(1, 1, -1)
     hidden_size = config['hidden_size']
     seq_len = config.get('seq_len', X.shape[1])
     num_layers = config.get('num_layers', 1)
@@ -414,6 +420,8 @@ def _predict_image_classifier(weights, config, X):
             feat = np.pad(feat, ((0, 0), (0, input_dim - feat.shape[1])))
         elif feat.shape[1] > input_dim:
             feat = feat[:, :input_dim]
+        if config.get('x_mean') is not None and config.get('x_std') is not None:   # mêmes caractéristiques standardisées qu'à l'entraînement
+            feat = (feat - np.asarray(config['x_mean'], dtype=np.float64).reshape(1, -1)) / np.asarray(config['x_std'], dtype=np.float64).reshape(1, -1)
         a = feat
         for j in range(n_hidden):
             z = a @ weights[f'W_{j}'] + weights[f'b_{j}']
@@ -455,6 +463,8 @@ def _predict_speech_classifier(weights, config, X):
     preds = []
     for i in range(X.shape[0]):
         x_2d = X[i].reshape(1, -1)
+        if config.get('x_mean') is not None and config.get('x_std') is not None:   # mêmes caractéristiques standardisées qu'à l'entraînement
+            x_2d = (x_2d - np.asarray(config['x_mean'], dtype=np.float64).reshape(1, -1)) / np.asarray(config['x_std'], dtype=np.float64).reshape(1, -1)
         if conv_W is not None:
             out_channels = int(conv_W.shape[0])
             out_len = max(1, x_2d.shape[1] - (kernel_size - 1) * dilation)
@@ -517,6 +527,8 @@ def _extract_mlp(result):
         'n_layers': len(m['weights']),
         'task': m.get('task', 'classification'),
     }
+    if m.get('x_mean') is not None:
+        config.update(x_mean=m['x_mean'], x_std=m['x_std'])
     if config['task'] == 'regression':
         config.update(y_mean=m['y_mean'], y_std=m['y_std'],
                       r2=m.get('r2'), rmse=m.get('rmse'))
@@ -535,9 +547,11 @@ def _extract_rnn(result):
             w[f'b_h_{l}'] = m[f'b_h_{l}']
         w['W_hy'] = m['W_hy']
         w['b_y'] = m['b_y']
-    return (w,
-            {'hidden_size': m['hidden_size'], 'seq_len': m['seq_len'],
-             'input_size': m['input_size'], 'num_layers': num_layers})
+    cfg = {'hidden_size': m['hidden_size'], 'seq_len': m['seq_len'],
+           'input_size': m['input_size'], 'num_layers': num_layers}
+    if m.get('x_mean') is not None:
+        cfg.update(x_mean=m['x_mean'], x_std=m['x_std'])
+    return (w, cfg)
 
 def _extract_cnn(result):
     m = result['model']
@@ -675,6 +689,8 @@ def _extract_image_classifier(result):
         config['class_names'] = m['class_names']
     if 'accuracy' in m:
         config['accuracy'] = m['accuracy']
+    if m.get('x_mean') is not None:
+        config.update(x_mean=m['x_mean'], x_std=m['x_std'])
     return (w, config)
 
 
@@ -733,6 +749,8 @@ def _extract_speech_classifier(result):
         'accuracy': m.get('accuracy', 0),
         'num_features': m.get('num_features', 26),
     }
+    if m.get('x_mean') is not None:
+        config.update(x_mean=m['x_mean'], x_std=m['x_std'])
     for ck in ('conv_in_channels', 'conv_out_channels', 'conv_kernel_size', 'conv_dilation'):
         if ck in m:
             config[ck] = m[ck]

@@ -742,8 +742,9 @@ def train_sklearn_ridge(X=None, y=None, alpha=1.0, fit_intercept=True,
     y = np.asarray(y, dtype=np.float64).ravel()
     X_train, X_test, y_train, y_test, split_info = _split_train_test(X, y, seed=seed, classification=False)
 
+    # La pénalité L2 porte sur les coefficients : sans colonnes à la même échelle, elle pénalise selon l'unité de chaque colonne.
     algo = Ridge(alpha=alpha, fit_intercept=fit_intercept)
-    clf, rapport_forme = choisir_forme([("ridge", algo)], X_train, y_train, False, forme=forme, seed=seed, budget_s=BUDGET_S_DEFAUT)
+    clf, rapport_forme = choisir_forme([("scaler", StandardScaler()), ("ridge", algo)], X_train, y_train, False, forme=forme, seed=seed, budget_s=BUDGET_S_DEFAUT)
 
     def _r2_mse(Xs, ys):
         pred = clf.predict(Xs)
@@ -817,8 +818,9 @@ def train_sklearn_lasso(X=None, y=None, alpha=0.1, fit_intercept=True,
     y = np.asarray(y, dtype=np.float64).ravel()
     X_train, X_test, y_train, y_test, split_info = _split_train_test(X, y, seed=seed, classification=False)
 
+    # La pénalité L1 porte sur les coefficients : colonnes standardisées (scaler du pipeline) pour que la sélection de variables soit juste.
     algo = Lasso(alpha=alpha, fit_intercept=fit_intercept, max_iter=max_iter)
-    clf, rapport_forme = choisir_forme([("lasso", algo)], X_train, y_train, False, forme=forme, seed=seed, budget_s=BUDGET_S_DEFAUT)
+    clf, rapport_forme = choisir_forme([("scaler", StandardScaler()), ("lasso", algo)], X_train, y_train, False, forme=forme, seed=seed, budget_s=BUDGET_S_DEFAUT)
 
     def _r2_mse(Xs, ys):
         pred = clf.predict(Xs)

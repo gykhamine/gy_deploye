@@ -155,3 +155,21 @@ Si d'anciens fichiers `media/systeme/entreprises/<id>.sqlite3` existent : sauveg
 
 ## Valeurs vides (politique unique)
 `engine/valeurs_vides.py` : sur les pages d'analyse (statistiques, tests, ANOVA, factorielles, séries), les valeurs vides sont TOUJOURS ignorées automatiquement, sans seuil ni question, sur une transformation virtuelle en mémoire (base et Parquet jamais modifiés). Un avis i18n signale ce qui a été ignoré. Toute nouvelle analyse doit passer par ce module.
+
+## Contrôles automatiques des modèles (MLOps)
+`IA/validation.py` est la porte entre « entraîné » et « mis en service ». Après chaque entraînement (`engine/ia_integration`), le modèle n'est
+promu — il ne remplace le précédent et ne devient utilisable — que s'il passe TOUS les contrôles bloquants :
+
+- **Vérification** : poids finis et non nuls ; entrées normalisées (moyenne / écart-type mémorisés dans le `.gy`, ou `scaler` dans le pipeline
+  sklearn pour SVM, KNN, régression logistique, Ridge, Lasso) ; prédictions finies et déterministes ; le `.gy` rechargé prédit comme le modèle en mémoire.
+- **Validation** : verdict « bon » au test sur les 20 % jamais vus (`IA/separation.py`) ; pas de régression face au modèle déjà en service
+  (champion / challenger, tolérance `TOLERANCE_REGRESSION`) ; le surapprentissage est signalé (bloquant si `BLOQUER_SURAPPRENTISSAGE = True`).
+- Un modèle refusé n'est pas mis en service : l'ancien reste en place (statut « entraîné », message dans `erreur`, détail dans
+  `metriques["validation_rejetee"]`) ; s'il n'y en avait pas, l'entraînement est en erreur. `parametres["promotion_forcee"] = true` désactive
+  seulement la comparaison au modèle en service. Un contrôle impossible (trop peu de lignes de test…) est « non vérifié » : il ne bloque pas
+  mais le modèle n'est pas « validé ». Le résumé est rangé dans `metriques["validation"]` (avec l'empreinte SHA-256 du fichier).
+- **Re-vérification planifiée** : `python manage.py verifier_modeles [--json] [--entreprise N] [--suspendre]` contrôle les modèles en service
+  (fichier, empreinte, chargement, poids, normalisation) ; code de sortie 1 si l'un est défaillant (cron, intégration continue). `--suspendre`
+  passe les modèles défaillants en « erreur » pour qu'ils ne soient plus servis.
+- **Tests** : `python -m unittest IA.tests.test_validation -v` (sans Django ni jax).
+- Les seuils se règlent dans `IA/separation.py` (qualité du test) et `IA/validation.py` (régression, surapprentissage). Textes : `ia.validation.*`, `ia.verif.*`.

@@ -337,6 +337,8 @@ def decrire_quanti(valeurs, discrete: bool = False, confiance: float = 0.95) -> 
     nm = _normalite_dagostino(s)
     if nm:
         sortie["normalite"] = _normalite_sortie(nm, _qq(s))
+    u, c = np.unique(s, return_counts=True)
+    sortie["modes"] = [] if u.size > 1 and c.min() == c.max() else u[c == c.max()][:10].tolist()
     if discrete:
         tab, modes = _frequences_discretes(*np.unique(s, return_counts=True), n)
         sortie.update({"frequences": tab, "modes": modes})
