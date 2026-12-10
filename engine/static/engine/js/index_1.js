@@ -603,10 +603,13 @@ async function _rafraichirTablesUnique(){
     div.prepend(btnRen);
     div.prepend(window.gyBoutonInfoTable(`${icone}${escapeHtml(t.nom)}`, detail));   // ⓘ : nom complet + lignes / colonnes, même quand le nom long les fait disparaître
     div.onclick = () => {
+      if(window.fermerPopupConteneur) window.fermerPopupConteneur();
       modeVue="table"; tableActive=t.slug; afficherTable(t.slug); rafraichirTables();
       if(window.innerWidth <= 768) fermerSidebar();
     };
-    conteneur.appendChild(window.gyRangerEntreeTable(div));   // nom au-dessus, boutons en dessous
+    const noeud = window.gyRangerEntreeTable(div);   // nom au-dessus, boutons en dessous
+    noeud.dataset.gyRecherche = window.gyNorme ? window.gyNorme(t.nom) : String(t.nom).toLowerCase();   // barre de recherche (index_7.js)
+    conteneur.appendChild(noeud);
   }
   if(window.dessinerGroupesConteneurs) await window.dessinerGroupesConteneurs(conteneur, rc.conteneurs);  // groupes (= une table) et conteneurs (index_7.js)
 }
@@ -2948,7 +2951,7 @@ const _TRANSFO_OPERATIONS = [
   ["rogner", tj("engine/static/engine/js/index_1.js:2110:15")], ["espaces", tj("engine/static/engine/js/index_1.js:2110:71")],
   ["prefixe", tj("engine/static/engine/js/index_1.js:2111:16")], ["suffixe", tj("engine/static/engine/js/index_1.js:2111:51")],
   ["cloner", tj("engine/static/engine/js/index_1.js:2112:15")], ["decouper", tj("engine/static/engine/js/index_1.js:2112:84")],
-  ["geocoder", tj("engine/static/engine/js/index_1.js:2113:17")],
+  ["geocoder", tj("engine/static/engine/js/index_1.js:2113:17")], ["formule", tj("engine/static/engine/js/transfo_formule.js:op")],
 ];
 // Mode simple : l'utilisateur choisit une cible en français, le motif (expression régulière) est construit ici ; le serveur ne change pas.
 const _CIBLES = [["texte", tj("engine/static/engine/js/index_1.js:2116:29"), 1], ["entre", tj("engine/static/engine/js/index_1.js:2116:62"), 2], ["avant", tj("engine/static/engine/js/index_1.js:2116:108"), 1], ["apres", tj("engine/static/engine/js/index_1.js:2116:151"), 1],
@@ -3059,6 +3062,7 @@ function ouvrirModalTransformation(table, champ, initial){
         <label style="font-size:12px">${tj("engine/static/engine/js/index_1.js:2215:40")}
           <input id="transfo-texte" type="text" style="${champStyle}" autocomplete="off"></label>
       </div>
+      <div id="transfo-bloc-formule" style="margin-top:10px;display:none"></div>
       <div id="transfo-resume" style="margin-top:12px;font-size:12px;color:var(--muted)">${tj("engine/static/engine/js/index_1.js:2218:91")}</div>
       <div id="transfo-apercu" style="margin-top:6px;max-height:200px;overflow:auto"></div>
       <div id="transfo-historique" style="margin-top:12px"></div>
@@ -3087,11 +3091,14 @@ function ouvrirModalTransformation(table, champ, initial){
     groupe: sm ? sm.groupe : parseInt(el("transfo-groupe").value, 10) || 0,
     si_absent: el("transfo-si-absent").value, texte: el("transfo-texte").value,
     mode: el("transfo-operation").value, dernier: el("transfo-dernier").checked,
+    ...(el("transfo-operation").value === "formule" ? blocFormule.lire() : {}),
   }; };
+  const blocFormule = GYFormule.monter(el("transfo-bloc-formule"), {colonnes: table.champs, slug: champ.slug, type: champ.type_champ, changer: () => planifierApercu()});
   const urlOp = (op) => `${urlBase}/${_opDerive(op) ? "deriver" : "transformer"}/`;
   const besoinMotif = (op) => ["remplacer", "supprimer", "extraire", "decouper"].includes(op);
   const adapterFormulaire = () => {
     const op = el("transfo-operation").value;
+    el("transfo-bloc-formule").style.display = op === "formule" ? "" : "none";
     el("transfo-bloc-motif").style.display = besoinMotif(op) ? "" : "none";
     el("transfo-bloc-remplacement").style.display = op === "remplacer" ? "" : "none";
     el("transfo-bloc-fusion").style.display = op === "fusionner" ? "" : "none";
@@ -3120,7 +3127,7 @@ function ouvrirModalTransformation(table, champ, initial){
       el("transfo-resume").textContent = tj("engine/static/engine/js/index_1.js:2273:43");
       apercuValide = true; el("transfo-appliquer").disabled = false; return;
     }
-    const incomplet = (besoinMotif(op) && !p.motif) || ((op === "prefixe" || op === "suffixe") && !p.texte) || (op === "fusionner" && (!p.termes.length || !p.remplacement.trim()));
+    const incomplet = (op === "formule" && !p.formule) || (besoinMotif(op) && !p.motif) || ((op === "prefixe" || op === "suffixe") && !p.texte) || (op === "fusionner" && (!p.termes.length || !p.remplacement.trim()));
     apercuValide = false; el("transfo-appliquer").disabled = true;
     if(incomplet){ el("transfo-resume").textContent = tj("engine/static/engine/js/index_1.js:2278:56"); el("transfo-apercu").innerHTML = ""; return; }
     try {
@@ -3130,6 +3137,7 @@ function ouvrirModalTransformation(table, champ, initial){
       if(mon !== numeroApercu) return;   // une frappe plus récente a relancé l'aperçu
       if(!r.ok){ el("transfo-resume").innerHTML = `<span style="color:var(--texte-erreur,#ff8a80)">${escapeHtml(d.erreur || tj("engine/static/engine/js/index_1.js:2284:106"))}</span>`; el("transfo-apercu").innerHTML = ""; return; }
       const notes = [];
+      if(d.converti_en_decimal) notes.push(tj("engine/static/engine/js/transfo_formule.js:converti"));
       if(d.vides_ignorees) notes.push(tj("engine/static/engine/js/index_1.js:2286:40", {v1: d.vides_ignorees}));
       if(d.non_concernees) notes.push(`${tj("engine/static/engine/js/index_1.js:2577:40", {v1: d.non_concernees})}`);
       if(d.refusees_par_le_type) notes.push(tj("engine/static/engine/js/index_1.js:2287:46", {v1: d.refusees_par_le_type}));

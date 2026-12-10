@@ -191,7 +191,9 @@ class _TableFiltree:
     - modifiee : maj_le > debut du dernier entrainement (maj_le est rafraichi a
       chaque edition de cellule, cf. apps.toucher_maj_ligne_sur_valeur)."""
 
-    def __init__(self, table, id_min=None, depuis=None, maj_depuis=None, ids_exclus=None, plage=None):
+    def __init__(self, table, id_min=None, depuis=None, maj_depuis=None, ids_exclus=None, plage=None, transformations=None, entreprise_id=None):
+        # Feature engineering : transformations virtuelles rejouées à la lecture (voir engine/formule_transfo.py).
+        self._transformations, self._entreprise_transfo = list(transformations or ()), entreprise_id
         self._table, self._id_min, self._depuis, self._maj_depuis = table, id_min, depuis, maj_depuis
         # Plage de positions (debut, fin) 1-based, bornes incluses, dans l'ordre de enregistrements_groupe ; None = tout.
         self._plage = plage
@@ -252,7 +254,8 @@ def _tables_delta(modele_ia, tables=None):
     return [
         _TableFiltree(t, jalon.get(str(t.pk)),
                       None if str(t.pk) in jalon else modele_ia.entraine_le, maj,
-                      ids_exclus=_ids_lignes_exclues(modele_ia, t))
+                      ids_exclus=_ids_lignes_exclues(modele_ia, t),
+                      transformations=_transformations_fe(modele_ia, t), entreprise_id=modele_ia.entreprise_id)
         for t in (modele_ia.tables_source.all() if tables is None else tables)]
 
 
@@ -260,6 +263,73 @@ def _ids_lignes_exclues(modele_ia, table):
     """Ids des lignes retirees par l'utilisateur (feature engineering) pour une table source."""
     from .. import ia_features
     return ia_features.ids_exclus(modele_ia, table.pk)
+
+
+def _decouper_avant_transformations(modele_ia, tables, finetune, avec_cible, journal):
+    """(tables, positions de test, nombre de lignes, découpe à mémoriser). Chaque vue de table reçoit les lignes qui ne doivent RIEN
+    apprendre aux transformations : les 20 % de test et, à l'entraînement initial, les lignes hors de la plage choisie. En fine-tuning,
+    les transformations rejouent la référence d'ajustement FIGÉE du modèle d'origine (à défaut : ses lignes d'origine, hors test).
+    La découpe à mémoriser ({"test", "references"}) n'est enregistrée qu'à l'acceptation du modèle (formule_transfo.enregistrer_decoupe).
+    Sans cible (groupes, « une table = une classe »…) : rien ne change."""
+    from .. import formule_transfo as ft
+    from ..models import JournalTransformationColonne
+    if not avec_cible or not tables or not ft.cibles_de(modele_ia):
+        return tables, None, None, None
+    vues = [t if isinstance(t, _TableFiltree) else _TableFiltree(t, entreprise_id=modele_ia.entreprise_id) for t in tables]
+    try:
+        ft.refuser_formule_sur_cible(modele_ia, [s for v in vues for s in v._transformations])
+    except ValueError as exc:
+        raise DatasetError(str(exc))
+    ids = [list(v.enregistrements_groupe.values_list("id", flat=True)) for v in vues]
+    positions = ft.positions_test(modele_ia, vues[0]._table, ids[0])
+    a_memoriser = None if finetune else {"test": {}, "references": {}}
+    for vue, liste in zip(vues, ids):
+        test = {liste[i] for i in positions if i < len(liste)}
+        tous = set(vue._table.enregistrements_groupe.values_list("id", flat=True))
+        if finetune:
+            reference = ft.lire_reference(modele_ia, vue.pk, vue._transformations) if vue._transformations else None
+            if reference is not None:
+                vue._reference_ajustement = reference
+            else:   # modèle d'avant la référence figée : ni ses 20 %, ni les lignes arrivées depuis
+                jalon = (modele_ia.jalon_lignes or {}).get(str(vue.pk)) or 0
+                vue._hors_ajustement = frozenset(test | ft.ids_test_appris(modele_ia, vue.pk) | {i for i in tous if i > jalon})
+        else:
+            vue._hors_ajustement = frozenset(test | (tous - set(liste)))      # test + lignes hors plage
+            a_memoriser["test"][str(vue.pk)] = sorted(test)
+            reference = ft.reference_ajustement(vue._table, vue._transformations, set(liste) - test - set(vue._ids_exclus or ()))
+            if reference is not None:
+                a_memoriser["references"][str(vue.pk)] = reference
+        # La vraie table déjà transformée par formule avant la découpe : le biais est dans les données, on le signale.
+        for j in JournalTransformationColonne.objects.filter(table=vue._table, annule=False, genre="valeurs").select_related("champ"):
+            if (j.operation or {}).get("operation") == "formule":
+                journal.log(tf("engine/formule_transfo.py:table_deja", v1=j.champ.nom), "warn")
+    return vues, positions, len(ids[0]), a_memoriser
+
+
+def _indices_test_dataset(dataset, n, positions, n_brut, journal):
+    """Positions de test dans le jeu résolu (n lignes), reprises de la découpe BRUTE. Si le jeu a écarté des lignes (texte vide, cible
+    absente…), `dataset["lignes"]` donne la position brute de chaque ligne gardée. Jeu non réalignable : redécoupe signalée."""
+    if positions is None:
+        return None
+    lignes = dataset.get("lignes")
+    if lignes is not None and len(lignes) == n:
+        test = set(positions)
+        return [k for k, p in enumerate(lignes) if p in test]
+    if n == n_brut:
+        return positions
+    journal.log(tf("engine/formule_transfo.py:redecoupe", v1=n_brut, v2=n), "warn")
+    return None
+
+
+def _signaler_approximations(journal, tables):
+    for vue in tables or ():
+        for slug, nb in (getattr(vue, "__dict__", {}).get("_approximations") or {}).items():
+            journal.log(tf("engine/formule_transfo.py:approximees", v1=slug, v2=nb), "warn")
+
+
+def _transformations_fe(modele_ia, table):
+    from .. import formule_transfo
+    return formule_transfo.specs_de(modele_ia, table.pk)
 
 
 def _plage_lignes(modele_ia):
@@ -286,7 +356,9 @@ def _tables_sans_lignes_exclues(modele_ia, tables):
     sortie = []
     for t in tables:
         ids = _ids_lignes_exclues(modele_ia, t)
-        sortie.append(_TableFiltree(t, ids_exclus=ids, plage=plage) if (ids or plage) else t)
+        specs = _transformations_fe(modele_ia, t)
+        sortie.append(_TableFiltree(t, ids_exclus=ids, plage=plage, transformations=specs, entreprise_id=modele_ia.entreprise_id)
+                      if (ids or plage or specs) else t)
     return sortie
 
 
@@ -524,6 +596,10 @@ def _executer_entrainement(modele_ia, journal, finetune=None):
         kwargs["init_model"] = init_model
         valeurs.update(epochs=kwargs["epochs"], lr=kwargs["lr"])
 
+    # ── Découpe 80 / 20 décidée sur les données BRUTES, AVANT transformations et encodages (qui n'apprennent que sur les 80 %).
+    tables_source, positions_brutes, n_brut, decoupe = _decouper_avant_transformations(
+        modele_ia, tables_source, finetune is not None,
+        bool(supervise_texte) or (supervise and type_modele not in TYPES_SANS_CIBLE), journal)
     if supervise_texte:
         journal.log(_i18n_t("engine/ia_integration/_part_003.py:g:281:21"))
         tache = (modele_ia.parametres or {}).get("tache") or sig.parameters["tache"].default
@@ -610,6 +686,7 @@ def _executer_entrainement(modele_ia, journal, finetune=None):
         journal.log(f"Dataset texte pret : {len(dataset['sentences'])} phrase(s).")
     for a in avertissements:
         journal.log(a, "warn")
+    _signaler_approximations(journal, tables_source)
 
     # ── Séparation 80 % / 20 % (IA/separation.py, le SEUL endroit qui découpe) : le modèle n'apprend que sur 80 % du jeu, quelle que
     # soit sa taille ; les 20 % restants servent au test automatique qui suit l'entraînement. Jeux sans cible (groupes, projection,
@@ -617,14 +694,16 @@ def _executer_entrainement(modele_ia, journal, finetune=None):
     from IA import separation as _sep
     jeu_test, classification_test, donnees_train, nb_classes_test = None, True, None, None
     if supervise_texte and dataset.get("sentences"):
-        s = _sep.separer(dataset["sentences"], dataset["labels"], classification=True)
+        s = _sep.separer(dataset["sentences"], dataset["labels"], classification=True,
+                         indices_test=_indices_test_dataset(dataset, len(dataset["sentences"]), positions_brutes, n_brut, journal))
         if s.info["split_effectue"]:
             kwargs["sentences"], kwargs["labels"] = list(s.X_train), [int(v) for v in s.y_train]
             jeu_test, donnees_train, nb_classes_test = (s.X_test, s.y_test), (s.X_train, s.y_train), len(dataset.get("classes_cible") or [])
         journal.log(tf("ia.separation.journal", v1=s.info["n_train"], v2=s.info["n_test"]) if s.info["split_effectue"] else _i18n_t("ia.separation.trop_petit"), "info" if s.info["split_effectue"] else "warn")
     elif supervise and type_modele not in TYPES_SANS_CIBLE and kwargs.get("X") is not None and kwargs.get("y") is not None:
         classification_test = _est_classification(type_modele, accepte, kwargs, dataset)
-        s = _sep.separer(kwargs["X"], kwargs["y"], classification=classification_test)
+        s = _sep.separer(kwargs["X"], kwargs["y"], classification=classification_test,
+                         indices_test=_indices_test_dataset(dataset, len(kwargs["X"]), positions_brutes, n_brut, journal))
         if s.info["split_effectue"]:
             kwargs["X"], kwargs["y"] = s.X_train, s.y_train
             jeu_test, donnees_train = (s.X_test, s.y_test), (s.X_train, s.y_train)
@@ -691,6 +770,9 @@ def _executer_entrainement(modele_ia, journal, finetune=None):
         if finetune is not None and os.path.exists(chemin_abs):
             shutil.copyfile(chemin_abs, os.path.join(dossier, f"{slug_fichier}.avant-finetune.gy"))
         os.replace(chemin_tmp, chemin_abs)
+        if decoupe is not None:   # modèle accepté : sa découpe et sa référence d'ajustement deviennent celles en service
+            from .. import formule_transfo as _ft
+            _ft.enregistrer_decoupe(modele_ia, decoupe["test"], decoupe["references"], dossier, slug_fichier)
     finally:
         _supprimer(chemin_tmp)
 
@@ -795,7 +877,8 @@ def lancer_inference(modele_ia, entree, *, bgr=False, rate=None, modele_charge=N
         # Vrais champs de la table ({slug: valeur}) : mêmes recettes qu'à l'entraînement.
         from .. import encodage_champs as _enc
         try:
-            X = _enc.encoder_entree(structure["encodeurs"], entree)
+            from .. import formule_transfo
+            X = _enc.encoder_entree(structure["encodeurs"], formule_transfo.appliquer_entree(modele_ia, entree))
         except ValueError as e:
             raise EntrainementError(str(e))
     elif mode == "image" and isinstance(entree, str):

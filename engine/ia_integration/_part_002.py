@@ -405,10 +405,10 @@ def _resoudre_dataset_texte_slm(tables, tache, colonnes_entree=None,
         champ_texte = candidats[0]
 
     index_classe = {c: i for i, c in enumerate(classes)}
-    sentences, labels = [], []
+    sentences, labels, lignes = [], [], []   # lignes : position brute de chaque phrase gardée (réalignement de la découpe 80/20)
     valeurs_invalides = set()
     lecteur_paires = _LecteurColonnes(premiere)
-    for texte, cible in zip(lecteur_paires.valeurs(champ_texte), lecteur_paires.valeurs(champ_cible)):
+    for position, (texte, cible) in enumerate(zip(lecteur_paires.valeurs(champ_texte), lecteur_paires.valeurs(champ_cible))):
         if not texte or cible is None or str(cible) == "":
             continue
         cible_str = str(cible).strip()
@@ -417,6 +417,7 @@ def _resoudre_dataset_texte_slm(tables, tache, colonnes_entree=None,
             continue
         sentences.append(str(texte))
         labels.append(index_classe[cible_str])
+        lignes.append(position)
 
     if valeurs_invalides:
         raise DatasetError(
@@ -431,7 +432,7 @@ def _resoudre_dataset_texte_slm(tables, tache, colonnes_entree=None,
         )
     return {
         "X": None, "y": None, "documents": None, "n_lignes": len(sentences),
-        "sentences": sentences, "labels": labels, "classes_cible": classes,
+        "sentences": sentences, "labels": labels, "classes_cible": classes, "lignes": lignes,
     }
 
 

@@ -88,8 +88,16 @@ def _lire(table, slugs):
 def analyser(modele, table):
     """Analyse complète de la copie de travail : colonnes, lignes signalées (vides / aberrantes) et lignes écartées."""
     slugs, champs = colonnes_features(modele, table)
-    brutes = _lire(table, slugs)
     ecartees = ids_exclus(modele, table.id)
+    from . import formule_transfo, parquet_store
+    specs = formule_transfo.specs_de(modele, table.id)
+    if specs:
+        types = {s: c.type_champ for s, c in champs.items()}
+        df, _d = formule_transfo.appliquer_df(parquet_store.donnees_analytiques(table, avec_id=True), specs, types, modele.entreprise_id, ecartees,
+                                              formule_transfo.ids_test_prevus(modele, table))
+        brutes = [(l["_id"], {s: l.get(s) for s in slugs}) for l in parquet_store.en_lignes(df)]
+    else:
+        brutes = _lire(table, slugs)
     bornes, numeriques = {}, set()
     for s in slugs:
         nums = [n for _, v in brutes for n in [nombre(v[s])] if n is not None]

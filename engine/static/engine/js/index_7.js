@@ -361,6 +361,7 @@
     let groupes = [], conteneurs = [];
     try { [{groupes}, conteneurs] = await Promise.all([api("/api/groupes-tables/"), deja || api("/api/conteneurs-tables/").then(r => r.conteneurs)]); } catch(e) { return; }
     const rG = new Set(conteneurs.flatMap(c => c.groupes.map(g => g.id)));  // groupe rangé : visible seulement dans son conteneur
+    let cible = liste;   // où s'ajoutent les entrées : la liste, ou le corps (repliable) du conteneur en cours de dessin
     const entree = (txt, detail, slug, marge = 0, actifSauf = null, sortir = null, detailPopup = null, renom = null) => {
       const div = document.createElement("div");
       div.className = "item-table" + ((modeVue === "dashboard" || modeVue === "table") && tableActive === slug && slug !== actifSauf ? " actif" : "");
@@ -381,8 +382,11 @@
       if(window.GYApparence && slug){ window.GYApparence.appliquerTable(div, slug); div.prepend(window.GYApparence.boutonTable(slug, div)); }   // Aa : fond + texte de l'entrée
       if(window.gyBoutonColonnesTable && slug) div.prepend(window.gyBoutonColonnesTable(slug));   // ▦ colonnes + types, après le ⓘ
       if(window.gyBoutonInfoTable) div.prepend(window.gyBoutonInfoTable(txt, detailPopup || detail));   // ⓘ à gauche (toujours en tête, avant ⤴)
-      div.onclick = () => { modeVue = "table"; tableActive = slug; afficherTable(slug); rafraichirTables(); if(window.innerWidth <= 768) fermerSidebar(); };
-      liste.appendChild(window.gyRangerEntreeTable ? window.gyRangerEntreeTable(div) : div);   // nom au-dessus, boutons en dessous
+      div.onclick = () => { fermerPopupConteneur(); modeVue = "table"; tableActive = slug; afficherTable(slug); rafraichirTables(); if(window.innerWidth <= 768) fermerSidebar(); };
+      const noeud = window.gyRangerEntreeTable ? window.gyRangerEntreeTable(div) : div;   // nom au-dessus, boutons en dessous
+      noeud.dataset.gyRecherche = gyNorme(texteDe(txt));                                   // recherche (barre latérale, pop-up de conteneur)
+      cible.appendChild(noeud);
+      return noeud;
     };
     // Détail complet d'une table (lignes + colonnes) pour le popup ⓘ : lu dans la liste des tables déjà chargée.
     const detailTable = (slug, repli) => { const x = (typeof tables !== "undefined" ? tables : []).find(y => y.slug === slug); return x ? tj("engine/static/engine/js/index_1.js:527:67", {v1: x.nombre_lignes, v2: (x.champs || []).length, v3: ""}) : repli; };
@@ -405,10 +409,11 @@
     }});
     // Un groupe = une entrée (analyse de tout le groupe) + ses parties dessous : c'est le SEUL endroit où elles se voient.
     const dessinerGroupe = (g, marge, c = null) => {
-      entree(tj("engine/static/engine/js/index_7.js:groupe_lien", {v1: E(g.nom)}), tj("engine/static/engine/js/index_7.js:lignes_parties", {v1: g.nb_lignes_total, v2: g.nb_tables}), ancre(g), marge, null,
+      const noeudGroupe = entree(tj("engine/static/engine/js/index_7.js:groupe_lien", {v1: E(g.nom)}), tj("engine/static/engine/js/index_7.js:lignes_parties", {v1: g.nb_lignes_total, v2: g.nb_tables}), ancre(g), marge, null,
         c && {titre: tj("engine/static/engine/js/index_7.js:229:23"), ok: tj("engine/static/engine/js/index_7.js:229:60"), fn: () => api("/api/conteneurs-tables/" + c.id + "/", {method: "PATCH", body: JSON.stringify({groupe_ids: c.groupes.map(x => x.id).filter(x => x !== g.id)})})}, detailGroupe(g), renommerGroupe(g));
       // Les parties ne s'étalent plus dans la barre latérale : une liste déroulante (combo box) par groupe, on choisit la partie à ouvrir.
       const ligne = document.createElement("div");
+      ligne.className = "gy-parties-groupe";   // ligne des parties : suit son groupe (recherche), jamais comptée comme un élément
       ligne.style.cssText = `display:flex;gap:6px;align-items:center;margin:2px 10px 6px ${marge + 14}px`;
       const sel = document.createElement("select");
       sel.style.cssText = "flex:1;min-width:0;padding:4px 6px;font-size:12px;background:var(--panel,#0a0a0a);color:var(--text);border:1px solid var(--border);border-radius:4px";
@@ -444,6 +449,7 @@
         titreSel();
         if(sel.value) partieChoisie.set(g.id, sel.value); else partieChoisie.delete(g.id);
         if(!sel.value) return;
+        fermerPopupConteneur();
         modeVue = "table"; tableActive = sel.value; afficherTable(sel.value); rafraichirTables();
         if(window.innerWidth <= 768) fermerSidebar();
       };
@@ -452,19 +458,164 @@
       renomPartie.style.cssText = "padding:0 6px;font-size:11px;flex:none";
       renomPartie.onclick = (ev) => { ev.stopPropagation(); ouvrirRenommageParties(g, rafraichirTables); };   // chaque partie, individuellement
       ligne.appendChild(sel); ligne.appendChild(renomPartie); ligne.appendChild(sortir);
-      liste.appendChild(ligne);
+      // Le groupe se trouve aussi par le nom de ses parties ; l'entrée et sa liste des parties s'affichent / se cachent ensemble.
+      noeudGroupe.dataset.gyRecherche = ligne.dataset.gyRecherche = noeudGroupe.dataset.gyRecherche + " " + gyNorme(g.tables.map(t => t.nom).join(" "));
+      cible.appendChild(ligne);
     };
     for(const g of groupes.filter(g => g.tables.length && !rG.has(g.id))) dessinerGroupe(g, 0);
-    for(const c of conteneurs){
-      const titre = document.createElement("div");
-      titre.style.cssText = "padding:8px 10px 2px;font-size:11px;color:var(--muted);text-transform:uppercase";
-      titre.textContent = "Conteneur : " + c.nom;
-      liste.appendChild(titre);
-      for(const gc of c.groupes){ const g = parId.get(gc.id); if(g && g.tables.length) dessinerGroupe(g, 10, c); }
-      for(const t of c.tables) entree(E(t.nom), "", t.slug, 10, null,
+    // Membres d'un conteneur (groupes puis tables), dessinés dans `cible` : sous le conteneur dans la barre latérale (visibles seulement
+    // pendant une recherche) ou dans son pop-up.
+    const dessinerMembres = (c, marge) => {
+      for(const gc of c.groupes){ const g = parId.get(gc.id); if(g && g.tables.length) dessinerGroupe(g, marge, c); }
+      for(const t of c.tables) entree(E(t.nom), "", t.slug, marge, null,
         {titre: tj("engine/static/engine/js/index_7.js:241:18"), ok: tj("engine/static/engine/js/index_7.js:241:57"), fn: () => api("/api/conteneurs-tables/" + c.id + "/", {method: "PATCH", body: JSON.stringify({table_ids: c.tables.map(x => x.id).filter(x => x !== t.id)})})}, detailTable(t.slug, null), renommerTable(t));
+    };
+    // Conteneurs EN TÊTE de la liste, une ligne chacun : leurs tables et groupes restent cachés derrière eux (moins de charge visuelle).
+    // Un clic ouvre le pop-up du conteneur (liste, recherche, ouvrir / sortir / renommer).
+    const tete = liste.firstChild;
+    for(const c of conteneurs){
+      const slugs = new Set([...c.tables.map(t => t.slug), ...c.groupes.flatMap(gc => (parId.get(gc.id) || {tables: []}).tables.map(t => t.slug))]);
+      const bloc = document.createElement("div");
+      bloc.className = "gy-conteneur";
+      const titre = document.createElement("button");
+      titre.type = "button";
+      titre.className = "gy-conteneur-titre" + ((modeVue === "dashboard" || modeVue === "table") && slugs.has(tableActive) ? " actif" : "");
+      titre.title = tj("engine/static/engine/js/index_7.js:conteneur_ouvrir");
+      titre.innerHTML = `<span class="gy-conteneur-nom">📦 ${E(c.nom)}</span><span class="n"></span>`;
+      titre.onclick = () => ouvrirPopupConteneur(c.id);
+      const corps = document.createElement("div");
+      corps.className = "gy-conteneur-corps"; corps.hidden = true;
+      bloc.appendChild(titre); bloc.appendChild(corps);
+      bloc._nb = c.groupes.filter(gc => { const g = parId.get(gc.id); return g && g.tables.length; }).length + c.tables.length;
+      bloc._nomCherche = gyNorme(c.nom);
+      liste.insertBefore(bloc, tete);
+      cible = corps; dessinerMembres(c, 10); cible = liste;
     }
+    // Pop-up du conteneur ouvert : redessiné à chaque rafraîchissement (après ⤴ sortir, ✎ renommer…), fermé si le conteneur n'existe plus.
+    rendrePopupConteneur = () => {
+      const p = popupConteneur; if(!p) return;
+      const c = conteneurs.find(x => x.id === p.id);
+      if(!c){ fermerPopupConteneur(); return; }
+      p.titre.textContent = "📦 " + c.nom;
+      p.liste.innerHTML = "";
+      cible = p.liste; dessinerMembres(c, 0); cible = liste;
+      p.vide = !p.liste.children.length;
+      p.filtrer();
+    };
+    rendrePopupConteneur();
+    filtrerBarreLaterale();
   };
+
+  // ── Recherche ─────────────────────────────────────────────────────────────
+  // Sans accents ni majuscules ; chaque entrée porte data-gy-recherche (nom, + noms des parties pour un groupe).
+  const gyNorme = (s) => String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  window.gyNorme = gyNorme;
+  const texteDe = (html) => { const d = document.createElement("div"); d.innerHTML = html; return d.textContent; };
+  // Montre les entrées directes de `zone` qui contiennent la recherche ; renvoie le nombre trouvé.
+  const filtrerZone = (zone, q) => {
+    let n = 0;
+    for(const el of zone.children){
+      if(el.dataset.gyRecherche === undefined) continue;
+      const ok = !q || el.dataset.gyRecherche.includes(q);
+      el.style.display = ok ? "" : "none";
+      if(ok && !el.classList.contains("gy-parties-groupe")) n++;
+    }
+    return n;
+  };
+  // Barre latérale : sans recherche, les conteneurs sont fermés (une ligne, nombre d'éléments). Avec une recherche, les tables trouvées
+  // s'affichent directement, y compris celles rangées dans un conteneur (sous son nom), sans avoir à l'ouvrir.
+  let rechercheBarre = "";
+  function filtrerBarreLaterale(){
+    const liste = document.getElementById("liste-tables"); if(!liste) return;
+    const q = rechercheBarre;
+    let total = filtrerZone(liste, q);
+    for(const bloc of liste.querySelectorAll(":scope > .gy-conteneur")){
+      const corps = bloc.querySelector(".gy-conteneur-corps"), n = bloc.querySelector(".gy-conteneur-titre .n");
+      if(!q){
+        corps.hidden = true; bloc.style.display = "";
+        n.textContent = tj("engine/static/engine/js/index_7.js:conteneur_nb_elements", {v1: bloc._nb});
+        continue;
+      }
+      const trouves = filtrerZone(corps, q), parNom = bloc._nomCherche.includes(q);
+      corps.hidden = !trouves;
+      bloc.style.display = trouves || parNom ? "" : "none";
+      n.textContent = trouves ? tj("engine/static/engine/js/index_7.js:conteneur_nb_trouves", {v1: trouves, v2: bloc._nb})
+                              : tj("engine/static/engine/js/index_7.js:conteneur_nb_elements", {v1: bloc._nb});
+      total += trouves + (parNom && !trouves ? 1 : 0);
+    }
+    let rien = document.getElementById("gy-recherche-aucun");
+    if(q && !total){
+      if(!rien){ rien = document.createElement("div"); rien.id = "gy-recherche-aucun"; rien.className = "gy-conteneur-vide"; }
+      rien.textContent = tj("engine/static/engine/js/index_7.js:recherche_aucune", {v1: rechercheBarre});
+      liste.appendChild(rien);
+    } else if(rien) rien.remove();
+  }
+  const champBarre = document.getElementById("gy-recherche-tables");
+  if(champBarre){
+    champBarre.addEventListener("input", () => { rechercheBarre = gyNorme(champBarre.value); filtrerBarreLaterale(); });
+    champBarre.addEventListener("keydown", (e) => { if(e.key === "Escape"){ champBarre.value = ""; rechercheBarre = ""; filtrerBarreLaterale(); } });
+  }
+
+  // ── Pop-up d'un conteneur : ses tables et groupes, une recherche, et pour chacun ouvrir / ⤴ sortir du conteneur / ✎ renommer / ⓘ ▦ Aa.
+  let popupConteneur = null, rendrePopupConteneur = () => {};
+  function fermerPopupConteneur(){
+    if(!popupConteneur) return;
+    popupConteneur.fond.remove();
+    document.removeEventListener("keydown", popupConteneur.clavier);
+    popupConteneur = null;
+  }
+  function ouvrirPopupConteneur(id){
+    fermerPopupConteneur();
+    const fond = document.createElement("div");
+    fond.className = "gy-conteneur-fond";
+    fond.innerHTML = `<div class="gy-conteneur-popup" role="dialog" aria-modal="true">
+      <div class="gy-conteneur-entete"><h2></h2><button type="button" class="gy-conteneur-x" aria-label="${E(tj("engine/static/engine/js/index_7.js:14:55"))}" title="${E(tj("engine/static/engine/js/index_7.js:14:55"))}">✕</button></div>
+      <input type="search" class="gy-conteneur-recherche" placeholder="${E(tj("engine/static/engine/js/index_7.js:conteneur_recherche"))}" aria-label="${E(tj("engine/static/engine/js/index_7.js:conteneur_recherche"))}">
+      <div class="gy-conteneur-compte"></div>
+      <div class="gy-conteneur-liste"></div></div>`;
+    const $ = (sel) => fond.querySelector(sel);
+    const champ = $(".gy-conteneur-recherche");
+    champ.value = champBarre ? champBarre.value : "";   // la recherche de la barre latérale continue dans le pop-up
+    const p = {id, fond, titre: $("h2"), liste: $(".gy-conteneur-liste"), vide: false,
+      clavier: (e) => { if(e.key === "Escape" && !document.getElementById("gy-apparence-fond")) fermerPopupConteneur(); },
+      filtrer: () => {
+        const q = gyNorme(champ.value), n = filtrerZone(p.liste, q), compte = $(".gy-conteneur-compte");
+        compte.textContent = p.vide ? tj("engine/static/engine/js/index_7.js:conteneur_vide")
+          : (q && !n ? tj("engine/static/engine/js/index_7.js:recherche_aucune", {v1: champ.value.trim()})
+          : (q ? tj("engine/static/engine/js/index_7.js:conteneur_nb_trouves", {v1: n, v2: p.liste.querySelectorAll(":scope > [data-gy-recherche]:not(.gy-parties-groupe)").length})
+          : tj("engine/static/engine/js/index_7.js:conteneur_nb_elements", {v1: n})));
+      }};
+    fond.onclick = (e) => { if(e.target === fond || e.target.closest(".gy-conteneur-x")) fermerPopupConteneur(); };
+    champ.oninput = p.filtrer;
+    document.addEventListener("keydown", p.clavier);
+    document.body.appendChild(fond);
+    popupConteneur = p;
+    rendrePopupConteneur();
+    champ.focus();
+  }
+  window.fermerPopupConteneur = fermerPopupConteneur;
+
+  if(!document.getElementById("gy-conteneur-css")){
+    const st = document.createElement("style"); st.id = "gy-conteneur-css";
+    st.textContent = `.gy-conteneur{margin:2px 0}
+.gy-conteneur-titre{display:flex;align-items:center;gap:6px;width:100%;text-align:left;padding:7px 10px;background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;font-weight:600;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.gy-conteneur-titre:hover,.gy-conteneur-titre.actif{border-color:var(--accent,var(--border))}
+.gy-conteneur-titre .n{margin-left:auto;font-weight:400;flex:none}
+.gy-conteneur-nom{min-width:0}
+.gy-conteneur-corps{border-left:1px solid var(--border);margin:2px 0 6px 12px}
+.gy-conteneur-vide{padding:6px 10px;font-size:12px;color:var(--muted)}
+#gy-recherche-tables{width:100%;box-sizing:border-box;margin:0 0 6px;font-size:13px}
+.gy-conteneur-fond{position:fixed;inset:0;background:color-mix(in srgb,var(--voile,#000000) 70%,transparent);display:flex;align-items:center;justify-content:center;z-index:2000;padding:14px}
+.gy-conteneur-popup{width:520px;max-width:100%;max-height:85vh;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px}
+.gy-conteneur-entete{display:flex;align-items:center;gap:8px}
+.gy-conteneur-entete h2{margin:0;font-size:15px;flex:1;min-width:0;overflow-wrap:anywhere}
+.gy-conteneur-x{padding:2px 8px;flex:none}
+.gy-conteneur-recherche{width:100%;box-sizing:border-box}
+.gy-conteneur-compte{font-size:11px;color:var(--muted)}
+.gy-conteneur-liste{overflow-y:auto;min-height:0;flex:1}
+.gy-conteneur-fond ~ #gy-info-table-popup{z-index:2100}`;
+    document.head.appendChild(st);
+  }
 
   // ── Clôture de cycle ─────────────────────────────────────────────────────
   async function ouvrirCloture(){

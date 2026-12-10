@@ -8,6 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% t "engine/templates/engine/ia.html:8:8" %}</title>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
+<script src="{% static 'engine/js/transfo_formule.js' %}"></script>
 <script src="{% static 'engine/js/colonne_toggle.js' %}" defer></script>
 </head>
 <body class="page-ia">
@@ -186,6 +187,7 @@
   <div class="modal modal-large">
     <h3 id="fe-titre"></h3>
     <p class="aide" id="fe-aide"></p>
+    <div id="fe-transfo"></div>
     <div id="fe-zone"></div>
     <div class="modal-actions">
       <button id="btn-fe-fermer" onclick="fermerFeatures()"></button>
@@ -1661,6 +1663,7 @@ async function ouvrirFeatures(id){
   $("fe-aide").textContent = feT("aide");
   $("btn-fe-fermer").textContent = feT("fermer");
   $("fe-zone").innerHTML = `<span class="muted-txt">${escapeHtml(feT("chargement"))}</span>`;
+  $("fe-transfo").innerHTML = "";
   $("modal-features").classList.add("ouvert");
   await chargerFeatures();
 }
@@ -1686,6 +1689,7 @@ async function chargerFeatures(corps){
     const i = MODELES_IA.findIndex(m => m.id === FE.id);
     if(i >= 0) MODELES_IA[i] = data.modele;
     rendreFeatures();
+    GYFormule.featureEngineering($("fe-transfo"), FE, chargerFeatures);
     return true;
   } catch(e) { return false; /* api() a déjà affiché l'erreur */ }
 }

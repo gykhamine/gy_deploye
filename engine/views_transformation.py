@@ -163,14 +163,38 @@ def api_transformer_colonne(request, table_id, champ_id):
     if len(cellules) > MAX_CELLULES:
         return JsonResponse({"erreur": tf("engine/views_transformation.py:g:155:40", v1=MAX_CELLULES)}, status=400)
     try:
-        changements, resume = tc.transformer_colonne(cellules, corps)
+        if corps.get("operation") == "formule":
+            from . import formule_transfo
+            if corps.get("condition") == "vides":     # lignes sans cellule du tout : à remplir aussi
+                presentes = {c for c, _v in cellules}
+                for tb, _c in _cibles(table, champ):
+                    qs = Enregistrement.objects.filter(table=tb)
+                    if membre and membre.role == "agent":
+                        from . import propriete_tables
+                        qs = propriete_tables.filtrer_lignes(qs, request.user)
+                    cellules += [(i, "") for i in qs.values_list("id", flat=True) if i not in presentes]
+
+            def lignes_de(slug):
+                autres = [(tb, tb.champs.filter(slug=slug).first()) for tb, _c in _cibles(table, champ)]
+                if slug in _champs_masques_pour(membre, table) or any(c is None for _t, c in autres):
+                    raise tc.ErreurTransformation(_i18n_t("engine/formule_transfo.py:colonne"))
+                return {i: v for tb, c in autres for i, v in _cellules(tb, c, request, membre, groupe=False)}
+            changements, resume = formule_transfo.changements_formule(corps, cellules, champ, entreprise.id, lignes_de)
+        else:
+            changements, resume = tc.transformer_colonne(cellules, corps)
     except tc.ErreurTransformation as exc:
         return JsonResponse({"erreur": str(exc)}, status=400)
     if resume["interrompu"]:
         return JsonResponse({"erreur": _i18n_t("engine/views_transformation.py:g:161:40")}, status=400)
 
-    valides, refuses = _filtrer_par_type(champ, changements)
+    # Colonne entière recevant des décimales (formule) : elle devient « décimal », sinon la partie décimale serait refusée ou tronquée.
+    type_avant = None
+    if corps.get("operation") == "formule" and champ.type_champ in TYPES_ENTIERS and any("." in b for _c, _a, b in changements):
+        type_avant = champ.type_champ
+    controle = ChampDynamique(nom=champ.nom, type_champ="decimal", table=table) if type_avant else champ
+    valides, refuses = _filtrer_par_type(controle, changements)
     reponse = {
+        "converti_en_decimal": bool(type_avant),
         "apercu": apercu, "champ": champ.nom, "total_lignes": len(cellules),
         "examinees": resume["examinees"], "modifiees": len(valides),
         "vides_ignorees": resume["ignorees_vides"],
@@ -192,12 +216,15 @@ def api_transformer_colonne(request, table_id, champ_id):
                              "code": "non_annulable", "modifiees": len(valides)}, status=409)
     with transaction.atomic():
         _vider_refaire(table)
+        if type_avant:
+            _changer_type(table, champ, "decimal")
         _ecrire(table, champ, valides)
         journal = JournalTransformationColonne.objects.create(
             entreprise=entreprise, table=table, champ=champ, utilisateur=request.user,
             libelle=_libelle_operation(corps, champ),
             operation={k: corps.get(k) for k in (
-                "operation", "motif", "remplacement", "est_regex", "casse", "tout", "groupe", "si_absent", "texte", "termes")},
+                "operation", "motif", "remplacement", "est_regex", "casse", "tout", "groupe", "si_absent", "texte", "termes",
+                "formule", "colonnes", "condition", "v1", "v2", "arrondir")} | ({"type_avant": type_avant} if type_avant else {}),
             anciennes_valeurs={str(c): a for c, a, _b in valides} if annulable else {},
             nouvelles_valeurs={str(c): b for c, _a, b in valides} if annulable else {},
             nb_modifiees=len(valides),
@@ -212,6 +239,16 @@ def api_transformer_colonne(request, table_id, champ_id):
     _recalculer_dependances(table, champ)
     reponse.update({"journal_id": journal.id, "annulable": annulable})
     return JsonResponse(reponse)
+
+
+TYPES_ENTIERS = ("nombre", "note", "barre_progression")
+
+
+def _changer_type(table, champ, type_champ):
+    """Change le type de la colonne (de toutes les parties d'un groupe) ; le fichier Parquet suit via le signal du champ."""
+    for _t, c in _cibles(table, champ):      # liste établie AVANT de changer : elle se base sur l'ancien type
+        c.type_champ = type_champ
+        c.save(update_fields=["type_champ"])
 
 
 def _signature(cibles):
@@ -270,6 +307,10 @@ def _ecrire(table, champ, changements):
         for vc in ValeurChamp.objects.filter(champ=c, enregistrement_id__in=ids):
             vc.valeur = nouvelles[vc.enregistrement_id]
             vc.save(update_fields=["valeur"])
+        presentes = set(ValeurChamp.objects.filter(champ=c, enregistrement_id__in=ids).values_list("enregistrement_id", flat=True))
+        for i in Enregistrement.objects.filter(table=t, id__in=ids).values_list("id", flat=True):
+            if i not in presentes and nouvelles[i] != "":   # cellule vide jamais saisie (remplie par une formule)
+                ValeurChamp.objects.create(enregistrement_id=i, champ=c, valeur=nouvelles[i])
 
 
 def _recalculer_dependances(table, champ=None):
@@ -504,6 +545,14 @@ def _defaire(request, journal, table, champ, membre, entreprise, forcer=False):
             conservees += 1
     with transaction.atomic():
         _ecrire(table, champ, a_restaurer)
+        type_avant = (journal.operation or {}).get("type_avant")
+        if type_avant and all(v in (None, "") or float(v).is_integer() for _i, v in _cellules(table, champ, request, membre)):
+            for _t, c in _cibles(table, champ):
+                if not _t.est_nosql:   # « 5.0 » redevient « 5 »
+                    for vc in ValeurChamp.objects.filter(champ=c, valeur__endswith=".0"):
+                        vc.valeur = vc.valeur[:-2]
+                        vc.save(update_fields=["valeur"])
+            _changer_type(table, champ, type_avant)
         journal.annule = True
         journal.save(update_fields=["annule"])
         Bloc.ajouter_transaction(entreprise.id, {
@@ -555,6 +604,8 @@ def _refaire(request, journal, table, champ, membre, entreprise):
         else:
             conservees += 1
     with transaction.atomic():
+        if (journal.operation or {}).get("type_avant"):
+            _changer_type(table, champ, "decimal")
         _ecrire(table, champ, a_refaire)
         journal.annule = False
         journal.save(update_fields=["annule"])

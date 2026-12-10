@@ -1106,9 +1106,9 @@ def _serialiser_modele_ia(m):
         "progression": m.progression,
         "structure_entree": m.structure_entree,
         "visible_client": m.visible_client,
-        "lignes_exclues": m.lignes_exclues or {},
+        "lignes_exclues": {k: v for k, v in (m.lignes_exclues or {}).items() if k not in ("_test", "_reference")},
         "plage_lignes": m.plage_lignes or {},
-        "nb_lignes_exclues": sum(len(v) for v in (m.lignes_exclues or {}).values()),
+        "nb_lignes_exclues": sum(len(v) for k, v in (m.lignes_exclues or {}).items() if not k.startswith("_")),
         "a_un_fichier": bool(m.fichier_modele),
         "finetune_possible": bool(m.fichier_modele) and _ia.finetune_supporte(m.type_modele),
         "nouvelles_lignes": (_ia.compter_nouvelles_lignes(m)

@@ -37,6 +37,7 @@
     </div>
     <div id="sidebar-page-table">
       <h1>{% t "engine/templates/engine/index.html:34:11" %}</h1>
+      <input type="search" id="gy-recherche-tables" placeholder="{% t 'engine/templates/engine/index.html:recherche_tables' %}" aria-label="{% t 'engine/templates/engine/index.html:recherche_tables' %}" autocomplete="off">
       <div id="liste-tables"><div class="muet" style="padding:8px 10px;color:var(--muted)">{% t "engine/templates/engine/index.html:35:92" %}</div></div>
     </div>
     <div id="sidebar-page-actions" style="display:none"><button id="btn-profil" data-guide="{% t 'engine/templates/engine/index.html:guide_profil' %}" onclick="window.location.href='/profile/'" style="width:100%;margin-bottom:8px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:lbl_profil" %}</button><div id="sidebar-entetes-bascule" style="display:none;margin-bottom:8px"><label class="toggle-mini on" id="toggle-entetes" title="{% t 'engine/templates/engine/index.html:entetes_bascule_titre' %}"><div class="pill"><div class="knob"></div></div><span>{% t "engine/templates/engine/index.html:entetes_bascule_label" %}</span></label></div><div id="sidebar-actions-table"><div class="muet" style="color:var(--muted);font-size:12px;padding:4px">{% t "engine/templates/engine/index.html:36:161" %}</div></div></div>
@@ -1170,6 +1171,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <script src="{% static 'engine/js/selecteur_lieu.js' %}"></script>
 <script>window.APERCU_PDFJS={lib:"{% static 'engine/vendor/pdfjs/pdf.min.js' %}",worker:"{% static 'engine/vendor/pdfjs/pdf.worker.min.js' %}",base:"{% static 'engine/vendor/pdfjs/' %}"};</script><script src="{% static 'engine/js/apercu_fichier.js' %}"></script>
 <script src="{% static 'engine/js/champ_tenseur.js' %}"></script>
+<script src="{% static 'engine/js/transfo_formule.js' %}"></script>
 <script src="{% static 'engine/js/index_1.js' %}"></script>
 <script src="{% static 'engine/js/formulaire_theme.js' %}"></script>
 <script src="{% static 'engine/js/formulaire_conditionnel.js' %}"></script>

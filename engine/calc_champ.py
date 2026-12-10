@@ -377,7 +377,7 @@ def calculer_valeur_champ(ligne_dict, operateur, operandes_slugs, formule=None, 
         # `cible.iloc[parametres["_index_ligne"]]`.
         params["_index_ligne"] = index_ligne
 
-        resultat = executer_formule_securisee(formule.code, cible, parametres=params)
+        resultat = executer_formule_securisee(formule.code, cible)
         if not resultat.get("ok"):
             return None, resultat.get("erreur") or t("engine/calc_champ.py:g:381:52")
         valeur = _valeur_pour_ligne(resultat.get("resultat"), index_ligne)

@@ -69,10 +69,13 @@ def _indices_test(n, y, classification, graine):
     return np.sort(rng.permutation(n)[:n_test])
 
 
-def separer(X, y=None, *, classification=True, graine=GRAINE) -> Separation:
+def separer(X, y=None, *, classification=True, graine=GRAINE, indices_test=None) -> Separation:
     """80 % entraînement / 20 % test, reproductible (même graine = même découpage). `y` peut être None (jeu sans cible)."""
     n = len(X)
-    sel = _indices_test(n, y, classification, graine) if n >= 2 else np.array([], dtype=int)
+    if indices_test is not None:   # découpe déjà décidée sur les données brutes
+        sel = np.asarray(indices_test, dtype=int)
+    else:
+        sel = _indices_test(n, y, classification, graine) if n >= 2 else np.array([], dtype=int)
     masque = np.zeros(n, dtype=bool)
     masque[sel] = True
     train, test = np.flatnonzero(~masque), np.flatnonzero(masque)

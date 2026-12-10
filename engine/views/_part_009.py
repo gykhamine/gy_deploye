@@ -292,7 +292,33 @@ def api_ia_features(request, modele_id):
     table = next((x for x in tables if x.id == table_id), None)
     if table is None:
         return JsonResponse({"erreur": t("engine/views/_part_009.py:fe_table_inconnue")}, status=400)
-    if request.method == "POST":
+    from .. import formule_transfo as _ft
+    exemples = None
+    if request.method == "POST" and (corps.get("transformation") or corps.get("retirer_transformation") is not None):
+        specs = _ft.specs_de(modele, table.id)
+        try:
+            if corps.get("transformation"):
+                spec = {k: v for k, v in dict(corps["transformation"]).items() if k in _ft.CLES}
+                if spec.get("slug") not in _feat.colonnes_features(modele, table)[0]:
+                    raise ValueError(t("engine/formule_transfo.py:colonne"))
+                from .. import parquet_store
+                types = dict(table.champs.values_list("slug", "type_champ"))
+                exclus = _feat.ids_exclus(modele, table.id)
+                _ft.refuser_formule_sur_cible(modele, [spec])
+                test = _ft.ids_test_prevus(modele, table)
+                avant, _d = _ft.appliquer_df(parquet_store.donnees_analytiques(table, avec_id=True), specs, types, entreprise.id, exclus, test)
+                apres, _d = _ft.appliquer_df(avant, [spec], types, entreprise.id, exclus, test)
+                paires = [(parquet_store.texte_cellule(a), parquet_store.texte_cellule(b)) for a, b in zip(avant[spec["slug"]], apres[spec["slug"]])]
+                paires = [(a, b) for a, b in paires if a != b]
+                exemples = {"modifiees": len(paires), "exemples": paires[:10]}
+                if not corps.get("apercu") and paires:
+                    _ft.enregistrer(modele, table.id, specs + [spec])
+            else:
+                i = int(corps["retirer_transformation"])
+                _ft.enregistrer(modele, table.id, [s for n, s in enumerate(specs) if n != i])
+        except (ValueError, TypeError, KeyError) as exc:
+            return JsonResponse({"erreur": str(exc)}, status=400)
+    elif request.method == "POST":
         _feat.mettre_a_jour(
             modele, table, ajouter=corps.get("ajouter") or [], retirer=corps.get("retirer") or [],
             exclure_filtre=corps.get("exclure_filtre"), reinitialiser=bool(corps.get("reinitialiser")))
@@ -300,7 +326,12 @@ def api_ia_features(request, modele_id):
         page = int(src.get("page") or 0)
     except (TypeError, ValueError):
         page = 0
-    donnees = _feat.apercu(modele, table, src.get("filtre") or "toutes", page)
+    try:
+        donnees = _feat.apercu(modele, table, src.get("filtre") or "toutes", page)
+    except ValueError as exc:
+        return JsonResponse({"erreur": str(exc)}, status=400)
+    donnees["transformations"] = _ft.specs_de(modele, table.id)
+    donnees["apercu_transformation"] = exemples
     donnees["tables"] = [{"id": x.id, "nom": x.nom} for x in tables]
     return JsonResponse({"features": donnees, "modele": _serialiser_modele_ia(modele)})
 

@@ -725,6 +725,25 @@ class _LecteurColonnes:
         base = self.table.__dict__.get("_table", self.table)    # _TableFiltree : la vraie table porte le fichier
         ids = list(self.table.enregistrements_groupe.values_list("id", flat=True))
         df = parquet_store.donnees_analytiques(base, avec_id=True)
+        specs = self.table.__dict__.get("_transformations")
+        if specs:
+            from .. import formule_transfo
+            types = dict(base.champs.values_list("slug", "type_champ"))
+            reference = self.table.__dict__.get("_reference_ajustement")
+            try:
+                if reference is not None:
+                    # Fine-tuning : statistiques FIGÉES de l'entraînement d'origine, appliquées aux seules lignes lues ici.
+                    df = df[df[parquet_store.COLONNE_ID].isin(ids)]
+                    df, self._decimales = formule_transfo.appliquer_avec_reference(
+                        df, specs, types, self.table.__dict__.get("_entreprise_transfo"), reference)
+                else:
+                    df, self._decimales = formule_transfo.appliquer_df(
+                        df, specs, types, self.table.__dict__.get("_entreprise_transfo"),
+                        self.table.__dict__.get("_ids_exclus") or (), self.table.__dict__.get("_hors_ajustement") or ())
+            except ValueError as exc:
+                raise DatasetError(str(exc))
+            if df.attrs.get("gy_approximations"):
+                self.table.__dict__["_approximations"] = dict(df.attrs["gy_approximations"])
         if not ids:
             self._cadre = df.iloc[0:0]
             return self._cadre
@@ -736,11 +755,19 @@ class _LecteurColonnes:
         self._cadre = df.iloc[positions]
         return self._cadre
 
+    def masque_ajustement(self):
+        """True pour les lignes qui servent à apprendre (hors 20 % de test) ; None si aucune découpe n'est posée."""
+        hors = self.table.__dict__.get("_hors_ajustement")
+        if not hors:
+            return None
+        return [i not in hors for i in self.table.enregistrements_groupe.values_list("id", flat=True)]
+
     def valeurs(self, champ):
         cadre = self._cadre_parquet()
         if champ.slug not in cadre.columns:
             return [None] * len(cadre)
-        return _convertir_serie_parquet(champ.type_champ, cadre[champ.slug])
+        type_champ = "decimal" if champ.slug in getattr(self, "_decimales", ()) else champ.type_champ
+        return _convertir_serie_parquet(type_champ, cadre[champ.slug])
 
 
 def _table_vers_matrice(table, exclure_slug=None, inclure_slugs=None, vectoriser_texte=True,
@@ -807,12 +834,14 @@ def _table_vers_matrice(table, exclure_slug=None, inclure_slugs=None, vectoriser
             # seules nouvelles lignes, sinon les colonnes TF-IDF ne correspondraient plus aux poids appris).
             vocabulaire, idf = vocab_fige["vocabulaire"], vocab_fige["idf"]
         else:
-            vocabulaire, idf = _construire_vocabulaire_texte(textes)
+            masque = _LecteurColonnes(table).masque_ajustement()
+            vocabulaire, idf = _construire_vocabulaire_texte(textes if masque is None else [v for v, a in zip(textes, masque) if a])
         X = _vectoriser_texte_tfidf(textes, vocabulaire, idf)
         vocabulaire_texte = {"colonne": champ.slug, "vocabulaire": vocabulaire, "idf": idf}
         return X, [champ.slug], vocabulaire_texte
 
     lecteur = _LecteurColonnes(table)
+    masque = lecteur.masque_ajustement()
     colonnes = []
     blocs_encodes = set()  # indices des colonnes dont le bloc est 2D par construction (choix, date, texte...)
     for champ in champs:
@@ -828,8 +857,11 @@ def _table_vers_matrice(table, exclure_slug=None, inclure_slugs=None, vectoriser
                     spec = spec_fige
                     bloc = (np.vstack([_enc._appliquer(spec, v, tolerant=True) for v in valeurs])
                             if valeurs else np.zeros((0, _enc.largeur(spec))))
-                else:
+                elif masque is None:
                     bloc, spec = _enc.ajuster(champ, valeurs)
+                else:
+                    _b, spec = _enc.ajuster(champ, [v for v, a in zip(valeurs, masque) if a])
+                    bloc = np.vstack([_enc._appliquer(spec, v, tolerant=True) for v in valeurs])
             except ValueError as e:
                 raise DatasetError(str(e))
             blocs_encodes.add(len(colonnes))
@@ -844,7 +876,7 @@ def _table_vers_matrice(table, exclure_slug=None, inclure_slugs=None, vectoriser
                 if spec_fige is not None:
                     spec = spec_fige            # fine-tuning : meme recette que le modele d'origine
                 elif standardiser:
-                    spec = _enc.spec_simple(champ, colonne)
+                    spec = _enc.spec_simple(champ, colonne if masque is None else colonne[np.asarray(masque)])
                 else:
                     spec = _enc.spec_simple(champ)
                 if spec.get("kind") == "num" and colonne.ndim == 1:
