@@ -73,6 +73,14 @@
       </div>
     </div>
     {% include "engine/_retour_table.html" with auto=1 %}
+
+    <!-- Bouton « Documentation » : collé en bas de la barre latérale, ouvre le dictionnaire des modèles (#modal-doc) -->
+    <div class="side-doc">
+      <button type="button" id="btn-doc" class="side-doc-btn" title="{% t 'ia.doc.bouton_titre' %}" aria-haspopup="dialog" aria-controls="modal-doc">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>{% t "ia.doc.bouton" %}</span>
+      </button>
+    </div>
   </aside>
 
   <main class="ia-main">
@@ -130,9 +138,16 @@
       <label>{% t "engine/templates/engine/ia.html:115:14" %}</label>
       <input id="algo-court" placeholder="{% t 'engine/templates/engine/ia.html:116:43' %}">
       <select id="algo-famille"><option value="1">{% t "engine/templates/engine/ia.html:117:51" %}</option><option value="0">{% t "engine/templates/engine/ia.html:117:91" %}</option></select>
-      <input id="algo-role" placeholder="{% t 'engine/templates/engine/ia.html:118:42' %}">
-      <input id="algo-donnees" placeholder="{% t 'engine/templates/engine/ia.html:119:45' %}">
-      <input id="algo-conseil" placeholder="{% t 'engine/templates/engine/ia.html:120:45' %}">
+    </div>
+    <!-- Documentation du modèle : alimente le dictionnaire (bouton « Documentation »), enregistrée dans la langue actuelle de l'interface -->
+    <div class="champ" style="margin-top:14px">
+      <label>{% t "ia.doc.algo_titre" %}</label>
+      <p class="indice" style="font-size:12px;color:var(--muted);margin:0 0 6px">{% tf "ia.doc.algo_aide" langue=langue_html|default:"fr" %}</p>
+      <textarea id="algo-role" rows="2" placeholder="{% t 'engine/templates/engine/ia.html:118:42' %}"></textarea>
+      <textarea id="algo-quand" rows="2" placeholder="{% t 'ia.doc.algo_quand_ph' %}"></textarea>
+      <textarea id="algo-donnees" rows="2" placeholder="{% t 'engine/templates/engine/ia.html:119:45' %}"></textarea>
+      <textarea id="algo-y" rows="2" placeholder="{% t 'ia.doc.algo_y_ph' %}"></textarea>
+      <textarea id="algo-conseil" rows="2" placeholder="{% t 'engine/templates/engine/ia.html:120:45' %}"></textarea>
     </div>
     <div class="modal-actions">
       <button id="btn-algo-annuler" type="button">{% t "engine/templates/engine/ia.html:algo:annuler" %}</button>
@@ -141,6 +156,31 @@
   </div>
 </div>
 {% endif %}
+
+<!-- Modal « Documentation » : dictionnaire des modèles (deep learning et machine learning). Même mécanisme et même thème que les autres
+     modales de la page (.modal-fond / .modal). Contenu construit par ouvrirDoc() à partir des clés i18n ia.doc.* -->
+<div class="modal-fond" id="modal-doc" role="dialog" aria-modal="true" aria-labelledby="doc-titre">
+  <div class="modal modal-large modal-doc">
+    <div class="doc-entete">
+      <h3 id="doc-titre">{% t "ia.doc.titre" %}</h3>
+      <button type="button" class="petit" id="btn-doc-fermer-haut" aria-label="{% t 'ia.doc.fermer' %}">&times;</button>
+    </div>
+    <p class="aide" style="margin-top:4px">{% t "ia.doc.intro" %}</p>
+    <p class="aide doc-glossaire">{% t "ia.doc.glossaire" %}</p>
+    <div class="doc-barre">
+      <input type="search" id="doc-recherche" placeholder="{% t 'ia.doc.recherche' %}" autocomplete="off">
+      <div class="doc-filtres" id="doc-filtres" role="group">
+        <button type="button" class="petit actif" data-doc-type="">{% t "ia.doc.filtre_tous" %}</button>
+        <button type="button" class="petit" data-doc-type="dl">{% t "ia.doc.type_dl" %}</button>
+        <button type="button" class="petit" data-doc-type="ml">{% t "ia.doc.type_ml" %}</button>
+      </div>
+    </div>
+    <div id="doc-liste" class="doc-liste"></div>
+    <div class="modal-actions">
+      <button type="button" class="principal" id="btn-doc-fermer">{% t "ia.doc.fermer" %}</button>
+    </div>
+  </div>
+</div>
 
 <!-- Modal inférence : formulaire + resultat (popup separe, voir
      #modal-popup-reponse), plus d'historique ici (voir #modal-historique) -->
@@ -671,10 +711,11 @@ async function installerAlgo(){
   const bouton = $("btn-algo-installer");
   bouton.disabled = true;
   try{
-    const d = await api("/api/ia/types-modeles/ajouter/", {method:"POST", body: JSON.stringify({code, profil: {court: $("algo-court").value, role: $("algo-role").value, donnees: $("algo-donnees").value, conseil: $("algo-conseil").value, iteratif: $("algo-famille").value === "1"}})});
+    const doc = {fait: $("algo-role").value, quand: $("algo-quand").value, x: $("algo-donnees").value, y: $("algo-y").value, evite: $("algo-conseil").value};
+    const d = await api("/api/ia/types-modeles/ajouter/", {method:"POST", body: JSON.stringify({code, profil: {court: $("algo-court").value, role: doc.fait, quand: doc.quand, donnees: doc.x, y: doc.y, conseil: doc.evite, iteratif: $("algo-famille").value === "1", doc: {[window.I18N_LOCALE]: doc}}})});
     appliquerTypes(d.types, d.nom);
     fermerAjoutAlgo();
-    ["code","description","court","role","donnees","conseil"].forEach(k => $("algo-" + k).value = "");
+    ["code","description","court","role","quand","donnees","y","conseil"].forEach(k => $("algo-" + k).value = "");
     toast(tj("engine/templates/engine/ia.html:js:algo:installe", {v1: d.nom}));
   }catch(e){}
   bouton.disabled = false;
@@ -887,7 +928,18 @@ function majCourbes(m){
   if(!zone) return;
   const pts = COURBES[m.id] || [], pf = profil(m.type_modele);
   const cles = [...new Set(pts.flatMap(q => Object.keys(q).filter(k => k !== "e")))];
+  const ta = m.metriques && m.metriques.test_automatique;
   if(cles.length){ zone.className = "courbes"; zone.innerHTML = cles.map(k => carteCourbe(k, pts)).join(""); }
+  else if(!pf.iteratif && m.statut === "entraine" && ta && ta.score_entrainement != null && ta.score != null){
+    // Modèle en une seule passe : pas de courbe, mais le SECOND score — celui sur les lignes d'entraînement — à comparer au score du
+    // haut (20 % jamais vus). Un grand écart = le modèle a mémorisé ses données plutôt qu'appris (voir diagnostics).
+    const acc = ta.metrique === "accuracy";
+    const fmt = (v) => acc ? (v * 100).toFixed(1) + " %" : "R² " + Number(v).toFixed(2);
+    const ecart = acc ? ((ta.score_entrainement - ta.score) * 100).toFixed(1) : (ta.score_entrainement - ta.score).toFixed(2);
+    zone.className = "courbes";
+    zone.innerHTML = `<div class="courbe"><h4><span>${escapeHtml(tj("engine/templates/engine/ia.html:js:score_entr_titre"))}</span><b>${fmt(ta.score_entrainement)}</b></h4>
+      <p>${escapeHtml(tj("engine/templates/engine/ia.html:js:score_entr_texte", {v1: Math.min(ta.n_train || 0, 5000), v2: fmt(ta.score), v3: ecart}))}</p></div>`;
+  }
   else {
     zone.className = "vide-courbes";
     zone.textContent = !pf.iteratif ? tj("engine/templates/engine/ia.html:js:552:40")
@@ -985,7 +1037,8 @@ function majHero(m){
     <div class="hero-texte"><span class="badge ${m.statut}">${escapeHtml(libStatut(m.statut))}</span>
       <h2>${escapeHtml(m.nom)}</h2><p>${escapeHtml(synthese(m))}</p></div>`;
   const duree = p.debut && p.maj ? Math.max(0, Math.round(p.maj - p.debut)) : null;
-  const ch = [[mt.epoques_effectuees != null ? mt.epoques_effectuees : (p.epoch || "–"), tj("engine/templates/engine/ia.html:js:808:91")], [duree != null ? duree + " s" : "–", tj("engine/templates/engine/ia.html:js:608:142")],
+  const unePasse = !profil(m.type_modele).iteratif && m.statut === "entraine";   // une seule passe : pas d'époques à compter
+  const ch = [unePasse ? ["1", tj("engine/templates/engine/ia.html:js:une_passe")] : [mt.epoques_effectuees != null ? mt.epoques_effectuees : (p.epoch || "–"), tj("engine/templates/engine/ia.html:js:808:91")], [duree != null ? duree + " s" : "–", tj("engine/templates/engine/ia.html:js:608:142")],
     [m.entraine_le ? new Date(m.entraine_le).toLocaleDateString((window.I18N_LOCALE||"fr-FR")) : "–", tj("engine/templates/engine/ia.html:js:609:82")], [m.tables_noms.length, tj("engine/templates/engine/ia.html:js:609:130")]];
   $("hero-chiffres").innerHTML = ch.map(([b, s]) => `<div class="chiffre"><b>${escapeHtml(b)}</b><span>${s}</span></div>`).join("");
   majTrouve(m);
@@ -1808,6 +1861,120 @@ if($("btn-ajouter-algo")){
   $("btn-algo-importer").onclick = importerAlgo;
   $("btn-algo-restaurer").onclick = restaurerAlgo;
 }
+
+// ── Documentation : dictionnaire des modèles (textes = clés i18n ia.doc.<code>.<champ>, aucun texte en dur) ──
+const DOC_FAMILLES = [["dl_tabulaire", "dl", ["mlp"]], ["dl_sequences", "dl", ["rnn", "transformer"]], ["dl_vision_audio", "dl", ["cnn", "image_classifier", "speech_classifier"]], ["dl_texte", "dl", ["slm_texte", "slm"]], ["dl_generatif", "dl", ["gan", "ldm"]], ["ml_classification", "ml", ["sklearn_rf", "sklearn_gbm", "sklearn_svm", "sklearn_knn", "sklearn_lr", "sklearn_nb", "sklearn_dt"]], ["ml_regression", "ml", ["sklearn_ridge", "sklearn_lasso"]], ["ml_groupes", "ml", ["sklearn_kmeans", "sklearn_dbscan", "sklearn_hierarchique", "sklearn_gmm"]], ["ml_projection", "ml", ["sklearn_acp", "sklearn_ica"]], ["ml_anomalies", "ml", ["sklearn_isoforest", "sklearn_ocsvm", "sklearn_lof"]]];   // [famille, « dl » | « ml », [codes]]
+const DOC_CHAMPS = [["fait", "lbl_fait"], ["quand", "lbl_quand"], ["x", "lbl_x"], ["y", "lbl_y"], ["evite", "lbl_evite"]];
+const docT = k => tj("ia.doc." + k);
+let DOC_FILTRE_TYPE = "";
+
+const PEUT_AJOUTER_ALGO = {{ peut_ajouter_algo|yesno:"true,false" }};
+
+function docCarte(code, nomTexte, champs, ouvert, extra){
+  const dispo = TYPES_IA.some(t => t.code === code);
+  const corps = champs.filter(([, v]) => v).map(([lbl, v]) => `<div class="doc-champ"><h5>${escapeHtml(lbl)}</h5><p>${escapeHtml(v)}</p></div>`).join("");
+  const boutons = (extra && extra.modifiable && PEUT_AJOUTER_ALGO ? `<button type="button" class="petit" data-doc-modifier="${escapeHtml(code)}">${escapeHtml(docT("modifier"))}</button>` : "")
+    + (dispo ? `<button type="button" class="petit principal" data-doc-utiliser="${escapeHtml(code)}">${escapeHtml(docT("utiliser"))}</button>` : "");
+  const note = (extra && extra.note) ? `<small>${escapeHtml(extra.note)}</small>` : "";
+  return `<details class="doc-carte" data-code="${escapeHtml(code)}"${ouvert ? " open" : ""}>
+    <summary><span class="doc-nom">${escapeHtml(nomTexte)}</span>${dispo ? "" : `<small>${escapeHtml(docT("indisponible"))}</small>`}${note}</summary>
+    <div class="doc-corps">${corps}<div class="doc-actions">${boutons}</div></div></details>`;
+}
+
+// Documentation d'un algorithme ajouté : version dans la langue de l'interface, sinon dans une autre langue saisie, sinon les champs plats de la fiche.
+function docAjoute(t){
+  const p = t.profil || {}, d = p.doc || {}, loc = window.I18N_LOCALE;
+  const langue = d[loc] ? loc : Object.keys(d)[0];
+  const doc = langue ? d[langue] : {fait: p.role, quand: p.quand, x: p.donnees, y: p.y, evite: p.conseil};
+  return {doc, langue: langue || loc, autre: !!langue && langue !== loc};
+}
+
+function rendreDoc(){
+  const q = ($("doc-recherche").value || "").trim().toLowerCase();
+  const sortie = [];
+  DOC_FAMILLES.forEach(([fam, typ, codes]) => {
+    if(DOC_FILTRE_TYPE && DOC_FILTRE_TYPE !== typ) return;
+    const cartes = codes.map(code => {
+      const nom = docT(code + ".nom");
+      const champs = DOC_CHAMPS.map(([k, lbl]) => [docT(lbl), docT(code + "." + k)]);
+      const texte = (nom + " " + code + " " + champs.map(c => c[1]).join(" ")).toLowerCase();
+      return (!q || texte.includes(q)) ? docCarte(code, nom, champs, !!q) : "";
+    }).filter(Boolean);
+    if(cartes.length) sortie.push(`<section class="doc-famille"><h4>${escapeHtml(docT("f_" + fam))}</h4>${cartes.join("")}</section>`);
+  });
+  // Algorithmes ajoutés par le super-administrateur : documentation saisie à l'ajout (une version par langue, modifiable).
+  const connus = new Set(DOC_FAMILLES.flatMap(f => f[2]));
+  const ajoutes = TYPES_IA.filter(t => !connus.has(t.code) && t.profil).map(t => {
+    const nom = t.profil.court || t.code, a = docAjoute(t), d = a.doc || {};
+    const champs = DOC_CHAMPS.map(([k, lbl]) => [docT(lbl), d[k] || ""]);
+    const texte = (nom + " " + t.code + " " + champs.map(c => c[1]).join(" ")).toLowerCase();
+    const typ = t.profil.iteratif ? "dl" : "ml";
+    if((q && !texte.includes(q)) || (DOC_FILTRE_TYPE && DOC_FILTRE_TYPE !== typ)) return "";
+    const note = [docT(t.profil.iteratif ? "ajoutes_iteratif" : "ajoutes_classique"), a.autre ? docT("langue_origine").replace("{v1}", a.langue.toUpperCase()) : ""].filter(Boolean).join(" · ");
+    return docCarte(t.code, nom, champs, !!q, {modifiable: true, note});
+  }).filter(Boolean);
+  if(ajoutes.length) sortie.push(`<section class="doc-famille"><h4>${escapeHtml(docT("ajoutes_titre"))}</h4><p class="aide">${escapeHtml(docT("ajoutes_aide"))}</p>${ajoutes.join("")}</section>`);
+  $("doc-liste").innerHTML = sortie.length ? sortie.join("") : `<p class="mod-vide">${escapeHtml(docT("aucun"))}</p>`;
+}
+
+// Édition de la documentation d'un algorithme ajouté, dans la langue de l'interface (une autre langue = une autre version).
+function modifierDoc(code){
+  const t = TYPES_IA.find(x => x.code === code);
+  const carte = document.querySelector('.doc-carte[data-code="' + code + '"] .doc-corps');
+  if(!t || !carte) return;
+  const loc = window.I18N_LOCALE, d = (docAjoute(t).doc) || {};
+  const champ = ([k, lbl]) => `<div class="doc-champ"><h5>${escapeHtml(docT(lbl))}</h5><textarea rows="3" data-doc-champ="${k}" maxlength="600">${escapeHtml(d[k] || "")}</textarea></div>`;
+  carte.innerHTML = `<p class="aide" style="grid-column:1/-1;margin:0">${escapeHtml(docT("edit_aide").replace("{v1}", loc.toUpperCase()))}</p>`
+    + DOC_CHAMPS.map(champ).join("")
+    + `<div class="doc-actions"><button type="button" class="petit" data-doc-annuler>${escapeHtml(docT("annuler"))}</button>`
+    + `<button type="button" class="petit principal" data-doc-enregistrer="${escapeHtml(code)}">${escapeHtml(docT("enregistrer"))}</button></div>`;
+}
+async function enregistrerDoc(code){
+  const doc = {};
+  document.querySelectorAll('.doc-carte[data-code="' + code + '"] [data-doc-champ]').forEach(el => doc[el.dataset.docChamp] = el.value);
+  try{
+    const d = await api("/api/ia/types-modeles/ajouter/", {method:"POST", body: JSON.stringify({nom: code, langue: window.I18N_LOCALE, doc})});
+    TYPES_IA = d.types;
+    rendreDoc();
+    const c = document.querySelector('.doc-carte[data-code="' + code + '"]'); if(c) c.open = true;
+    toast(docT("enregistre"));
+  }catch(e){}
+}
+
+function ouvrirDoc(){
+  rendreDoc();
+  $("modal-doc").classList.add("ouvert");
+  setTimeout(() => $("doc-recherche").focus(), 30);
+}
+function fermerDoc(){ $("modal-doc").classList.remove("ouvert"); $("btn-doc").focus(); }
+
+function utiliserModeleDoc(code){
+  const sel = $("nm-type");
+  if(!TYPES_IA.some(t => t.code === code)) return;
+  fermerDoc();
+  nouveauModele();                       // vue de création + panneau de configuration
+  sel.value = code;
+  renderParametres(); renderColonnesEntree(); renderColonnesCible();
+  window.scrollTo(0, 0);
+}
+
+$("btn-doc").onclick = ouvrirDoc;
+$("btn-doc-fermer").onclick = fermerDoc;
+$("btn-doc-fermer-haut").onclick = fermerDoc;
+$("doc-recherche").oninput = rendreDoc;
+$("modal-doc").addEventListener("click", e => {
+  if(e.target === $("modal-doc")) return fermerDoc();                          // clic sur le fond
+  const f = e.target.closest("[data-doc-type]");
+  if(f){ DOC_FILTRE_TYPE = f.dataset.docType; document.querySelectorAll("#doc-filtres button").forEach(b => b.classList.toggle("actif", b === f)); rendreDoc(); return; }
+  const u = e.target.closest("[data-doc-utiliser]");
+  if(u) return utiliserModeleDoc(u.dataset.docUtiliser);
+  const m = e.target.closest("[data-doc-modifier]");
+  if(m) return modifierDoc(m.dataset.docModifier);
+  const en = e.target.closest("[data-doc-enregistrer]");
+  if(en) return enregistrerDoc(en.dataset.docEnregistrer);
+  if(e.target.closest("[data-doc-annuler]")) rendreDoc();
+});
+document.addEventListener("keydown", e => { if(e.key === "Escape" && $("modal-doc").classList.contains("ouvert")) fermerDoc(); });
 
 chargerTypes();
 chargerTables();

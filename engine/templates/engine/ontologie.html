@@ -580,7 +580,7 @@
       return;
     }
     if (!p) return;
-    document.getElementById("onto-partiel-titre").textContent = "⏳ " + T("partiel_titre");
+    document.getElementById("onto-partiel-titre").textContent = T("partiel_titre");
     document.getElementById("onto-partiel-texte").textContent = T("partiel_texte", {v1: nombre(partielInitial.noeuds), v2: nombre(partielInitial.aretes)});
     document.getElementById("onto-partiel-temps").textContent = T("partiel_temps", {v1: duree(p.depuis_s), v2: nombre(p.noeuds), v3: nombre(p.aretes), v4: duree(p.age_s)});
     const plus = (p.noeuds || 0) > (partielInitial.noeuds || 0) || (p.aretes || 0) > (partielInitial.aretes || 0);

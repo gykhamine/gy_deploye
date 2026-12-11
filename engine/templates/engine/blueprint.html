@@ -1,0 +1,28 @@
+{% load i18n_extras %}{% load static %}<!DOCTYPE html>
+<html lang="{{ langue_html|default:'fr' }}">
+<head>
+<script src="{% static 'engine/js/coque_garde.js' %}" data-coque="{% url 'engine:coque' %}"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% t "engine/blueprint:titre" %}</title>
+<link rel="stylesheet" href="{% static 'engine/css/app.css' %}"><link rel="stylesheet" href="{% url 'engine:marque_css' %}"><script src="{% static 'engine/js/marque.js' %}" defer></script>
+</head>
+<body class="page-blueprint page-decideur">
+<div class="header">{% include "engine/_marque_entete.html" %}</div>
+<div class="bp-barre">
+  <h1>{% t "engine/blueprint:titre" %}</h1>
+  <select id="bp-conteneur" aria-label="{% t "engine/blueprint:choisir" %}"><option value="">{% t "engine/blueprint:choisir" %}</option>{% for c in conteneurs %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select>
+  <a class="btn" href="/">{% t "engine/blueprint:gerer" %}</a>
+  <button type="button" id="bp-moins">−</button><button type="button" id="bp-plus">+</button>
+  <button type="button" id="bp-proposer"></button>
+  <button type="button" id="bp-annuler"></button>
+  <button type="button" id="bp-valider" class="principal"></button>
+  <p id="bp-aide"></p>
+  <p id="bp-message" role="status"></p>
+</div>
+<div id="bp-zone"><div id="bp-plan"><svg id="bp-liens"></svg></div></div>
+{% csrf_token %}
+{{ textes|json_script:"bp-textes" }}
+<script src="{% static 'engine/js/blueprint.js' %}" data-api="{% url 'engine:api_blueprint' %}"></script>
+</body>
+</html>

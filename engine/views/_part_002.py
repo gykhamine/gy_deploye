@@ -147,7 +147,8 @@ def api_restructurer_table(request, table_id):
         )
 
     erreur_constante = _erreur_constantes(corps.get("champs")) or _erreur_partage_vers_constante(corps.get("champs")) \
-        or _erreur_couleurs(corps.get("champs")) or _erreur_colonnes(corps.get("champs"), entreprise)
+        or _erreur_couleurs(corps.get("champs")) or _erreur_colonnes(corps.get("champs"), entreprise) \
+        or _erreur_partage_types(table, corps.get("champs"))
     if erreur_constante:
         return JsonResponse({"erreur": erreur_constante}, status=400)
 

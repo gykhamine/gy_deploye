@@ -481,7 +481,7 @@
       titre.type = "button";
       titre.className = "gy-conteneur-titre" + ((modeVue === "dashboard" || modeVue === "table") && slugs.has(tableActive) ? " actif" : "");
       titre.title = tj("engine/static/engine/js/index_7.js:conteneur_ouvrir");
-      titre.innerHTML = `<span class="gy-conteneur-nom"> ${E(c.nom)}</span><span class="n"></span>`;
+      titre.innerHTML = `<span class="gy-conteneur-nom">${E(c.nom)}</span><span class="n"></span>`;
       titre.onclick = () => ouvrirPopupConteneur(c.id);
       const corps = document.createElement("div");
       corps.className = "gy-conteneur-corps"; corps.hidden = true;
@@ -496,7 +496,7 @@
       const p = popupConteneur; if(!p) return;
       const c = conteneurs.find(x => x.id === p.id);
       if(!c){ fermerPopupConteneur(); return; }
-      p.titre.textContent = "" + c.nom;
+      p.titre.textContent = c.nom;
       p.liste.innerHTML = "";
       cible = p.liste; dessinerMembres(c, 0); cible = liste;
       p.vide = !p.liste.children.length;
@@ -569,7 +569,7 @@
     const fond = document.createElement("div");
     fond.className = "gy-conteneur-fond";
     fond.innerHTML = `<div class="gy-conteneur-popup" role="dialog" aria-modal="true">
-      <div class="gy-conteneur-entete"><h2></h2><button type="button" class="gy-conteneur-x" aria-label="${E(tj("engine/static/engine/js/index_7.js:14:55"))}" title="${E(tj("engine/static/engine/js/index_7.js:14:55"))}">✕</button></div>
+      <div class="gy-conteneur-entete"><h2></h2><button type="button" class="gy-conteneur-x">${E(tj("engine/static/engine/js/index_7.js:14:55"))}</button></div>
       <input type="search" class="gy-conteneur-recherche" placeholder="${E(tj("engine/static/engine/js/index_7.js:conteneur_recherche"))}" aria-label="${E(tj("engine/static/engine/js/index_7.js:conteneur_recherche"))}">
       <div class="gy-conteneur-compte"></div>
       <div class="gy-conteneur-liste"></div></div>`;

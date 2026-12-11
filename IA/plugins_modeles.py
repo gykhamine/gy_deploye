@@ -16,7 +16,12 @@ DOSSIER = os.path.join(os.path.dirname(__file__), "modeles_scripts")
 _NOM = re.compile(r"^[a-z][a-z0-9_]{2,29}$")
 _ENTETE = re.compile(r"^# modules: (.*)\n", re.M)
 _PROFIL = re.compile(r"^# profil: (.*)\n", re.M)
-_CLES_PROFIL = ("court", "role", "donnees", "conseil")
+_CLES_PROFIL = ("court", "role", "donnees", "conseil", "quand", "y")
+# Documentation du dictionnaire des modèles (bouton « Documentation » de la page d'entraînement) : une version PAR LANGUE,
+# profil["doc"] = {"fr": {fait, quand, x, y, evite}, "en": {...}}. Les clés plates (role, donnees, conseil, quand, y) gardent la
+# version saisie à l'ajout : anciennes fiches et affichage de repli.
+_CLES_DOC = ("fait", "quand", "x", "y", "evite")
+_LONGUEUR_DOC = 600
 
 
 def profil_plugin(nom):
@@ -26,6 +31,51 @@ def profil_plugin(nom):
             return json.loads(_PROFIL.search(f.read()).group(1))
     except (OSError, AttributeError, ValueError):
         return None
+
+
+def _nettoyer_doc(doc):
+    """{langue: {fait, quand, x, y, evite}} -> même forme, bornée : langues connues seulement, textes tronqués, champs vides ignorés."""
+    from engine.i18n import langues_disponibles
+    propre = {}
+    if not isinstance(doc, dict):
+        return propre
+    connues = langues_disponibles()
+    for langue, champs in doc.items():
+        if langue not in connues or not isinstance(champs, dict):
+            continue
+        fiche = {k: str(champs.get(k) or "").strip()[:_LONGUEUR_DOC] for k in _CLES_DOC}
+        if any(fiche.values()):
+            propre[langue] = fiche
+    return propre
+
+
+def maj_doc(nom, langue, champs):
+    """Remplace la documentation de `nom` pour `langue` (les autres langues sont conservées). Retourne None si tout va bien,
+    sinon le texte de l'erreur. Ne touche pas au code du script : seule la ligne « # profil: … » est réécrite."""
+    from engine.i18n import t
+    nettoyee = _nettoyer_doc({langue: champs})
+    chemin = os.path.join(DOSSIER, str(nom) + ".py")
+    if not _NOM.match(str(nom)) or langue not in nettoyee or not os.path.isfile(chemin):
+        return t("ia.doc.err_invalide")
+    with open(chemin, encoding="utf-8") as f:
+        texte = f.read()
+    trouve = _PROFIL.search(texte)
+    try:
+        fiche = json.loads(trouve.group(1)) if trouve else {}
+    except ValueError:
+        fiche = {}
+    fiche.setdefault("court", nom)
+    fiche["iteratif"] = bool(fiche.get("iteratif"))
+    doc = fiche.get("doc") if isinstance(fiche.get("doc"), dict) else {}
+    doc[langue] = nettoyee[langue]
+    fiche["doc"] = doc
+    ligne = "# profil: " + json.dumps(fiche, ensure_ascii=False) + "\n"
+    texte = _PROFIL.sub(lambda m: ligne, texte, count=1) if trouve else ligne + texte
+    temporaire = chemin + ".tmp"
+    with open(temporaire, "w", encoding="utf-8") as f:
+        f.write(texte)
+    os.replace(temporaire, chemin)   # écriture complète puis renommage : jamais de script à moitié écrit
+    return None
 
 
 def _charger(code):
@@ -89,6 +139,9 @@ def installer(code, modules="", profil=None):
     if profil:
         fiche = {k: str(profil.get(k) or "")[:300] for k in _CLES_PROFIL}
         fiche["iteratif"] = bool(profil.get("iteratif"))
+        doc = _nettoyer_doc(profil.get("doc"))
+        if doc:
+            fiche["doc"] = doc
         code = f"# profil: {json.dumps(fiche, ensure_ascii=False)}\n{code}"
     if modules.strip():
         code = f"# modules: {modules.strip()}\n{code}"

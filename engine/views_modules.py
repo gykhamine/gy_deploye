@@ -44,6 +44,7 @@ GROUPES = [
         ("blockchain", "mod-blockchain", "blockchain", "/blockchain/?table={id}"),
     ]),
     ("automatisation", [
+        ("blueprint", "mod-blueprint", "blueprint", "/blueprint/"),
         ("taches", "mod-taches", "taches", "/taches/"),
         ("entrainement_ia", "mod-entrainement_ia", "ia", "/ia/"),
     ]),

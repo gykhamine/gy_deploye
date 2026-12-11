@@ -1190,6 +1190,34 @@ def _erreur_partage_vers_constante(champs):
     return None
 
 
+def _erreur_partage_types(table, champs):
+    """Une colonne ne se partage qu'avec des colonnes de MÊME type. Contrôlé pour un nouveau lien et pour un changement de type
+    d'une colonne partagée ; les partages déjà en place, enregistrés sans changement, ne sont pas bloqués."""
+    for c in champs or []:
+        slug = c.get("slug") or c.get("nom", "").lower().replace(" ", "_")
+        actuel = table.champs.filter(slug=slug).first()
+        type_voulu = c.get("type") or (actuel.type_champ if actuel else "texte")
+        cibles = list(c.get("partage_cibles") or [])
+        cibles.append({"table_id": c.get("partage_table_cible_id"), "slug": c.get("partage_colonne_cible")})
+        groupes, liees = set(), []
+        for cible in cibles:
+            if not (cible.get("table_id") and cible.get("slug")):
+                continue
+            champ = ChampDynamique.objects.filter(table_id=cible["table_id"], slug=cible["slug"]).first()
+            if champ and not (actuel and champ.groupe_partage_id and champ.groupe_partage_id == actuel.groupe_partage_id):
+                liees.append(champ)
+                if champ.groupe_partage_id:
+                    groupes.add(champ.groupe_partage_id)
+        change = bool(actuel and actuel.type_champ != type_voulu)
+        if (liees or change) and c.get("groupe_partage_id"):
+            groupes.add(c["groupe_partage_id"])
+        for gid in groupes:
+            liees += list(ChampDynamique.objects.filter(groupe_partage_id=gid))
+        if any(x.type_champ != type_voulu for x in liees if not (actuel and x.id == actuel.id)):
+            return f"« {c.get('nom', '')} » : " + t("engine/blueprint:err_type")
+    return None
+
+
 def _erreur_structure_groupe(tables):
     """Un GroupeTables ne relie que des tables de même structure (mêmes colonnes, mêmes types :
     TableDynamique.signature_structure). Renvoie le message d'erreur si `tables` diffèrent, sinon None."""

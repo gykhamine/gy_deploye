@@ -1366,7 +1366,9 @@ def api_ia_types_modeles_ajouter(request):
 
     GET                      -> {exemple, modules} : script d'exemple et modules autorises (prefill du formulaire).
     POST {description}       -> {code} : l'IA ecrit le script (canal modele_ia) ; RIEN n'est installe, l'administrateur relit.
-    POST {code}              -> {nom, types} : valide le script, l'ecrit dans IA/modeles_scripts/ et l'enregistre."""
+    POST {code, profil}      -> {nom, types} : valide le script, l'ecrit dans IA/modeles_scripts/ et l'enregistre. `profil` porte la fiche
+                                et la documentation (profil.doc = {langue: {fait, quand, x, y, evite}}).
+    POST {nom, langue, doc}  -> {nom, types} : met a jour la documentation d'un algorithme deja ajoute, dans cette langue."""
     bloque = _interdit_non_admin(request, "algorithmes_ia")
     if bloque:
         return bloque
@@ -1389,6 +1391,18 @@ def api_ia_types_modeles_ajouter(request):
         return JsonResponse({"erreur": t("engine/views/_part_009.py:corps_json_invalide")}, status=400)
     code = (corps.get("code") or "").strip()
     description = (corps.get("description") or "").strip()
+    if not code and not description and corps.get("nom") and isinstance(corps.get("doc"), dict):
+        # POST {nom, langue, doc} -> {nom, types} : met à jour la documentation (dictionnaire des modèles) d'un algorithme ajouté.
+        from IA.plugins_modeles import maj_doc
+        from ..i18n import langue_courante
+        erreur = maj_doc(str(corps["nom"]), str(corps.get("langue") or langue_courante()), corps["doc"])
+        if erreur:
+            return JsonResponse({"erreur": str(erreur)}, status=400)
+        try:
+            types = _ia.types_modeles_disponibles(forcer=True)
+        except Exception as e:
+            return JsonResponse({"erreur": f"Module IA indisponible : {e}"}, status=500)
+        return JsonResponse({"nom": corps["nom"], "types": types})
     if bool(code) == bool(description):
         return JsonResponse({"erreur": t("engine/views/_part_009.py:algo_code_ou_description")}, status=400)
 

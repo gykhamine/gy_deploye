@@ -845,9 +845,38 @@ body.page-ia{--bg:#000000;--panel:#0a0a0a;--panel2:#0f1a22;--border:#2a2a2a;--te
   body.page-ia #popup-reponse-valeur{font-family:var(--serif);font-size:30px;font-weight:600;color:var(--ok);margin:16px 0;overflow-wrap:break-word}
   body.page-ia pre{white-space:pre-wrap;word-break:break-all;font-size:12px}
 
+  /* Documentation : bouton collé en bas de la barre latérale (à gauche) + dictionnaire des modèles en pop-up (même thème que les autres modales) */
+  body.page-ia .side-doc{position:sticky;bottom:0;z-index:2;margin:8px -16px -40px;padding:12px 16px;background:var(--bg);border-top:1px solid var(--border)}
+  body.page-ia .side-doc-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;color:var(--text)}
+  body.page-ia .side-doc-btn svg{flex:none;color:var(--accent)}
+  body.page-ia .modal-doc{display:flex;flex-direction:column;max-height:90vh}
+  body.page-ia .modal-doc .doc-entete{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  body.page-ia .modal-doc .doc-entete h3{margin:0}
+  body.page-ia .modal-doc .doc-glossaire{margin:2px 0 12px;color:var(--text)}
+  body.page-ia .doc-barre{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+  body.page-ia .doc-barre input[type=search]{flex:1 1 220px;min-width:0}
+  body.page-ia .doc-filtres{display:flex;gap:6px;flex-wrap:wrap}
+  body.page-ia .doc-filtres button.actif{background:var(--accent);color:var(--texte-accent,#000000);border-color:var(--accent);font-weight:600}
+  body.page-ia .doc-liste{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:4px}
+  body.page-ia .doc-famille{margin-bottom:18px}
+  body.page-ia .doc-famille h4{font-family:var(--serif);font-size:14px;color:var(--accent);margin:0 0 8px}
+  body.page-ia .doc-carte{border:1px solid var(--border);border-left:4px solid var(--border);border-radius:4px;margin-bottom:6px;background:transparent}
+  body.page-ia .doc-carte[open]{background:var(--panel2);border-left-color:var(--accent)}
+  body.page-ia .doc-carte summary{cursor:pointer;padding:10px 12px;font-weight:600;font-size:14px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;list-style-position:inside}
+  body.page-ia .doc-carte summary:hover{background:var(--panel)}
+  body.page-ia .doc-corps{padding:2px 14px 12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 18px}
+  body.page-ia .doc-champ h5{margin:0 0 3px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  body.page-ia .doc-champ p{margin:0;font-size:13px;line-height:1.5;color:var(--text)}
+  body.page-ia .doc-actions{grid-column:1/-1;display:flex;justify-content:flex-end}
+  body.page-ia .doc-actions{gap:8px}
+  body.page-ia .doc-champ textarea{width:100%;resize:vertical}
+  body.page-ia #modal-algo .champ textarea{width:100%;margin-top:6px;resize:vertical}
+  body.page-ia .doc-carte summary small{margin-left:0}
+
   @media (max-width:900px){
     body.page-ia .ia-app{grid-template-columns:1fr}
     body.page-ia .ia-side{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--border)}
+    body.page-ia .side-doc{position:static;margin:8px 0 0;padding:12px 0 0}
     body.page-ia .ia-main{padding:20px 16px 70px}
     body.page-ia .barre-actions label.vis{margin-left:0}
   }
@@ -885,14 +914,14 @@ body.page-index .guide-hint{font-size:12px;color:var(--muted);border-left:2px so
 
 /* == index.html == */
 /* ── Intro animation ── */
-  body.page-index #intro-overlay{position:fixed;inset:0;background:var(--bg-plein,var(--bg,#000000));z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
-  body.page-index #intro-overlay.sortie{animation:introSortie .55s ease-in forwards}
+  :is(body.page-index,body.page-modules) #intro-overlay{position:fixed;inset:0;background:var(--bg-plein,var(--bg,#000000));z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+  :is(body.page-index,body.page-modules) #intro-overlay.sortie{animation:introSortie .55s ease-in forwards}
   @keyframes introSortie{to{opacity:0;transform:scale(1.03)}}
-  body.page-index .intro-logo-img{width:clamp(72px,12vw,110px);height:clamp(72px,12vw,110px);object-fit:contain;margin-bottom:14px;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--accent) 45%,transparent));animation:introLogo .8s cubic-bezier(.2,.8,.4,1) both}
-  body.page-index .intro-logo{font-size:clamp(28px,6vw,52px);font-weight:800;color:var(--nom-app,var(--accent));letter-spacing:.04em;animation:introUp .65s cubic-bezier(.2,.8,.4,1) both}
-  body.page-index .intro-sub{font-size:clamp(11px,2vw,15px);color:var(--slogan,var(--muted));margin-top:8px;letter-spacing:.14em;text-transform:uppercase;animation:introUp .65s cubic-bezier(.2,.8,.4,1) .15s both}
-  body.page-index .intro-tagline{font-size:clamp(12px,1.6vw,14px);color:var(--slogan2,color-mix(in srgb,var(--accent) 45%,var(--bg-plein,var(--bg,#000000))));margin-top:6px;font-style:italic;animation:introUp .65s cubic-bezier(.2,.8,.4,1) .28s both}
-  body.page-index .intro-barre{width:0;height:2px;background:var(--accent);margin-top:24px;border-radius:2px;animation:introBar 1s ease .45s forwards}
+  :is(body.page-index,body.page-modules) .intro-logo-img{width:clamp(72px,12vw,110px);height:clamp(72px,12vw,110px);object-fit:contain;margin-bottom:14px;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--accent) 45%,transparent));animation:introLogo .8s cubic-bezier(.2,.8,.4,1) both}
+  :is(body.page-index,body.page-modules) .intro-logo{font-size:clamp(28px,6vw,52px);font-weight:800;color:var(--nom-app,var(--accent));letter-spacing:.04em;animation:introUp .65s cubic-bezier(.2,.8,.4,1) both}
+  :is(body.page-index,body.page-modules) .intro-sub{font-size:clamp(11px,2vw,15px);color:var(--slogan,var(--muted));margin-top:8px;letter-spacing:.14em;text-transform:uppercase;animation:introUp .65s cubic-bezier(.2,.8,.4,1) .15s both}
+  :is(body.page-index,body.page-modules) .intro-tagline{font-size:clamp(12px,1.6vw,14px);color:var(--slogan2,color-mix(in srgb,var(--accent) 45%,var(--bg-plein,var(--bg,#000000))));margin-top:6px;font-style:italic;animation:introUp .65s cubic-bezier(.2,.8,.4,1) .28s both}
+  :is(body.page-index,body.page-modules) .intro-barre{width:0;height:2px;background:var(--accent);margin-top:24px;border-radius:2px;animation:introBar 1s ease .45s forwards}
   @keyframes introUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
   @keyframes introLogo{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
   @keyframes introBar{to{width:160px}}
@@ -3282,3 +3311,26 @@ body.page-client table.tableau-recherche tbody tr:hover > *{background:var(--hov
   }
 body.da-page #marque{color:var(--text);text-decoration:none}
 body.da-page #sidebar{font-size:13px}
+
+/* == blueprint.html == */
+body.page-blueprint .bp-barre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px}
+body.page-blueprint .bp-barre h1{margin:0;font-size:18px}
+body.page-blueprint .bp-barre p{flex-basis:100%;margin:0;font-size:12px}
+body.page-blueprint #bp-zone{overflow:hidden;position:relative;touch-action:none;cursor:grab;background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);background-size:24px 24px;height:70vh;border-top:1px solid var(--border)}
+body.page-blueprint #bp-plan{position:relative;min-width:900px;min-height:600px;transform-origin:0 0}
+body.page-blueprint #bp-liens{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:1}
+body.page-blueprint #bp-liens path{fill:none;stroke:var(--accent);stroke-width:2}
+body.page-blueprint #bp-liens path.nouveau{stroke-dasharray:7 5;stroke-width:4;pointer-events:stroke;cursor:pointer}
+body.page-blueprint .bp-table{position:absolute;width:240px;background:var(--panel,var(--bg));border:1px solid var(--border);border-radius:10px}
+body.page-blueprint .bp-table.centre{border:2px solid var(--accent)}
+body.page-blueprint .bp-tete{display:flex;justify-content:space-between;gap:6px;padding:8px;cursor:move;touch-action:none;font-size:13px}
+body.page-blueprint .bp-rang{display:flex;gap:4px;padding:2px 6px}
+body.page-blueprint .bp-rang button{flex:1;text-align:left;font-size:12px;overflow-wrap:anywhere}
+body.page-blueprint .bp-rang button.choisi{outline:2px solid var(--accent)}
+body.page-blueprint .bp-rang button.bp-retirer{flex:0}
+body.page-blueprint .bp-rang{position:relative;padding:2px 12px}
+body.page-blueprint .bp-port{position:absolute;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--accent);z-index:2;cursor:crosshair;touch-action:none}
+body.page-blueprint .bp-port.gauche{left:-7px}body.page-blueprint .bp-port.droite{right:-7px}
+body.page-blueprint #bp-liens path.relation{stroke:var(--texte-clair,#e8a33d)}
+body.page-blueprint .bp-tete button{font-size:11px;touch-action:none}
+body.page-blueprint .bp-tete button.choisi{outline:2px solid var(--accent)}

@@ -36,6 +36,7 @@
     const st = document.createElement("style");
     st.textContent = "#gy-charg{position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;"
       + "background:rgba(8,12,20,.38);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}"   // tout ce qui est derrière devient flou
+      + "html.gy-intro #gy-charg{display:none!important}"
       + "#gy-charg.on{display:flex;animation:gy-charg-fondu .18s ease-out}"
       + "#gy-charg .gy-charg-boite{display:flex;flex-direction:column;align-items:center;gap:16px;padding:26px 34px;border-radius:18px;"
       + "background:var(--fond-info,#0f172a);color:var(--texte-clair,#e8e8e8);border:1px solid var(--accent,#38bdf8);"
@@ -73,26 +74,41 @@
     if (avant && avant.focus && document.contains(avant)) { try { avant.focus(); } catch (_) { /* élément disparu */ } }
     avant = null;
   }
-  // Animation d'entrée (#intro-overlay, pages index/client) : plus d'exception — le cercle s'affiche aussi pendant l'animation (z-index maximal,
-  // au-dessus d'elle). Ancien comportement (cercle retenu tant que l'animation est à l'écran) : supprimé, ce chargement paraissait alors silencieux.
-  // Ancien commentaire : le cercle ne la touche jamais. data-intro=1 est posé par le middleware ; l'arrivée par
-  // « ← Retour à {table} » (?retour=1) supprime l'animation, donc rien à protéger. Tant que l'animation est à l'écran — ou que l'analyseur HTML
-  // n'a pas encore atteint son élément — on n'affiche rien ; on réessaie ensuite, pour les requêtes encore en cours une fois l'animation partie.
+  // RÈGLE : le cercle ne se superpose JAMAIS à l'animation d'entrée (#intro-overlay). Tant qu'elle est à l'écran, la classe « gy-intro » est
+  // posée sur <html> de cette page ET de la coque parente (le cercle de la coque couvrirait sinon l'animation du cadre). Une fois l'animation
+  // retirée, le cercle reprend pour ce qui est encore en cours.
   const INTRO = !!(ME && ME.dataset.intro) && !/[?&]retour=1(&|$)/.test(location.search);
-  let introVue = false, attenteIntro = null;
-  document.addEventListener("DOMContentLoaded", () => { introVue = true; });   // l'animation dure bien plus longtemps que le DOM : absente ici = déjà retirée
-  function sousIntro() {
-    const presente = !!document.getElementById("intro-overlay");
-    if (presente) introVue = true;
-    return presente || (INTRO && !introVue);
+  const racines = [document.documentElement];
+  if (cadreCoque) { try { racines.push(window.parent.document.documentElement); } catch (_) { /* autre origine */ } }
+  const sousIntro = () => document.documentElement.classList.contains("gy-intro");
+  function signalerIntro(active) {
+    for (const r of racines) {
+      r.classList.toggle("gy-intro", active);
+      r.dispatchEvent(new r.ownerDocument.defaultView.Event("gy-intro"));
+    }
+  }
+  document.documentElement.addEventListener("gy-intro", () => maj());
+  if (INTRO) {
+    let analyse = false;
+    const guet = new MutationObserver(verifier);
+    function verifier() {
+      if (!analyse || document.getElementById("intro-overlay")) return;
+      guet.disconnect(); signalerIntro(false);
+    }
+    signalerIntro(true);   // dès <head>, avant même que l'élément de l'animation soit lu
+    guet.observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener("DOMContentLoaded", () => { analyse = true; verifier(); });
+    window.addEventListener("pagehide", () => signalerIntro(false));   // page quittée pendant l'animation : la coque est libérée
+    window.addEventListener("pageshow", e => { if (e.persisted && document.getElementById("intro-overlay")) signalerIntro(true); });
   }
   function maj(immediat) {   // affiche (après un court délai, pour ne pas clignoter sur les requêtes rapides) ou masque selon ce qui est en cours
     const actif = enCours.size > 0 || navigation;
     if (!actif) { clearTimeout(minuteur); minuteur = null; if (carte && carte.classList.contains("on")) masquer(); return; }
+    if (sousIntro()) { clearTimeout(minuteur); minuteur = null; if (carte && carte.classList.contains("on")) masquer(); return; }
     if (carte && carte.classList.contains("on")) return;
     if (immediat) { clearTimeout(minuteur); minuteur = null; afficher(); return; }   // navigation / chargement de page : aucun délai
     if (minuteur) return;
-    minuteur = setTimeout(() => { minuteur = null; if (enCours.size || navigation) afficher(); }, DELAI_MS);
+    minuteur = setTimeout(() => { minuteur = null; if ((enCours.size || navigation) && !sousIntro()) afficher(); }, DELAI_MS);
   }
   function geste() { dernierGeste = Date.now(); }
   ["pointerdown", "pointerup", "click", "keydown", "input", "submit", "change", "touchstart", "drop", "dragend"].forEach(n => document.addEventListener(n, geste, true));

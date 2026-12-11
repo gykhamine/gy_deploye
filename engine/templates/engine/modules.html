@@ -8,6 +8,14 @@
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
 </head>
 <body class="page-modules page-decideur">
+<div id="intro-overlay">
+  <img class="intro-logo-img" src="{% static 'engine/img/logo_agent_gy.png' %}" alt="{% t 'engine/templates/engine/index.html:15:86' %}">
+  <div class="intro-logo">{% t "engine/templates/engine/index.html:16:27" %}</div>
+  <div class="intro-sub">{% t "engine/templates/engine/index.html:17:26" %}</div>
+  <div class="intro-tagline">{% t "engine/templates/engine/index.html:18:30" %}</div>
+  <div class="intro-barre"></div>
+</div>
+<script src="{% static 'engine/js/intro_modules.js' %}"></script>
 <div class="header">{% include "engine/_marque_entete.html" %}
   {% if client %}<a class="btn" href="{% url 'engine:espace_client' %}">{% t "engine/templates/engine/modules.html:retour_client" %}</a>{% endif %}
 </div>
