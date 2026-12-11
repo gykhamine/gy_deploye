@@ -17704,5 +17704,19 @@
   "engine/static/engine/js/index_7.js:conteneur_ouvrir": "Show the container's tables and groups",
   "engine/static/engine/js/index_7.js:conteneur_recherche": "Search in the container…",
   "engine/static/engine/js/index_7.js:conteneur_nb_trouves": "{v1} / {v2}",
-  "engine/static/engine/js/index_7.js:recherche_aucune": "No table matches “{v1}”."
+  "engine/static/engine/js/index_7.js:recherche_aucune": "No table matches “{v1}”.",
+  "engine/templates/engine/ontologie.html:js:partiel_titre": "Ontology under construction",
+  "engine/templates/engine/ontologie.html:js:partiel_texte": "Partial view: {v1} nodes and {v2} relations already built. You can browse, search and explore what is shown; construction continues in the background, and metrics as well as some relations will only arrive at the end.",
+  "engine/templates/engine/ontologie.html:js:partiel_temps": "Construction started {v1} ago · already built: {v2} nodes, {v3} relations (published {v4} ago)",
+  "engine/templates/engine/ontologie.html:js:partiel_actualiser": "Show the part already built",
+  "engine/templates/engine/ontologie.html:js:partiel_reduire": "Collapse",
+  "engine/templates/engine/ontologie.html:js:partiel_deplier": "Show details",
+  "engine/templates/engine/ontologie.html:js:partiel_complete_titre": "✅ The ontology is complete",
+  "engine/templates/engine/ontologie.html:js:partiel_complete_texte": "Construction is finished. This view is still the partial version.",
+  "engine/templates/engine/ontologie.html:js:partiel_complete_bouton": "Show the complete version",
+  "engine/templates/engine/ontologie.html:js:partiel_duree_s": "{v1} s",
+  "engine/templates/engine/ontologie.html:js:partiel_duree_min": "{v1} min",
+  "engine/templates/engine/ontologie.html:js:partiel_duree_h": "{v1} h",
+  "engine/templates/engine/ontologie.html:js:partiel_duree_j": "{v1} d",
+  "engine/ontologie/_part_002.py:log_partiel": "Ontology: failed to publish the partial state (construction continues)."
 }

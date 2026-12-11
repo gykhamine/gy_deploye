@@ -96,6 +96,8 @@ def _construire_graphe_calcul(entreprise, page=None, membre=None) -> "nx.DiGraph
     g = nx.DiGraph()
     racine = f"entreprise:{entreprise.id}"
     g.add_node(racine, type="entreprise", label=entreprise.nom)
+    if getattr(_SUIVI, "cle", None) is not None:
+        _SUIVI.graphe = g   # construction progressive : ce qui est déjà construit est publié régulièrement (voir _publier_partiel)
 
     tables_qs = entreprise.tables.all()
     if membre is not None and membre.role == "agent":
@@ -719,13 +721,104 @@ class OntologiePasPrete(Exception):
 
 def _respirer():
     """Construction paresseuse : appelée dans les boucles du calcul, elle cède la main au site dès que le constructeur d'arrière-plan
-    travaille depuis TRANCHE_S secondes. Sans effet dans une requête ou un test (le calcul direct garde sa vitesse)."""
+    travaille depuis TRANCHE_S secondes. Sans effet dans une requête ou un test (le calcul direct garde sa vitesse).
+    C'est aussi le point où le constructeur publie ce qu'il a déjà construit (construction progressive, voir _publier_partiel)."""
+    _publier_partiel()
     if not getattr(_PAUSE, "actif", False) or getattr(_PAUSE, "prioritaire", False):
         return   # pas de pause pour une mise à jour prioritaire (modification)
     maintenant = _time.monotonic()
     if maintenant - _PAUSE.dernier >= TRANCHE_S:
         _time.sleep(PAUSE_S)
         _PAUSE.dernier = _time.monotonic()
+
+
+# ── CONSTRUCTION PROGRESSIVE : tant qu'aucun état complet n'existe (toute première construction, ou après « Recalculer »), le constructeur
+# publie régulièrement ce qu'il a déjà construit : l'ÉTAT PARTIEL. La page l'affiche, signalée « en cours de construction », au lieu de rester
+# fermée jusqu'à la fin ; recherche, exploration et fiches travaillent dessus. Il est remplacé par l'état complet dès qu'il existe.
+# Coût borné : copie + écriture ne prennent jamais plus de COUT_MAX_PUBLICATION du temps de construction (intervalle adaptatif). ──
+PUBLICATION_PARTIELLE_S = 15.0   # intervalle minimal entre deux publications
+COUT_MAX_PUBLICATION = 0.10      # part maximale du temps de construction consacrée aux publications
+_SUIVI = _threading.local()      # .cle, .graphe, .membre, .identite, .debut, .dernier, .cout : la construction suivie par CE fil
+_PARTIELS: dict = {}             # clé → {"graphe", "noeuds", "aretes", "calcule_le" (publication), "debut", "identite", "version"}
+
+
+def _chemin_partiel(cle):
+    return _chemin_etat(cle).with_suffix(".partiel")
+
+
+def _suivre_construction(cle, membre, identite):
+    _SUIVI.cle, _SUIVI.graphe, _SUIVI.membre, _SUIVI.identite = cle, None, membre, identite
+    _SUIVI.debut, _SUIVI.dernier, _SUIVI.cout = _time.time(), _time.monotonic(), 0.0
+
+
+def _fin_suivi(succes):
+    """Fin de la construction suivie. Réussie : l'état complet est écrit, l'état partiel disparaît. Échouée : il reste consultable."""
+    cle = getattr(_SUIVI, "cle", None)
+    _SUIVI.cle = _SUIVI.graphe = _SUIVI.membre = None
+    if cle is None or not succes:
+        return
+    with _VERROU_CACHE_GRAPHE:
+        _PARTIELS.pop(cle, None)
+    try:
+        _os.unlink(_chemin_partiel(cle))
+    except OSError:
+        pass
+
+
+def _publier_partiel():
+    """Appelée très souvent (par _respirer) : ne fait rien tant que l'intervalle adaptatif n'est pas écoulé."""
+    g = getattr(_SUIVI, "graphe", None)
+    if g is None or _time.monotonic() - _SUIVI.dernier < max(PUBLICATION_PARTIELLE_S, _SUIVI.cout / COUT_MAX_PUBLICATION):
+        return
+    debut = _time.monotonic()
+    try:
+        copie = g.copy()   # copie faite PAR le constructeur : les lecteurs ne voient jamais un graphe en cours de modification
+        membre = _SUIVI.membre
+        if membre is not None and membre.role == "agent" and membre.relations_masquees:   # même sécurité que l'état complet (fin de construction)
+            interdites = set(membre.relations_masquees)
+            copie.remove_edges_from([(u, v) for u, v, a in copie.edges(data=True) if a.get("relation") in interdites])
+        partiel = {"graphe": copie, "noeuds": copie.number_of_nodes(), "aretes": copie.number_of_edges(), "calcule_le": _time.time(),
+                   "debut": _SUIVI.debut, "identite": _SUIVI.identite}
+        partiel["version"] = _ecrire_etat(_SUIVI.cle, partiel, chemin=_chemin_partiel(_SUIVI.cle))
+        with _VERROU_CACHE_GRAPHE:
+            _PARTIELS[_SUIVI.cle] = partiel
+    except Exception:
+        logger.exception(_gt("engine/ontologie/_part_002.py:log_partiel"))
+    _SUIVI.dernier = _time.monotonic()
+    _SUIVI.cout = _SUIVI.dernier - debut
+
+
+def _partiel_courant(cle, identite=None):
+    """L'état partiel le plus récent (publié par ce processus ou par le constructeur d'un autre), ou None. Avec persistance, le fichier fait foi :
+    absent = construction terminée (ou jamais commencée)."""
+    if _persistance_active():
+        chemin = _chemin_partiel(cle)
+        try:
+            version = _os.stat(chemin).st_mtime_ns
+        except OSError:
+            with _VERROU_CACHE_GRAPHE:
+                _PARTIELS.pop(cle, None)
+            return None
+        with _VERROU_CACHE_GRAPHE:
+            partiel = _PARTIELS.get(cle)
+        if partiel is None or partiel.get("version") != version:
+            partiel = _lire_etat(cle, chemin=chemin)
+            if partiel is None:
+                return None
+            with _VERROU_CACHE_GRAPHE:
+                _PARTIELS[cle] = partiel
+    else:
+        with _VERROU_CACHE_GRAPHE:
+            partiel = _PARTIELS.get(cle)
+    if partiel is None or (identite is not None and partiel.get("identite") not in (None, identite)):
+        return None
+    return partiel
+
+
+def _info_partiel(partiel):
+    maintenant = _time.time()
+    return {"noeuds": partiel.get("noeuds"), "aretes": partiel.get("aretes"),
+            "age_s": round(maintenant - partiel["calcule_le"]), "depuis_s": round(maintenant - (partiel.get("debut") or partiel["calcule_le"]))}
 
 
 def _devenir_constructeur():
@@ -809,14 +902,14 @@ def _signature(corps: bytes) -> bytes:
     return _hmac.new(str(settings.SECRET_KEY).encode("utf-8"), corps, _hashlib.sha256).digest()
 
 
-def _ecrire_etat(cle, etat):
+def _ecrire_etat(cle, etat, chemin=None):
     """Écrit l'état de façon atomique (fichier temporaire puis remplacement). Renvoie la version du fichier, ou None si l'écriture échoue."""
     if not _persistance_active():
         return None
     try:
-        chemin = _chemin_etat(cle)
+        chemin = chemin or _chemin_etat(cle)
         _os.makedirs(chemin.parent, exist_ok=True)
-        charge = {k: etat.get(k) for k in ("graphe", "metriques", "calcule_le", "empreinte", "empreinte_forte", "identite")}
+        charge = {k: etat.get(k) for k in ("graphe", "metriques", "calcule_le", "empreinte", "empreinte_forte", "identite", "noeuds", "aretes", "debut")}
         corps = _zlib.compress(_pickle.dumps(charge, protocol=4), 1)
         temp = f"{chemin}.{_os.getpid()}.{_threading.get_ident()}.tmp"
         fd = _os.open(temp, _os.O_WRONLY | _os.O_CREAT | _os.O_TRUNC, 0o600)
@@ -829,12 +922,12 @@ def _ecrire_etat(cle, etat):
         return None
 
 
-def _lire_etat(cle):
+def _lire_etat(cle, chemin=None):
     """L'état du fichier (signature vérifiée AVANT de désérialiser), ou None s'il manque, est illisible ou n'est pas de nous."""
     if not _persistance_active():
         return None
     try:
-        chemin = _chemin_etat(cle)
+        chemin = chemin or _chemin_etat(cle)
         version = _os.stat(chemin).st_mtime_ns
         with open(chemin, "rb") as f:
             brut = f.read()
@@ -983,7 +1076,16 @@ def _calculer_et_ecrire_dans_entreprise(cle, entreprise, page, membre, force=Fal
                 empreinte = _empreinte(entreprise.id)   # relevée AVANT le calcul : un changement survenu pendant le calcul déclenchera le suivant
                 forte = _empreinte_forte(entreprise.id)   # idem, mais voit aussi les modifications de lignes existantes
                 debut = _time.monotonic()
-                graphe = _construire_graphe_calcul(entreprise, page=page, membre=membre)
+                suivi = getattr(_PAUSE, "actif", False) and _etat_courant(cle, _identite(entreprise)) is None
+                if suivi:   # aucun état à servir pendant ce calcul : on publie ce qui est déjà construit (construction progressive)
+                    _suivre_construction(cle, membre, _identite(entreprise))
+                succes = False
+                try:
+                    graphe = _construire_graphe_calcul(entreprise, page=page, membre=membre)
+                    succes = True
+                finally:
+                    if suivi:
+                        _SUIVI.graphe = None   # plus de publication ; l'état partiel n'est retiré qu'une fois l'état complet écrit
                 duree = _time.monotonic() - debut
                 if duree > 1.0:
                     logger.warning(_gt("rg6.msg.069"),
@@ -992,6 +1094,8 @@ def _calculer_et_ecrire_dans_entreprise(cle, entreprise, page, membre, force=Fal
                 etat["version"] = _ecrire_etat(cle, etat)
                 with _VERROU_CACHE_GRAPHE:
                     _ETATS[cle] = etat
+                if suivi:
+                    _fin_suivi(succes)
                 if avec_metriques:
                     etat["metriques"] = _calculer_metriques(graphe)
                     etat["version"] = _ecrire_etat(cle, etat)   # même graphe, métriques en plus
@@ -999,6 +1103,8 @@ def _calculer_et_ecrire_dans_entreprise(cle, entreprise, page, membre, force=Fal
             finally:
                 _CONSTRUCTIONS.pop(cle, None)
                 _PAUSE.prioritaire = ancienne_priorite
+                if getattr(_SUIVI, "cle", None) == cle:
+                    _fin_suivi(False)   # construction interrompue : l'état partiel déjà publié reste consultable
 
 
 def _completer_metriques(cle, etat):
@@ -1174,12 +1280,14 @@ def _enregistrer_demande(cle, entreprise, page, membre):
         _DEMANDES[cle] = (entreprise.id, page.id if page is not None else None, membre.id if membre is not None else None, _time.time())
 
 
-def construire_graphe(entreprise, page=None, membre=None, frais=False, lecture=False) -> "nx.DiGraph":
+def construire_graphe(entreprise, page=None, membre=None, frais=False, lecture=False, partiel_ok=False) -> "nx.DiGraph":
     """Graphe de l'entreprise (voir _construire_graphe_calcul), relu depuis l'état construit en arrière-plan : aucun calcul sur le chemin de
     l'utilisateur. Un état existant est toujours servi, même ancien (le constructeur le renouvelle sans jamais faire attendre). Sans aucun état,
     lève OntologiePasPrete tant que la construction paresseuse est active (voir _construction_paresseuse_active) ; sans fil d'arrière-plan
     (tests, ONTOLOGIE_ETAT_FICHIER=False) le graphe est calculé sur place comme avant. `frais=True` calcule tout de suite et réécrit l'état.
-    Le graphe rendu est une COPIE : l'appelant peut le modifier."""
+    Le graphe rendu est une COPIE : l'appelant peut le modifier.
+    `partiel_ok=True` (consultation de la page d'ontologie uniquement) : sans état complet, l'état PARTIEL déjà publié est servi s'il existe
+    (construction progressive) ; les autres usages (IA, actions, rapports) n'en reçoivent jamais."""
     cle = _cle_cache_graphe(entreprise, page, membre)
     _enregistrer_demande(cle, entreprise, page, membre)
     _demarrer_synchro()
@@ -1199,6 +1307,9 @@ def construire_graphe(entreprise, page=None, membre=None, frais=False, lecture=F
             return _localiser_labels(etat["graphe"].copy())
         if _construction_paresseuse_active():
             _REVEIL.set()   # le constructeur s'y met tout de suite
+            partiel = _partiel_courant(cle, _identite(entreprise)) if partiel_ok else None
+            if partiel is not None:
+                return _vue_lecture(partiel["graphe"]) if lecture else _localiser_labels(partiel["graphe"].copy())
             raise OntologiePasPrete(_gt("engine/ontologie/_part_002.py:pas_prete"))
     # Calcul sur place : demandé (frais=True) ou aucun fil d'arrière-plan pour construire l'état.
     etat = _calculer_et_ecrire(cle, entreprise, page, membre, force=frais, avec_metriques=False)
@@ -1207,26 +1318,37 @@ def construire_graphe(entreprise, page=None, membre=None, frais=False, lecture=F
     return _localiser_labels(etat["graphe"].copy())
 
 
-def consulter_graphe(entreprise, page=None, membre=None):
-    """Consultation PURE de l'état : le graphe construit en arrière-plan, ou None s'il n'est pas encore prêt (la page affiche alors son
-    pop-up). Ne calcule rien ; réveille seulement le constructeur."""
+def consulter_graphe(entreprise, page=None, membre=None, avec_statut=False):
+    """Consultation PURE de l'état : le graphe construit en arrière-plan ; à défaut, l'état PARTIEL de la construction en cours (construction
+    progressive) ; sinon None (la page affiche alors son pop-up). Ne calcule rien ; réveille seulement le constructeur.
+    `avec_statut=True` : rend (graphe, partiel) où partiel = None (état complet) ou {"noeuds", "aretes", "age_s", "depuis_s"}."""
     try:
-        return construire_graphe(entreprise, page=page, membre=membre, lecture=True)   # vue sans copie : les labels se traduisent à la sérialisation
+        graphe = construire_graphe(entreprise, page=page, membre=membre, lecture=True)   # vue sans copie : les labels se traduisent à la sérialisation
+        return (graphe, None) if avec_statut else graphe
     except OntologiePasPrete:
-        return None
+        pass
+    partiel = _partiel_courant(_cle_cache_graphe(entreprise, page, membre), _identite(entreprise))
+    if partiel is None:
+        return (None, None) if avec_statut else None
+    graphe = _vue_lecture(partiel["graphe"])
+    return (graphe, _info_partiel(partiel)) if avec_statut else graphe
 
 
 def statut_ontologie(entreprise, page=None, membre=None) -> dict:
-    """État de la construction, pour la page (sondage léger) : {"pret", "en_construction", "age_s"}. Entretient aussi la demande (le constructeur
+    """État de la construction, pour la page (sondage léger) : {"pret", "en_construction", "age_s", "partiel"} (partiel : ce qui est déjà
+    construit, tant que l'état complet n'existe pas — voir _publier_partiel). Entretient aussi la demande (le constructeur
     n'oublie pas un état que quelqu'un attend) et le réveille s'il n'y a encore rien."""
     cle = _cle_cache_graphe(entreprise, page, membre)
     _enregistrer_demande(cle, entreprise, page, membre)
     _demarrer_synchro()
     etat = _etat_servable(cle, _identite(entreprise))
+    partiel = None
     if etat is None:
         _REVEIL.set()
+        p = _partiel_courant(cle, _identite(entreprise))
+        partiel = _info_partiel(p) if p is not None else None
     return {"pret": etat is not None, "en_construction": etat is None or cle in _CONSTRUCTIONS,
-            "age_s": None if etat is None else round(_time.time() - etat["calcule_le"])}
+            "age_s": None if etat is None else round(_time.time() - etat["calcule_le"]), "partiel": partiel}
 
 
 def demander_recalcul(entreprise, page=None, membre=None):
@@ -1235,12 +1357,14 @@ def demander_recalcul(entreprise, page=None, membre=None):
     cle = _cle_cache_graphe(entreprise, page, membre)
     with _VERROU_CACHE_GRAPHE:
         _ETATS.pop(cle, None)
+        _PARTIELS.pop(cle, None)
     _vider_memos()
     if _persistance_active():
-        try:
-            _os.unlink(_chemin_etat(cle))
-        except OSError:
-            pass
+        for chemin in (_chemin_etat(cle), _chemin_partiel(cle)):
+            try:
+                _os.unlink(chemin)
+            except OSError:
+                pass
     _enregistrer_demande(cle, entreprise, page, membre)
     _REVEIL.set()
 

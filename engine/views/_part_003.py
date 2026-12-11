@@ -832,6 +832,7 @@ def vue_ontologie(request):
 
     from .. import ontologie as _onto
     ontologie_prete = True
+    ontologie_partielle = None   # construction progressive : {"noeuds", "aretes", "age_s", "depuis_s"} de ce qui est déjà construit
     membre_pour_filtre = None
     if page is not None and page.mode == "manuel":
         # Mode manuel : graphe entièrement défini par l'utilisateur, sans
@@ -849,14 +850,19 @@ def vue_ontologie(request):
             return JsonResponse(_onto.statut_ontologie(entreprise_graphe, page=page, membre=membre_pour_filtre))
         if request.GET.get("recalculer"):
             _onto.demander_recalcul(entreprise_graphe, page=page, membre=membre_pour_filtre)   # ?recalculer=1 : l'état est refait en arrière-plan
-        # CONSULTATION de l'état construit en arrière-plan (comme le modèle fantôme) : jamais de calcul ici. None = pas encore prêt.
-        graphe = _onto.consulter_graphe(entreprise_graphe, page=page, membre=membre_pour_filtre)
-        if graphe is None:
+        # CONSULTATION de l'état construit en arrière-plan (comme le modèle fantôme) : jamais de calcul ici. Pendant la toute première
+        # construction, ce qui est déjà construit (état partiel) est affiché ; None = rien encore.
+        graphe, ontologie_partielle = _onto.consulter_graphe(entreprise_graphe, page=page, membre=membre_pour_filtre, avec_statut=True)
+        if ontologie_partielle is not None:
+            ontologie_prete = False
+        elif graphe is None:
             ontologie_prete = False
             graphe = _onto.nx.DiGraph()
             graphe.add_node(f"entreprise:{entreprise_graphe.id}", type="entreprise", label=entreprise_graphe.nom)   # canevas valide, rien de plus
     graphe = _onto.restreindre_pour_client(graphe, entreprise_graphe, membre)
-    if not ontologie_prete:
+    if ontologie_partielle is not None:
+        metriques_page = {"noeuds": graphe.number_of_nodes(), "aretes": graphe.number_of_edges(), "densite": "…", "diametre": "…", "clustering": "…", "communautes": "…"}
+    elif not ontologie_prete:
         metriques_page = {"noeuds": 1, "aretes": 0, "densite": "…", "diametre": "…", "clustering": "…", "communautes": "…"}
     elif page is not None and page.mode == "manuel":
         metriques_page = _onto.metriques(graphe)
@@ -903,6 +909,8 @@ def vue_ontologie(request):
     contexte = {
         "entreprise": entreprise,
         "ontologie_prete": ontologie_prete,
+        "ontologie_partielle": ontologie_partielle,
+        "ontologie_partielle_json": json.dumps(ontologie_partielle),
         "graphe_json": json.dumps(_onto.graphe_vers_json(graphe_affiche, entreprise=entreprise_graphe, page=page)),
         "apercu_json": json.dumps(apercu_meta).replace("<", "\\u003c"),
         "metriques": metriques_page,

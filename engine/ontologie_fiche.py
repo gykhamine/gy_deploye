@@ -170,7 +170,7 @@ def assembler_fiche_objet(entreprise, noeud_id: str, membre=None, page_id=None) 
     if page is not None and page.mode == "manuel":
         graphe = _onto.construire_graphe_manuel(page, entreprise)
     else:
-        graphe = _onto.construire_graphe(entreprise, page=page)
+        graphe = _onto.construire_graphe(entreprise, page=page, partiel_ok=True)
     graphe = _onto.restreindre_pour_client(graphe, entreprise, membre)
 
     if noeud_id not in graphe and noeud_id.startswith("enregistrement:"):
@@ -287,7 +287,7 @@ def assembler_liste_objets(entreprise, type_noeud, membre=None, page_id=None,
         page = PageOntologie.objects.filter(id=page_id, entreprise=entreprise).first()
     graphe = (
         construire_graphe_manuel(page, entreprise) if page is not None and page.mode == "manuel"
-        else construire_graphe(entreprise, page=page, membre=membre)
+        else construire_graphe(entreprise, page=page, membre=membre, partiel_ok=True)
     )
     from .ontologie import restreindre_pour_client
     graphe = restreindre_pour_client(graphe, entreprise, membre)

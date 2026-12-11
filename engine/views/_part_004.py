@@ -212,7 +212,7 @@ def api_ontologie_recherche(request):
     if page is not None and page.mode == "manuel":
         graphe = _onto.construire_graphe_manuel(page, entreprise)
     else:
-        graphe = _onto.construire_graphe(entreprise, page=page)
+        graphe = _onto.construire_graphe(entreprise, page=page, partiel_ok=True)
     membre = MembreEntreprise.objects.filter(utilisateur=request.user, entreprise=entreprise).first()
     graphe = _onto.restreindre_pour_client(graphe, entreprise, membre)
 
@@ -262,7 +262,7 @@ def api_ontologie_explorer(request):
     if page is not None and page.mode == "manuel":
         graphe = _onto.construire_graphe_manuel(page, entreprise)
     else:
-        graphe = _onto.construire_graphe(entreprise, page=page)
+        graphe = _onto.construire_graphe(entreprise, page=page, partiel_ok=True)
     membre = MembreEntreprise.objects.filter(utilisateur=request.user, entreprise=entreprise).first()
     graphe = _onto.restreindre_pour_client(graphe, entreprise, membre)
 
@@ -432,7 +432,7 @@ def api_ontologie_lineage(request):
     if page is not None and page.mode == "manuel":
         graphe = _onto.construire_graphe_manuel(page, entreprise)
     else:
-        graphe = _onto.construire_graphe(entreprise, page=page, membre=membre)
+        graphe = _onto.construire_graphe(entreprise, page=page, membre=membre, partiel_ok=True)
     graphe = _onto.restreindre_pour_client(graphe, entreprise, membre)
 
     resultat = tracer_lineage(graphe, noeud_id, limite=limite)
@@ -521,7 +521,7 @@ def api_ontologie_recherche_nosql(request):
     if page is not None and page.mode == "manuel":
         graphe = _onto.construire_graphe_manuel(page, entreprise)
     else:
-        graphe = _onto.construire_graphe(entreprise, page=page, membre=membre)
+        graphe = _onto.construire_graphe(entreprise, page=page, membre=membre, partiel_ok=True)
 
     def _extrait(e):
         valeurs = e.valeurs_json or {}

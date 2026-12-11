@@ -514,6 +514,18 @@
     <div style="text-align:right"><button type="button" id="onto-pp-ok">{% t "engine/templates/engine/ontologie.html:pas_prete_ok" %}</button></div>
   </div>
 </div>
+{# Bandeau « en cours de construction » : la page affiche déjà ce que le constructeur a publié (état partiel) ; il se met à jour par sondage. #}
+<div id="onto-partiel" role="status" aria-live="polite" style="display:none;position:fixed;left:16px;bottom:16px;z-index:99000;max-width:min(440px,calc(100vw - 32px));padding:12px 14px;border-radius:10px;background:var(--panel,#1b2130);color:var(--text,#e8ecf4);border:1px solid var(--border,#2f3a52);box-shadow:0 8px 28px rgba(0,0,0,.45);font-size:13px;line-height:1.45">
+  <div style="display:flex;align-items:center;gap:8px">
+    <strong id="onto-partiel-titre" style="flex:1;min-width:0"></strong>
+    <button type="button" id="onto-partiel-reduire" style="padding:1px 8px;flex:none" aria-expanded="true"></button>
+  </div>
+  <div id="onto-partiel-corps">
+    <p id="onto-partiel-texte" style="margin:6px 0 4px"></p>
+    <div id="onto-partiel-temps" style="font-size:11px;color:var(--muted,#8b95aa)"></div>
+    <div style="text-align:right;margin-top:8px"><button type="button" id="onto-partiel-actualiser" style="display:none"></button></div>
+  </div>
+</div>
 <script>
 (function(){
   const fenetre = document.getElementById("onto-pas-prete");
@@ -523,8 +535,12 @@
   function sonder(){
     fetch(urlEtat(), {credentials: "same-origin", headers: {"X-Silencieux": "1", "Accept": "application/json"}})
       .then(r => r.json()).then(d => {
-        if (d && d.pret){ sondage = null; if (recharger) window.location.replace(urlPage()); else fenetre.style.display = "none"; return; }
-        sondage = setTimeout(sonder, 3000);
+        // Page ouverte sans rien à montrer : elle se recharge dès qu'il y a l'état complet OU un premier état partiel (construction progressive).
+        if (partielAffiche){   // bandeau : avancement, puis « complète » (sans recharger : on ne perd pas la navigation en cours)
+          majPartiel(d);
+          if (d && d.pret){ sondage = null; return; }
+        } else if (d && (d.pret || (d.partiel && recharger))){ sondage = null; if (recharger) window.location.replace(urlPage()); else fenetre.style.display = "none"; return; }
+        sondage = setTimeout(sonder, partielAffiche ? 10000 : 3000);
       }).catch(() => { sondage = setTimeout(sonder, 5000); });
   }
   // Appelée à l'ouverture (page vide : on recharge toute seule dès que l'état est prêt) ou par une requête de la page refusée « pas encore prête ».
@@ -539,7 +555,51 @@
   window.fetch = function(){
     return fetchSuivant.apply(this, arguments).then(r => { if (r && r.status === 503 && r.headers.get("X-Ontologie") === "pas-prete") window.afficherPasPrete(false); return r; });
   };
-  {% if not ontologie_prete %}window.afficherPasPrete(true);{% endif %}
+  // ── Construction progressive : bandeau non bloquant sur l'état partiel affiché ──────────────────────────────────────────────────────────
+  const partielInitial = {{ ontologie_partielle_json|safe }};
+  const partielAffiche = !!partielInitial;
+  const T = (c, v) => tj("engine/templates/engine/ontologie.html:js:" + c, v);
+  const bandeau = document.getElementById("onto-partiel"), corps = document.getElementById("onto-partiel-corps");
+  const btnReduire = document.getElementById("onto-partiel-reduire"), btnActualiser = document.getElementById("onto-partiel-actualiser");
+  const duree = (s) => {
+    s = Math.max(0, Math.round(s || 0));
+    if (s < 60) return T("partiel_duree_s", {v1: s});
+    if (s < 3600) return T("partiel_duree_min", {v1: Math.round(s / 60)});
+    if (s < 86400) return T("partiel_duree_h", {v1: Math.round(s / 3600)});
+    return T("partiel_duree_j", {v1: Math.round(s / 86400)});
+  };
+  const nombre = (n) => (n == null ? "…" : Number(n).toLocaleString());
+  function majPartiel(d){
+    const p = d && d.partiel;
+    if (d && d.pret){
+      document.getElementById("onto-partiel-titre").textContent = T("partiel_complete_titre");
+      document.getElementById("onto-partiel-texte").textContent = T("partiel_complete_texte");
+      document.getElementById("onto-partiel-temps").textContent = "";
+      btnActualiser.textContent = T("partiel_complete_bouton"); btnActualiser.style.display = "";
+      corps.hidden = false; btnReduire.style.display = "none";
+      return;
+    }
+    if (!p) return;
+    document.getElementById("onto-partiel-titre").textContent = "⏳ " + T("partiel_titre");
+    document.getElementById("onto-partiel-texte").textContent = T("partiel_texte", {v1: nombre(partielInitial.noeuds), v2: nombre(partielInitial.aretes)});
+    document.getElementById("onto-partiel-temps").textContent = T("partiel_temps", {v1: duree(p.depuis_s), v2: nombre(p.noeuds), v3: nombre(p.aretes), v4: duree(p.age_s)});
+    const plus = (p.noeuds || 0) > (partielInitial.noeuds || 0) || (p.aretes || 0) > (partielInitial.aretes || 0);
+    btnActualiser.textContent = T("partiel_actualiser"); btnActualiser.style.display = plus ? "" : "none";
+  }
+  if (partielAffiche){
+    btnReduire.textContent = "–"; btnReduire.title = T("partiel_reduire");
+    btnReduire.addEventListener("click", () => {
+      corps.hidden = !corps.hidden;
+      btnReduire.textContent = corps.hidden ? "+" : "–";
+      btnReduire.title = T(corps.hidden ? "partiel_deplier" : "partiel_reduire");
+      btnReduire.setAttribute("aria-expanded", String(!corps.hidden));
+    });
+    btnActualiser.addEventListener("click", () => window.location.replace(urlPage()));   // garde racine, page et trace (paramètres d'URL)
+    majPartiel({partiel: partielInitial});
+    bandeau.style.display = "block";
+    sondage = setTimeout(sonder, 10000);
+  }
+  {% if not ontologie_prete and not ontologie_partielle %}window.afficherPasPrete(true);{% endif %}
 })();
 </script>
 <script src="{% static 'engine/js/plein_ecran.js' %}"></script>
