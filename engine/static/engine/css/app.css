@@ -3313,10 +3313,32 @@ body.da-page #marque{color:var(--text);text-decoration:none}
 body.da-page #sidebar{font-size:13px}
 
 /* == blueprint.html == */
-body.page-blueprint .bp-barre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px}
-body.page-blueprint .bp-barre h1{margin:0;font-size:18px}
-body.page-blueprint .bp-barre p{flex-basis:100%;margin:0;font-size:12px}
-body.page-blueprint #bp-zone{overflow:hidden;position:relative;touch-action:none;cursor:grab;background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);background-size:24px 24px;height:70vh;border-top:1px solid var(--border)}
+body.page-blueprint{margin:0;overflow:hidden}
+body.page-blueprint #app{display:flex;height:100vh;height:100dvh;overflow:hidden}
+body.page-blueprint #sidebar{width:260px;flex:none;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;height:100%;overflow-y:auto;transition:transform .3s ease;z-index:100}
+body.page-blueprint #sidebar.masque{display:none}
+body.page-blueprint #sidebar-overlay{display:none;position:fixed;inset:0;background:color-mix(in srgb,var(--voile,#000000) 50%,transparent);z-index:99}
+body.page-blueprint #sidebar-overlay.ouvert{display:block}
+body.page-blueprint #principal{flex:1;display:flex;flex-direction:column;min-width:0;height:100%}
+body.page-blueprint #entete{flex:none;border-bottom:1px solid var(--border);background:var(--panel)}
+body.page-blueprint .entete-rangee-titre{display:flex;align-items:center;gap:8px;padding:8px 14px;min-height:48px;overflow:hidden}
+body.page-blueprint .entete-gauche{display:flex;align-items:center;gap:8px;flex:1;min-width:0;overflow:hidden}
+body.page-blueprint #entete .titre{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.page-blueprint #btn-toggle-sidebar{flex-shrink:0;font-size:16px;padding:4px 8px;border-radius:6px}
+body.page-blueprint .bp-barre{display:flex;flex-direction:column;flex-shrink:0;gap:8px;padding:10px}
+body.page-blueprint .bp-barre>*{width:100%;text-align:center}
+body.page-blueprint .bp-barre select{width:100%}
+body.page-blueprint .bp-zoom{display:flex;gap:8px}
+body.page-blueprint .bp-zoom button{flex:1}
+body.page-blueprint .bp-noms{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted);text-align:left}
+body.page-blueprint #bp-aide{margin:0;font-size:12px;color:var(--muted);text-align:left}
+body.page-blueprint #bp-message{position:absolute;left:10px;top:8px;max-width:calc(100% - 20px);margin:0;padding:4px 10px;font-size:13px;background:var(--panel);border:1px solid var(--border);border-radius:6px;z-index:3;pointer-events:none}
+body.page-blueprint #bp-message:empty{display:none}
+body.page-blueprint #bp-zone{flex:1;min-height:0;overflow:hidden;position:relative;touch-action:none;cursor:grab;background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);background-size:24px 24px}
+@media(max-width:768px){
+  body.page-blueprint #sidebar{position:fixed;top:0;bottom:0;left:0;transform:translateX(-100%)}
+  body.page-blueprint #sidebar.ouvert{transform:translateX(0)}
+}
 body.page-blueprint #bp-plan{position:relative;min-width:900px;min-height:600px;transform-origin:0 0}
 body.page-blueprint #bp-liens{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:1}
 body.page-blueprint #bp-liens path{fill:none;stroke:var(--accent);stroke-width:2}
@@ -3327,10 +3349,27 @@ body.page-blueprint .bp-tete{display:flex;justify-content:space-between;gap:6px;
 body.page-blueprint .bp-rang{display:flex;gap:4px;padding:2px 6px}
 body.page-blueprint .bp-rang button{flex:1;text-align:left;font-size:12px;overflow-wrap:anywhere}
 body.page-blueprint .bp-rang button.choisi{outline:2px solid var(--accent)}
-body.page-blueprint .bp-rang button.bp-retirer{flex:0}
+body.page-blueprint .bp-rang button.bp-retirer{flex:none}
 body.page-blueprint .bp-rang{position:relative;padding:2px 12px}
 body.page-blueprint .bp-port{position:absolute;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--accent);z-index:2;cursor:crosshair;touch-action:none}
 body.page-blueprint .bp-port.gauche{left:-7px}body.page-blueprint .bp-port.droite{right:-7px}
 body.page-blueprint #bp-liens path.relation{stroke:var(--texte-clair,#e8a33d)}
 body.page-blueprint .bp-tete button{font-size:11px;touch-action:none}
+body.page-blueprint .bp-tete{border-radius:9px 9px 0 0;align-items:center}
+body.page-blueprint .bp-tete{flex-wrap:wrap}
+body.page-blueprint .bp-tete strong{flex-basis:100%;min-width:0;overflow-wrap:anywhere}
+body.page-blueprint .bp-tete button.bp-relation,body.page-blueprint .bp-tete button.bp-pastille{color:inherit}
+body.page-blueprint .bp-tete label{color:inherit}
+body.page-blueprint .bp-tete button.bp-pastille{flex:none;width:22px;height:22px;padding:0;border-radius:50%;border:2px solid currentColor;background:conic-gradient(#e6194b,#f2c500,#3cb44b,#4363d8,#911eb4,#e6194b)}
+body.page-blueprint #bp-liens circle{fill:var(--accent);stroke:var(--bg);stroke-width:2;pointer-events:all;cursor:pointer}
 body.page-blueprint .bp-tete button.choisi{outline:2px solid var(--accent)}
+body.page-blueprint #bp-stats{flex-shrink:0;border-top:1px solid var(--border);padding:4px 10px 10px;overflow-x:auto;font-size:13px}
+body.page-blueprint #bp-stats summary{cursor:pointer;font-weight:600;padding:4px 0}
+body.page-blueprint #bp-stats dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:4px 0}
+body.page-blueprint #bp-stats dl div{border:1px solid var(--border);border-radius:8px;padding:6px 8px}
+body.page-blueprint #bp-stats dt{color:var(--muted);font-size:11px}
+body.page-blueprint #bp-stats dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+body.page-blueprint #bp-stats h2{font-size:14px;margin:8px 0 4px}
+body.page-blueprint #bp-stats th,body.page-blueprint #bp-stats td{text-align:left;padding:3px 12px 3px 0}
+body.page-blueprint #bp-stats details{margin:8px 0}
+body.page-blueprint #bp-stats details table{display:block;max-height:260px;overflow:auto}

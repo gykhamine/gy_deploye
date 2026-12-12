@@ -1100,7 +1100,7 @@ function _supprimerToastImport(id){
 // Vue vide
 function afficherVide(){
   modeVue = "vide"; tableActive = null;
-  { const _et = document.getElementById("entete-titre"); if(_et) _et.textContent = window.gyNomApp || tj("engine/static/engine/js/marque.js:nom_application"); }  // nom choisi par l'utilisateur (marque.js), sinon nom d'origine
+  { const _et = document.getElementById("entete-titre"); if(_et) _et.textContent = window.gyNomApp || (document.getElementById("marque")?.textContent || "").trim() || tj("engine/static/engine/js/marque.js:nom_application"); }  // nom choisi par l'utilisateur (marque.js), sinon nom d'origine
   viderActionsSidebar();
   document.getElementById("zone-contenu").innerHTML = `
     <div style="color:var(--muted);max-width:520px;margin:60px auto;text-align:center">

@@ -16,7 +16,7 @@
   {# Choix de la langue dès la connexion (liste = catalogues de i18n_defaults/) : pour ne jamais rester devant une langue incomprise. #}
   <div class="choix-langue">{% csrf_token %}<select id="choix-langue" aria-label="{% t 'plateforme.login.langue' %}" hidden></select></div>
   <div class="login-logo">
-    <img src="{% static 'engine/img/logo_agent_gy.png' %}" alt="{% t 'engine/templates/engine/login.html:17:65' %}">
+    <img src="{% logo_marque %}" alt="{% t 'engine/templates/engine/login.html:17:65' %}">
     <h1>{% t "engine/templates/engine/login.html:18:9" %}</h1>
     <p>{% t "engine/templates/engine/login.html:19:8" %}</p>
   </div>

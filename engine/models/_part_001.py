@@ -364,6 +364,7 @@ class ConteneurTables(models.Model):
     description = models.TextField(blank=True, default="")
     tables = models.ManyToManyField("TableDynamique", blank=True, related_name="conteneurs")
     groupes = models.ManyToManyField(GroupeTables, blank=True, related_name="conteneurs")
+    disposition_blueprint = models.JSONField(default=dict, blank=True)   # {id_table: [x, y]} posé à la main sur le blueprint
     cree_le = models.DateTimeField(auto_now_add=True)
 
     class Meta:

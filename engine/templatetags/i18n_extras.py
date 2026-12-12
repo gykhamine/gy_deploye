@@ -12,6 +12,7 @@ Django, gettext) : ces balises passent par nos propres catalogues JSON
 (engine/i18n_defaults/), pas par les fichiers .po de Django.
 """
 from django import template
+from django.templatetags.static import static
 
 from ..i18n import t as _t
 from ..i18n import tf as _tf
@@ -19,14 +20,60 @@ from ..i18n import tf as _tf
 register = template.Library()
 
 
-@register.simple_tag
-def t(cle):
-    return _t(cle)
+_CLE_NOM = "engine/templates/engine/index.html:16:27"   # nom d'origine de l'application
+_CLES_SLOGAN = {f"engine/templates/engine/{p}": c for p, c in (
+    ("index.html:17:26", "slogan"), ("index.html:18:30", "slogan2"), ("client.html:13:26", "slogan"), ("client.html:14:30", "slogan2"))}
 
 
-@register.simple_tag
-def tf(cle, **kwargs):
-    return _tf(cle, **kwargs)
+def _identite(context):
+    """{nom, logo, slogan, slogan2} de l'entreprise de la requête ({} = identité d'origine). Calculé une fois par requête."""
+    request = context.get("request")
+    valeur = getattr(request, "_gy_identite", None)
+    if valeur is None:
+        valeur = {}
+        try:
+            from .. import marque
+            from ..views_marque import _entreprise_publique
+            e = _entreprise_publique(request)
+            if e is not None and marque.actif(e):
+                m = e.marque or {}
+                logo = getattr(e, "logo", None)
+                valeur = {"nom": marque.nom_marque(e), "logo": logo.url if logo else None,
+                          "slogan": m.get("slogan"), "slogan2": m.get("slogan2")}
+        except Exception:   # base indisponible, migration en cours… : identité d'origine
+            valeur = {}
+        if request is not None:
+            request._gy_identite = valeur
+    return valeur
+
+
+def _marquer(context, cle, texte):
+    """Le nom de l'entreprise est écrit dès le HTML : le nom d'origine n'apparaît jamais, même pendant l'animation d'entrée."""
+    slogan = _CLES_SLOGAN.get(cle)
+    if slogan:
+        v = _identite(context).get(slogan)
+        return v if isinstance(v, str) else texte
+    origine = _t(_CLE_NOM)
+    if origine and origine in texte:
+        nom = _identite(context).get("nom")
+        if nom:
+            return texte.replace(origine, nom)
+    return texte
+
+
+@register.simple_tag(takes_context=True)
+def t(context, cle):
+    return _marquer(context, cle, _t(cle))
+
+
+@register.simple_tag(takes_context=True)
+def tf(context, cle, **kwargs):
+    return _marquer(context, cle, _tf(cle, **kwargs))
+
+
+@register.simple_tag(takes_context=True)
+def logo_marque(context):
+    return _identite(context).get("logo") or static("engine/img/logo_agent_gy.png")
 
 
 # ── {% i18n_js %} (ajouté par i18n_patch_js_html.py) ────────────────────────────

@@ -8,21 +8,41 @@
 <link rel="stylesheet" href="{% static 'engine/css/app.css' %}"><link rel="stylesheet" href="{% url 'engine:marque_css' %}"><script src="{% static 'engine/js/marque.js' %}" defer></script>
 </head>
 <body class="page-blueprint page-decideur">
-<div class="header">{% include "engine/_marque_entete.html" %}</div>
-<div class="bp-barre">
-  <h1>{% t "engine/blueprint:titre" %}</h1>
-  <select id="bp-conteneur" aria-label="{% t "engine/blueprint:choisir" %}"><option value="">{% t "engine/blueprint:choisir" %}</option>{% for c in conteneurs %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select>
-  <a class="btn" href="/">{% t "engine/blueprint:gerer" %}</a>
-  <button type="button" id="bp-moins">−</button><button type="button" id="bp-plus">+</button>
-  <button type="button" id="bp-proposer"></button>
-  <button type="button" id="bp-annuler"></button>
-  <button type="button" id="bp-valider" class="principal"></button>
-  <p id="bp-aide"></p>
-  <p id="bp-message" role="status"></p>
+<div id="sidebar-overlay"></div>
+<div id="app">
+
+<div id="sidebar">
+  {% include "engine/_marque_entete.html" %}
+  <div class="bp-barre">
+    <select id="bp-conteneur" aria-label="{% t "engine/blueprint:choisir" %}"><option value="">{% t "engine/blueprint:choisir" %}</option>{% for c in conteneurs %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select>
+    <a class="btn" href="/">{% t "engine/blueprint:gerer" %}</a>
+    <div class="bp-zoom"><button type="button" id="bp-moins">−</button><button type="button" id="bp-plus">+</button></div>
+    <label class="bp-noms"><span id="bp-noms-titre"></span> <select id="bp-noms"><option value="exact"></option><option value="proche"></option><option value="mot"></option></select></label>
+    <button type="button" id="bp-proposer"></button>
+    <button type="button" id="bp-annuler"></button>
+    <button type="button" id="bp-valider" class="principal"></button>
+    <p id="bp-aide"></p>
+  </div>
+  <details id="bp-stats" open hidden><summary id="bp-stats-titre"></summary><div id="bp-stats-corps"></div></details>
 </div>
-<div id="bp-zone"><div id="bp-plan"><svg id="bp-liens"></svg></div></div>
+
+<div id="principal">
+  <div id="entete">
+    <div class="entete-rangee-titre">
+      <div class="entete-gauche">
+        <button type="button" id="btn-toggle-sidebar" aria-label="{% t 'engine/templates/engine/statistiques.html:53:53' %}">☰</button>
+        <span class="titre">{% t "engine/blueprint:titre" %}</span>
+      </div>
+    </div>
+  </div>
+  <div id="bp-zone"><div id="bp-plan"><svg id="bp-liens"></svg></div><p id="bp-message" role="status"></p></div>
+</div>
+</div>
 {% csrf_token %}
 {{ textes|json_script:"bp-textes" }}
-<script src="{% static 'engine/js/blueprint.js' %}" data-api="{% url 'engine:api_blueprint' %}"></script>
+{% i18n_js %}<script src="{% static 'engine/js/gy_couleur.js' %}"></script>
+<script src="{% static 'engine/js/selecteur_couleur.js' %}"></script>
+<script src="{% static 'engine/js/blueprint.js' %}" data-api="{% url 'engine:api_blueprint' %}" data-couleur="{% url 'engine:api_couleur_noeud' %}"></script>
+<script src="{% static 'engine/js/sidebar_toggle.js' %}"></script>
 </body>
 </html>

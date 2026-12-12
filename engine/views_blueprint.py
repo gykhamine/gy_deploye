@@ -11,13 +11,17 @@ from django.views.decorators.http import require_http_methods
 
 from . import tables_systeme
 from .i18n import t, tf
-from .models import Bloc, ChampDynamique, ConteneurTables, MembreEntreprise
+from .models import Bloc, ChampDynamique, ConteneurTables, CouleurNoeudOntologie, MembreEntreprise
 from .views import (_entreprise_courante, _erreur_constantes, _erreur_partage_entre_tables, _erreur_partage_vers_constante,
                     _erreur_structure_groupe,
                     _interdit_lecteur, _resoudre_groupe_partage, _vue_autorisee)
 from .views_modules import _tables_pour_modules
 
-TEXTES = ("centre", "proposer", "valider", "annuler", "retirer", "aide", "confirmer", "ok", "rien", "aucun", "choisir", "err_type", "relation")
+TEXTES = ("centre", "proposer", "valider", "annuler", "retirer", "aide", "confirmer", "ok", "rien", "aucun", "choisir", "err_type", "relation", "noms", "noms_exact", "noms_proche", "noms_mot",
+          "stats", "st_tables", "st_colonnes", "st_liens", "st_partages", "st_relations", "st_liees", "st_moyenne", "st_densite",
+          "st_ensembles", "st_table_max", "st_colonne_max", "st_isolees", "st_classement", "st_table", "st_tables_liees", "st_nb_liens",
+          "couleur", "couleur_lien", "st_correspondance", "st_par_colonne", "st_colonne", "st_type_lien", "st_lien_partage",
+          "st_lien_relation", "st_colonne_liee", "st_liee_a", "st_nb_colonnes_liees")
 
 
 class Refus(ValueError):
@@ -56,6 +60,19 @@ def _du_conteneur(entreprise, tables, identifiant):
         if premiere:
             ids.add(premiere.id)
     return [x for x in tables if x.id in ids]
+
+
+def _enregistrer_positions(conteneur_id, tables, recu):
+    """Fusionne les positions reçues (tables du conteneur seulement) : celles des tables non visibles sont conservées."""
+    permises = {str(x.id) for x in tables}
+    with transaction.atomic(using=router.db_for_write(ConteneurTables)):
+        conteneur = ConteneurTables.objects.select_for_update().get(id=conteneur_id)
+        positions = dict(conteneur.disposition_blueprint or {})
+        for cle, (x, y) in recu.items():
+            if cle in permises:
+                positions[cle] = [round(max(-100000.0, min(100000.0, float(v)))) for v in (x, y)]
+        conteneur.disposition_blueprint = positions
+        conteneur.save(update_fields=["disposition_blueprint"])
 
 
 def _creer_relation(entreprise, tables, table_id, champ_id, agent_id):
@@ -134,6 +151,9 @@ def api_blueprint(request):
     if request.method == "POST":
         try:
             corps = json.loads(request.body or "{}")
+            if "positions" in corps:
+                _enregistrer_positions(int(request.GET["conteneur"]), tables, corps["positions"])
+                return JsonResponse({"ok": True})
             liens = [(int(a), int(b)) for a, b in corps.get("liens", [])]
             retraits = [int(i) for i in corps.get("retraits", [])]
             relations = [(int(a), int(b)) for a, b in corps.get("relations", [])]
@@ -145,7 +165,11 @@ def api_blueprint(request):
             return JsonResponse({"erreur": str(e)}, status=400)
         except (ValueError, TypeError, AttributeError):
             return JsonResponse({"erreur": _txt("err_acces")}, status=400)
-    return JsonResponse({"tables": [{"id": x.id, "nom": x.nom, "champs": [
+    positions = ConteneurTables.objects.values_list("disposition_blueprint", flat=True).get(id=int(request.GET["conteneur"]))
+    # Couleurs : même stockage que les nœuds de l'ontologie (« table:<id> ») ; les liaisons sont rangées sous « lien:<champ>-<champ> ».
+    couleurs = {n: c for n, c in CouleurNoeudOntologie.objects.filter(entreprise=entreprise).values_list("noeud", "couleur")
+                if n.startswith(("table:", "lien:"))}
+    return JsonResponse({"couleurs": couleurs, "positions": positions or {}, "tables": [{"id": x.id, "nom": x.nom, "champs": [
         {"id": c.id, "nom": c.nom, "slug": c.slug, "type": c.type_champ, "groupe": c.groupe_partage_id,
          "partageable": c.type_champ != "constante",
          "vers": c.relation_vers_id if c.type_champ == "relation" else None, "affiche": c.relation_champ_affichage} for c in x.champs.all()]} for x in tables]})
