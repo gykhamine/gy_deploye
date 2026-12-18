@@ -4,7 +4,10 @@
    Un bouton discret ouvre un dialogue : pour chaque type d'alerte de la page, la tâche (page Tâches) lancée à chaque émission. Ouvert à
    l'administrateur et aux agents : pour le client (lecture seule) l'API répond 403 et rien n'est affiché. Aucune dépendance.
    Design : mêmes variables de thème et même rendu que les autres boîtes de dialogue (dialogues.js) : --panel, --border, --text, --accent.
-   Fermeture : bouton ×, clic sur le fond, touche Échap. */
+   Fermeture : bouton ×, clic sur le fond, touche Échap.
+   Emplacement : le bouton est rangé dans l'en-tête de la page (il ne recouvre donc rien) : d'abord l'élément désigné par data-ancre
+   (sélecteur CSS facultatif), sinon la rangée de titre « #entete .entete-rangee-titre » (pages à barre latérale), sinon « .header »
+   (pages simples). Seulement si aucun n'existe : petite pastille flottante en bas à gauche. */
 (function () {
   "use strict";
   var script = document.currentScript;
@@ -49,6 +52,8 @@
     ".at-btn:hover,.at-btn:focus-visible{opacity:1;border-color:var(--accent,#4aa3df)}",
     ".at-btn:focus-visible{outline:2px solid var(--accent,#4aa3df);outline-offset:2px}",
     ".at-btn svg{width:18px;height:18px;display:block}",
+    ".at-btn.at-ancre{position:static;z-index:auto;flex:none;width:32px;height:32px;margin-left:auto;opacity:.9;background:transparent;border-radius:6px}",
+    ".at-btn.at-ancre svg{width:16px;height:16px}",
     ".at-voile{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;background:color-mix(in srgb,var(--voile,#000) 62%,transparent)}",
     ".at-voile[hidden]{display:none}",
     ".at-boite{width:min(640px,100%);max-height:88vh;overflow:auto;background:var(--panel,#0a0a0a);color:var(--text,#e6edf3);border:1px solid var(--border,#2a2a2a);border-radius:12px;padding:20px 22px;box-shadow:0 12px 40px color-mix(in srgb,var(--ombre,#000) 60%,transparent)}",
@@ -183,7 +188,13 @@
       var bouton = el("button", { type: "button", "class": "at-btn", title: titre, "aria-label": titre });
       bouton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
       bouton.onclick = function () { ouvrir(titre); };
-      document.body.appendChild(bouton);
+      var ancre = null;
+      try {
+        var sel = script.getAttribute("data-ancre");
+        ancre = (sel && document.querySelector(sel)) || document.querySelector("#entete .entete-rangee-titre") || document.querySelector(".header");
+      } catch (e) { ancre = null; }   // sélecteur invalide : repli sur l'en-tête habituel / la pastille
+      if (ancre) { bouton.className += " at-ancre"; ancre.appendChild(bouton); }
+      else document.body.appendChild(bouton);
     }).catch(function () { /* réseau : pas de bouton */ });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer); else demarrer();
