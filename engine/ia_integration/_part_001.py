@@ -2,6 +2,7 @@ from engine.i18n import t as _i18n_t, tf
 from engine.i18n import t as _i18n_t, tf as _i18n_tf, td as _i18n_td  # noqa: F401
 from ._header import *  # noqa
 from engine.i18n import t as _gt  # noqa: E402
+from .. import encodage_champs as _encodage_champs  # noqa: E402
 
 def _tokeniser_texte(texte):
     """Tokenisation volontairement basique (minuscules, mots Unicode de 2+
@@ -13,7 +14,7 @@ def _tokeniser_texte(texte):
     return [t for t in _RE_TOKEN_TEXTE.findall(str(texte).lower()) if len(t) >= 2]
 
 
-def _construire_vocabulaire_texte(textes, taille_max=_TAILLE_VOCAB_TEXTE_DEFAUT):
+def _construire_vocabulaire_texte(textes, taille_max=_TAILLE_VOCAB_TEXTE_DEFAUT, rapport=None):
     """Construit, UNE SEULE FOIS a l'entrainement, un vocabulaire fixe (les
     `taille_max` termes les plus frequents du corpus — frequence
     DOCUMENTAIRE, pas totale — tries par frequence decroissante puis
@@ -40,6 +41,10 @@ def _construire_vocabulaire_texte(textes, taille_max=_TAILLE_VOCAB_TEXTE_DEFAUT)
         )
     termes_tries = sorted(df.keys(), key=lambda t: (-df[t], t))
     vocabulaire = termes_tries[:taille_max]
+    if rapport is not None:
+        # Mots distincts du corpus / mots retenus : l'appelant signale ce que le plafond écarte (jamais en silence).
+        rapport["distincts"] = len(termes_tries)
+        rapport["gardes"] = len(vocabulaire)
     n = len(documents_tokens)
     idf = [float(np.log((1.0 + n) / (1.0 + df[t])) + 1.0) for t in vocabulaire]
     return vocabulaire, idf
@@ -132,6 +137,15 @@ def _signature_types_modeles(T):
     return (tuple(sorted(T._REGISTRY)), mtime)
 
 
+def _contraintes_dans_la_langue(resultat):
+    """Le cache est rempli au démarrage (langue par défaut) : on en renvoie une copie dont SEULES les contraintes sont retraduites dans la
+    langue de la requête. En cas de souci, la liste en cache est rendue telle quelle : les modèles ne disparaissent jamais."""
+    try:
+        return [dict(x, contraintes=descriptions_contraintes(x["code"])) for x in resultat]
+    except Exception:
+        return resultat
+
+
 def types_modeles_disponibles(forcer=False):
     """Introspection des fonctions train_xxx du module IA : retourne, pour
     chaque type de modele enregistre, la liste de TOUS ses hyperparametres
@@ -141,7 +155,7 @@ def types_modeles_disponibles(forcer=False):
     T = _trainer_module()
     signature = _signature_types_modeles(T)
     if not forcer and _CACHE_TYPES_MODELES["signature"] == signature and _CACHE_TYPES_MODELES["resultat"] is not None:
-        return _CACHE_TYPES_MODELES["resultat"]
+        return _contraintes_dans_la_langue(_CACHE_TYPES_MODELES["resultat"])
     resultat = _calculer_types_modeles(T)
     _CACHE_TYPES_MODELES["signature"] = signature
     _CACHE_TYPES_MODELES["resultat"] = resultat
@@ -183,6 +197,8 @@ def _calculer_types_modeles(T):
             "supervise": ("X" in accepte and "y" in accepte) or _est_supervise_texte(accepte),
             # Modele sans colonne cible (groupes...) : utilise les colonnes d'une table mais aucune cible n'est demandee.
             "sans_cible": code in TYPES_SANS_CIBLE,
+            # Classifieur / regresseur sklearn : la colonne cible est obligatoire (l'interface refuse de creer le modele sans elle).
+            "cible_obligatoire": code in TYPES_CIBLE_OBLIGATOIRE,
             # Images / sons : ce type apprend sur des vecteurs de caracteristiques (case a cocher dans la page d'entrainement).
             "vectorisable": code in TYPES_MODELES_VECTORISES,
             "famille": famille_sans_cible(code),   # groupes | projection | anomalies | None (sert a adapter l'affichage)
@@ -249,12 +265,17 @@ def valider_colonnes_entree(type_modele, tables, colonnes_entree):
 # (y). Symetrique a TYPES_ENTREE_COMPATIBLES ci-dessus, memes deux usages
 # (client : ia.html/renderColonnesCible ; serveur : valider_colonnes_sortie).
 # Source de verite technique : resoudre_dataset, branche "cible unique" —
-# _encoder_cible_categorielle pour les colonnes TYPES_CHOIX (choix_unique/
-# choix_multiple), _valeur_colonne_ndarray pour le reste (memes types
-# numeriques/tenseurs que TYPES_ENTREE_COMPATIBLES). Pas de texte
-# vectorisable ici : contrairement a X, une colonne cible texte libre
-# n'a pas de sens (ni encodage categoriel, ni TF-IDF cote y).
+# _encoder_cible_categorielle pour les colonnes _TYPES_CIBLE_CATEGORIELLE (choix, couleur, colonne, texte court),
+# _valeur_colonne_ndarray pour le reste (memes types
+# numeriques/tenseurs que TYPES_ENTREE_COMPATIBLES). Un texte COURT (libelles repetes) est une cible categorielle
+# comme un choix ; jamais de TF-IDF cote y, et un texte presque unique a chaque ligne est refuse par
+# _encoder_cible_categorielle (ia.encodage.cible_trop_de_classes).
 # ─────────────────────────────────────────────────────────────
+def cible_obligatoire(type_modele):
+    """True si ce type de modele exige une colonne cible (classifieurs / regresseurs sklearn)."""
+    return type_modele in TYPES_CIBLE_OBLIGATOIRE
+
+
 def types_sortie_compatibles(type_modele):
     """Types de champ (`ChampDynamique.type_champ`) utilisables comme
     colonne cible (y) pour un type de modele donne. Tuple vide = aucune
@@ -642,13 +663,66 @@ def _valeur_colonne_ndarray(champ, valeurs_brutes):
         )
 
     def _nombre(v):
-        if v is None or v == "":
-            return 0.0
-        try:
-            return float(v)
-        except (TypeError, ValueError):
-            return 0.0
+        # Vide ou illisible -> 0.0 ICI ; l'appelant (colonne d'entrée : _table_vers_matrice, cible : resoudre_dataset) compte ces
+        # cellules AVANT et les signale (entrée : remplacées par la moyenne ou 0 ; cible : lignes écartées de l'entraînement).
+        x = _encodage_champs.nombre_ou_none(v)
+        return 0.0 if x is None else x
     return np.asarray([_nombre(v) for v in valeurs_brutes], dtype=np.float64)
+
+
+def _cible_absente(v):
+    """Cellule de cible sans valeur : None, NaN, texte blanc, liste vide (choix multiple sans choix)."""
+    if v is None:
+        return True
+    if isinstance(v, float) and v != v:
+        return True
+    if isinstance(v, str):
+        return not v.strip()
+    if isinstance(v, (list, tuple, set, dict)):
+        return len(v) == 0
+    return False
+
+
+def _masque_cible_presente(champ, valeurs):
+    """Liste de booléens, un par ligne : la cible a-t-elle une valeur exploitable ? (catégorielle : non vide ; numérique : nombre
+    lisible). Les colonnes tenseur/image... n'ont pas de notion de « vide » ici : toutes les lignes sont gardées."""
+    if champ.type_champ in _TYPES_CIBLE_CATEGORIELLE:
+        return [not _cible_absente(v) for v in valeurs]
+    if champ.type_champ in _TYPES_NUMERIQUES_DIRECTS:
+        return [_encodage_champs.nombre_ou_none(v) is not None for v in valeurs]
+    return [True] * len(valeurs)
+
+
+def _noter(collecteur, cle, **valeurs):
+    """Ajoute une alerte d'encodage ({clé i18n, variables}) au collecteur ; sans collecteur (autres appelants), rien."""
+    if collecteur is not None:
+        collecteur.setdefault("alertes", []).append((cle, valeurs))
+
+
+def _liste_courte(elements, maximum=5):
+    """« a, b, c… » : les premiers éléments seulement, pour qu'un message reste lisible."""
+    elements = [str(e) for e in elements]
+    return ", ".join(elements[:maximum]) + ("…" if len(elements) > maximum else "")
+
+
+def _signaler_vocabulaire(collecteur, nom, rapport):
+    distincts, gardes = rapport.get("distincts", 0), rapport.get("gardes", 0)
+    if distincts > gardes:
+        _noter(collecteur, "ia.encodage.vocab_plafonne", v1=nom, v2=gardes, v3=distincts, v4=distincts - gardes)
+
+
+def _signaler_diagnostic(collecteur, nom, diag, n):
+    """Traduit le diagnostic d'encodage d'une colonne (encodage_champs.diagnostiquer) en alertes."""
+    if diag["vides"]:
+        _noter(collecteur, "ia.encodage.vides_zero", v1=nom, v2=diag["vides"], v3=n)
+    if diag["inconnues"]:
+        par_frequence = sorted(diag["inconnues"], key=lambda m: (-diag["inconnues"][m], m))
+        _noter(collecteur, "ia.encodage.modalites_inconnues", v1=nom, v2=sum(diag["inconnues"].values()),
+               v3=_liste_courte(par_frequence), v4=len(par_frequence))
+    if diag["illisibles"]:
+        _noter(collecteur, "ia.encodage.illisibles_zero", v1=nom, v2=diag["illisibles"], v3=n)
+    if diag["sans_mot"]:
+        _noter(collecteur, "ia.encodage.texte_sans_mot", v1=nom, v2=diag["sans_mot"], v3=n)
 
 
 def _encoder_cible_categorielle(champ, valeurs_brutes, classes_figees=None):
@@ -658,8 +732,14 @@ def _encoder_cible_categorielle(champ, valeurs_brutes, classes_figees=None):
     Retourne (y, classes) ou `classes` est la liste des labels tries,
     classes[i] etant le label d'origine correspondant a l'entier i (utile
     pour decoder une prediction a l'inference). Les valeurs manquantes
-    (None/"") ne sont pas autorisees pour une cible."""
-    labels = [str(v) if v is not None else "" for v in valeurs_brutes]
+    (None/"") ne sont pas autorisees pour une cible : resoudre_dataset ecarte ces
+    lignes AVANT l'encodage et le signale (« ia.encodage.cible_ecartee »).
+    Colonne texte : valeurs nettoyees (espaces) ; refusee si ses valeurs sont presque toutes distinctes."""
+    if any(_cible_absente(v) for v in valeurs_brutes):
+        # Les lignes sans cible sont écartées en amont (resoudre_dataset) : en trouver une ici est une erreur de l'appelant.
+        raise DatasetError(tf("ia.encodage.cible_vide_interdite", v1=champ.nom))
+    nettoyer = (lambda v: str(v).strip()) if champ.type_champ in _TYPES_TEXTE_VECTORISABLES else str
+    labels = [nettoyer(v) for v in valeurs_brutes]
     if classes_figees:
         # Fine-tuning : les indices de classe doivent rester ceux du modele d'origine. Les recalculer sur les
         # seules lignes nouvelles decalerait les etiquettes (ex. « chien » deviendrait la classe 0).
@@ -671,6 +751,11 @@ def _encoder_cible_categorielle(champ, valeurs_brutes, classes_figees=None):
             )
     else:
         classes = sorted(set(labels))
+        if champ.type_champ in _TYPES_TEXTE_VECTORISABLES and (
+                len(classes) > _CLASSES_MAX_CIBLE_TEXTE
+                or (len(classes) > _CLASSES_MIN_CONTROLE_PROPORTION and len(classes) > len(labels) * _CLASSES_PROPORTION_MAX)):
+            # Texte libre : des libellés répétés sont des classes, du texte unique à chaque ligne n'en est pas.
+            raise DatasetError(tf("ia.encodage.cible_trop_de_classes", v1=champ.nom, v2=len(classes), v3=len(labels)))
     index = {label: i for i, label in enumerate(classes)}
     y = np.asarray([index[l] for l in labels], dtype=np.float64)
     return y, classes
@@ -795,6 +880,10 @@ def _table_vers_matrice(table, exclure_slug=None, inclure_slugs=None, vectoriser
     Passe a False pour resoudre une colonne CIBLE (y) : vectoriser un texte
     brut en cible n'a pas de sens, mieux vaut l'erreur explicite existante.
 
+    `collecteur_encodeurs` (dict) : recoit les recettes (`specs`), `complet` et les `alertes` (liste de (cle i18n, variables)) sur tout ce
+    que l'encodage fait en silence : valeurs vides, modalites jamais vues, textes sans mot connu, vocabulaire plafonne, nombres
+    vides remplaces. L'appelant (resoudre_dataset -> _executer_entrainement) les ecrit dans le journal d'entrainement.
+
     `standardiser` : centre-reduit chaque colonne numerique (moyenne/ecart memorises dans sa recette, voir
     encodage_champs.spec_simple). A n'activer que si les recettes sont reellement persistees dans
     structure_entree (une seule table source) : l'inference rejoue alors la meme transformation. En
@@ -829,14 +918,23 @@ def _table_vers_matrice(table, exclure_slug=None, inclure_slugs=None, vectoriser
     if vectoriser_texte and len(champs) == 1 and champs[0].type_champ in _TYPES_TEXTE_VECTORISABLES:
         champ = champs[0]
         textes = _LecteurColonnes(table).valeurs(champ)
+        rapport_vocab = {}
         if vocab_fige and vocab_fige.get("vocabulaire"):
             # Fine-tuning : on reutilise le vocabulaire/IDF du modele d'origine (jamais recalcules sur les
             # seules nouvelles lignes, sinon les colonnes TF-IDF ne correspondraient plus aux poids appris).
             vocabulaire, idf = vocab_fige["vocabulaire"], vocab_fige["idf"]
         else:
             masque = _LecteurColonnes(table).masque_ajustement()
-            vocabulaire, idf = _construire_vocabulaire_texte(textes if masque is None else [v for v, a in zip(textes, masque) if a])
+            vocabulaire, idf = _construire_vocabulaire_texte(
+                textes if masque is None else [v for v, a in zip(textes, masque) if a], rapport=rapport_vocab)
         X = _vectoriser_texte_tfidf(textes, vocabulaire, idf)
+        if collecteur_encodeurs is not None:
+            _signaler_vocabulaire(collecteur_encodeurs, champ.nom, rapport_vocab)
+            connus = set(vocabulaire)
+            _signaler_diagnostic(collecteur_encodeurs, champ.nom, {
+                "vides": sum(1 for v in textes if _encodage_champs._vide(v)), "inconnues": {}, "illisibles": 0,
+                "sans_mot": sum(1 for v in textes if not _encodage_champs._vide(v) and not (set(_tokeniser_texte(v)) & connus))},
+                len(textes))
         vocabulaire_texte = {"colonne": champ.slug, "vocabulaire": vocabulaire, "idf": idf}
         return X, [champ.slug], vocabulaire_texte
 
@@ -850,6 +948,7 @@ def _table_vers_matrice(table, exclure_slug=None, inclure_slugs=None, vectoriser
             # Vrai champ de la table (choix, date, texte...) : encodé selon son type,
             # recette mémorisée pour que l'inférence redemande ce même champ.
             from .. import encodage_champs as _enc
+            rapport_vocab = {}
             try:
                 spec_fige = (specs_figes or {}).get(champ.slug)
                 if spec_fige is not None:
@@ -858,12 +957,15 @@ def _table_vers_matrice(table, exclure_slug=None, inclure_slugs=None, vectoriser
                     bloc = (np.vstack([_enc._appliquer(spec, v, tolerant=True) for v in valeurs])
                             if valeurs else np.zeros((0, _enc.largeur(spec))))
                 elif masque is None:
-                    bloc, spec = _enc.ajuster(champ, valeurs)
+                    bloc, spec = _enc.ajuster(champ, valeurs, rapport=rapport_vocab)
                 else:
-                    _b, spec = _enc.ajuster(champ, [v for v, a in zip(valeurs, masque) if a])
+                    _b, spec = _enc.ajuster(champ, [v for v, a in zip(valeurs, masque) if a], rapport=rapport_vocab)
                     bloc = np.vstack([_enc._appliquer(spec, v, tolerant=True) for v in valeurs])
             except ValueError as e:
                 raise DatasetError(str(e))
+            # Ce que l'encodage tolerant a mis a zero sans rien dire : modalites jamais vues, vides, dates illisibles, textes sans mot connu.
+            _signaler_vocabulaire(collecteur_encodeurs, champ.nom, rapport_vocab)
+            _signaler_diagnostic(collecteur_encodeurs, champ.nom, _enc.diagnostiquer(spec, valeurs), len(valeurs))
             blocs_encodes.add(len(colonnes))
             colonnes.append(bloc)
             collecteur_encodeurs["specs"].append(spec)
@@ -872,15 +974,29 @@ def _table_vers_matrice(table, exclure_slug=None, inclure_slugs=None, vectoriser
         if collecteur_encodeurs is not None:
             if champ.type_champ in _TYPES_NUMERIQUES_DIRECTS:
                 from .. import encodage_champs as _enc
+                # Cellules vides ou illisibles : _valeur_colonne_ndarray les a mises a 0.0. Elles ne doivent NI entrer dans la moyenne
+                # et l'ecart-type memorises (un 0 invente decalerait la recette), NI rester un faux zero : on les compte, on les
+                # remplace par la moyenne d'apprentissage (0 une fois centre-reduit) et on le signale.
+                manquants = np.array([_enc.nombre_ou_none(v) is None for v in valeurs], dtype=bool)
                 spec_fige = (specs_figes or {}).get(champ.slug)
                 if spec_fige is not None:
                     spec = spec_fige            # fine-tuning : meme recette que le modele d'origine
                 elif standardiser:
-                    spec = _enc.spec_simple(champ, colonne if masque is None else colonne[np.asarray(masque)])
+                    ajust = colonne if masque is None else colonne[np.asarray(masque)]
+                    if colonne.ndim == 1 and manquants.any():
+                        presents = ~manquants if masque is None else ~manquants[np.asarray(masque)]
+                        ajust = ajust[presents]
+                    spec = _enc.spec_simple(champ, ajust)
                 else:
                     spec = _enc.spec_simple(champ)
                 if spec.get("kind") == "num" and colonne.ndim == 1:
                     colonne = _enc.appliquer_num(spec, colonne)
+                    if manquants.any() and "moyenne" in spec:
+                        colonne = np.where(manquants, 0.0, colonne)
+                if manquants.any() and colonne.ndim == 1:
+                    _noter(collecteur_encodeurs,
+                           "ia.encodage.nombres_vides_moyenne" if (spec.get("kind") == "num" and "moyenne" in spec) else "ia.encodage.nombres_vides_zero",
+                           v1=champ.nom, v2=int(manquants.sum()), v3=len(valeurs))
                 collecteur_encodeurs["specs"].append(spec)
             else:
                 collecteur_encodeurs["complet"] = False  # tenseur/image... : saisie spécifique

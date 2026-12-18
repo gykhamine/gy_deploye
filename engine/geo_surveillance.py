@@ -77,6 +77,43 @@ def _etat_alertes(alertes: list, noms: dict) -> list:
     return sortie[:30]
 
 
+def cle_alerte(alerte: dict, noms: dict) -> str:
+    """Identité d'une alerte pour ne la confier qu'une fois à une tâche : type + objets concernés (+ valeur arrondie pour les alertes sans objet)."""
+    a, b = noms.get(alerte.get("a"), alerte.get("a")), noms.get(alerte.get("b"), alerte.get("b"))
+    objets = _paire(a, b) if alerte.get("b") is not None else str(a if a is not None else "")
+    return f"{alerte.get('type')}|{objets}"
+
+
+def lancer_actions(table, alertes: list, noms: dict) -> int:
+    """Lance, pour chaque type d'alerte du moteur (gravité « info » comprise), la tâche choisie par l'utilisateur (alertes_actions, source « geo »).
+    AUCUN délai de repos : chaque alerte NOUVELLE lance la tâche. Une alerte est nouvelle quand elle n'était pas présente à l'évaluation précédente
+    (tant qu'elle dure, c'est la même alerte ; si elle disparaît puis revient, c'est une nouvelle alerte). Plusieurs alertes nouvelles du même type
+    dans la même évaluation partent dans UN lancement (une tâche déjà en cours n'accepte pas un second lancement simultané) : le script reçoit
+    contexte["alertes"] (la liste de toutes, une entrée chacune) et contexte["nombre"], et, pour la première, les champs à plat.
+    À appeler à CHAQUE évaluation, même sans alerte (la mémoire est remplacée par les alertes présentes). Retourne le nombre de lancements."""
+    from . import alertes_actions, geo_veille
+    courantes = {}
+    for al in alertes or []:
+        courantes.setdefault(cle_alerte(al, noms), al)
+    avant = geo_veille.declenchees(table.id)
+    par_type: dict = {}
+    for cle, al in courantes.items():
+        if cle not in avant:
+            par_type.setdefault(str(al.get("type")), []).append(al)
+    lancees = 0
+    for type_alerte, liste in par_type.items():
+        detail = []
+        for al in liste:
+            d = {k: al[k] for k in ("gravite", "valeur", "lat", "lon", "dans_s") if k in al and al[k] is not None}
+            d["objet_a"], d["objet_b"] = str(noms.get(al.get("a"), al.get("a") or "")), str(noms.get(al.get("b"), al.get("b") or ""))
+            detail.append(d)
+        ctx = dict(detail[0]) | {"nombre": len(detail), "alertes": detail}
+        if alertes_actions.declencher(table.entreprise_id, "geo", type_alerte, table.id, ctx):
+            lancees += 1
+    geo_veille.remplacer_declenchees(table.id, {cle: time.time() for cle in courantes})
+    return lancees
+
+
 def surveiller(table, force: bool = False) -> int:
     """Évalue `table` et notifie les nouvelles alertes. Renvoie le nombre de notifications créées (0 si rien, trop tôt, écartée ou erreur).
     Respecte les réglages de la veille (table écartée, objets écartés, paramètres d'analyse enregistrés depuis la page) et n'analyse que si les
@@ -109,6 +146,10 @@ def surveiller(table, force: bool = False) -> int:
         noms = {o["id"]: o["nom"] for o in res["objets"]}
         geo_veille.ecrire_etat(table.id, {"ts": timezone.now().isoformat(timespec="seconds"), "ts_epoch": time.time(), "empreinte": empreinte,
                                           "objets": res["resume"]["objets"], "positions": res["resume"]["positions"], "alertes": _etat_alertes(res["alertes"], noms)})
+        try:
+            lancer_actions(table, res.get("alertes") or [], noms)   # tâches choisies par type d'alerte, indépendantes des notifications ci-dessous
+        except Exception:
+            logger.exception("geo : tâches par alerte, table %s", table.id)
         if not res.get("alertes"):
             return 0
         depuis = timezone.now() - timedelta(seconds=COOLDOWN_S)

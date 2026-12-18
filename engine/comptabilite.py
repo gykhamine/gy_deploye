@@ -51,10 +51,17 @@ def noter(entreprise, type_, sens, montant, *, frais=0.0, source=None, dest=None
         raise ValueError(_t("engine/comptabilite.py:g:42:26"))
     if not math.isfinite(_nombre(montant)) or _nombre(montant) < 0:
         raise ValueError(_t("engine/comptabilite.py:g:44:26"))
-    return EcritureWallet.objects.create(
+    e = EcritureWallet.objects.create(
         entreprise=entreprise, type=type_, sens=sens, montant=_nombre(montant), frais=_nombre(frais), touche_wallet=touche_wallet,
         membre_source=source, membre_dest=dest, client=client, agent_responsable=agent, operateur=operateur,
         categorie=str(categorie or "")[:24], motif=str(motif or "")[:200], cle=(str(cle)[:64] if cle else None))
+    try:   # tâche choisie pour ce mouvement : seulement une fois la transaction d'argent validée (finances_signaux ; ne casse jamais l'écriture)
+        from django.db import transaction as _txn
+        from . import finances_signaux
+        _txn.on_commit(lambda: finances_signaux.depuis_ecriture(e))
+    except Exception:
+        logger.exception("signal finances : écriture %s", e.pk)
+    return e
 
 
 def ecriture_par_cle(entreprise, cle):

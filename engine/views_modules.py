@@ -26,6 +26,7 @@ GROUPES = [
     ("vues", [
         ("dashboard", "mod-dashboard", "dashboard", "/tables/{slug}/?vue=dashboard"),
         ("donnees", "mod-donnees", "donnees", "/tables/{slug}/?vue=donnees"),
+        ("preparer", "mod-donnees", "donnees", "/tables/{id}/preparer/"),
         ("documents", "mod-documents", "documents", "/tables/{slug}/?vue=documents"),
         ("calcul", "mod-calcul", "calcul", "/tables/{slug}/?vue=calcul"),
     ]),

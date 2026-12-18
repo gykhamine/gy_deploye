@@ -309,6 +309,7 @@ def _serialiser_table(table, lot=None):
         "groupe_id": table.groupe_id,
         "groupe_nom": table.groupe.nom if table.groupe_id else None,
         "partie_index": table.partie_index,
+        "actif_groupe": table.actif_dans_groupe,
         "partie_total": table.partie_total,
         "partie_precedente_id": table.partie_precedente_id,
         "partie_suivante_id": getattr(getattr(table, "partie_suivante", None), "id", None) if table.groupe_id else None,   # relation inverse OneToOne : lève RelatedObjectDoesNotExist (sous-classe d'AttributeError) sur la DERNIÈRE partie d'un groupe — getattr(table, ..., None) la convertit en None
@@ -366,6 +367,7 @@ def _serialiser_table(table, lot=None):
         "nombre_lignes_groupe": nombre_lignes_groupe,
         "expose_client": table.expose_client,
         "masquer_formulaire_client": table.masquer_formulaire_client,
+        "tache_declenchee_id": table.tache_declenchee_id,
         "formulaire_conditionnel": bool((table.structure_formulaire or {}).get("actif")),
         "structure_formulaire": __import__("engine.formulaire_conditionnel", fromlist=["structure_pour_client"]).structure_pour_client(table),
         "theme_formulaire": __import__("engine.formulaire_conditionnel", fromlist=["theme_pour_client"]).theme_pour_client(table),
@@ -764,6 +766,7 @@ def api_profile(request):
         # Droits stricts : le bouton « Documents administratifs » n'apparaît que si la vue est autorisée (même règle que la page et l'API).
         'documents_administratifs_autorise': _vue_autorisee(membre, 'documents_administratifs') if membre else False,
         # Bouton « Finances » : le droit financier ET la page dans la liste des pages de l'agent (ce que l'administrateur ne permet pas, l'agent ne le voit plus).
+        'spark_autorise': bool(membre and _vue_autorisee(membre, 'spark')),
         'finances_autorise': bool(membre and _a_un_pouvoir_de(membre, 'finances') and _vue_autorisee(membre, 'finances')),
         'photo_profil': photo_url,
         'logo_entreprise': logo_url,

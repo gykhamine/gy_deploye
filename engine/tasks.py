@@ -34,7 +34,10 @@ def _fermer_connexion_db():
 # ─────────────────────────────────────────────────────────────
 
 @shared_task(name="engine.entrainer_modele_ia")
-def entrainer_modele_ia(modele_id):
+def entrainer_modele_ia(modele_id, langue=None):
+    if langue:   # la tâche tourne hors requête : sans cela, les messages stockés (refus, erreurs) sortent dans la langue par défaut
+        from .i18n import utiliser_langue
+        utiliser_langue(langue)
     from . import ia_integration as _ia
     from .exceptions_ia import DatasetError, EntrainementError
     from .journal_ia import Journal
@@ -68,7 +71,10 @@ def entrainer_modele_ia(modele_id):
 
 
 @shared_task(name="engine.affiner_modele_ia")
-def affiner_modele_ia(modele_id, options=None):
+def affiner_modele_ia(modele_id, options=None, langue=None):
+    if langue:
+        from .i18n import utiliser_langue
+        utiliser_langue(langue)
     """Fine-tuning : repart du .gy existant et n'apprend que les lignes
     ajoutees depuis le dernier entrainement. En cas d'echec ou d'annulation,
     le modele precedent est intact : on le remet au statut 'entraine'."""
@@ -671,6 +677,11 @@ def _lancer_tache_planifiee(tache_id, generer, contexte_execution=None):
         # voir agent.executer_tache) — on l'annule ici plutôt que de relancer
         # une tâche que l'utilisateur a explicitement mise en pause.
         return
+    try:   # signaux_taches : un signal emis PENDANT cette tache est ignore (pas de boucle) ; ceux gardes pendant son execution repartent a la fin
+        from . import signaux_taches as _ms
+        _jeton_ms = _ms.entrer_tache()
+    except Exception:
+        _ms, _jeton_ms = None, None
     try:
         if generer:
             generer_script_tache(tache)
@@ -683,6 +694,8 @@ def _lancer_tache_planifiee(tache_id, generer, contexte_execution=None):
         tache.erreur = t("engine/tasks.py:g:599:24")
         tache.save(update_fields=["statut", "erreur"])
     finally:
+        if _ms is not None:
+            _ms.sortir_tache(_jeton_ms, tache_id)
         _fermer_connexion_db()
 
 

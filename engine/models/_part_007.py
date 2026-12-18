@@ -135,3 +135,21 @@ class ReglagePlateforme(models.Model):
     def charger(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+
+class ActionAlerte(models.Model):
+    """Tâche (page Tâches) lancée à chaque alerte d'une page, choisie par l'administrateur : une ligne par (entreprise, source, type d'alerte, table).
+
+    `source` = la page qui émet l'alerte (« geo », « vision », « tables », « agenda », « finances », « recommandation », « taches »), `type_alerte` =
+    le type précis (ex. « collision_prevue »). `table` vide = toutes les tables de la source ; une ligne propre à une table l'emporte sur la ligne générale.
+    Lancement : engine/declencheurs.declencher_depuis_alerte ; catalogue et réglage : engine/alertes_actions.py."""
+    entreprise = models.ForeignKey("Entreprise", on_delete=models.CASCADE, related_name="actions_alertes")
+    source = models.CharField(max_length=30)
+    type_alerte = models.CharField(max_length=60)
+    table = models.ForeignKey("TableDynamique", on_delete=models.CASCADE, null=True, blank=True, related_name="actions_alertes")
+    tache = models.ForeignKey("TachePlanifiee", on_delete=models.CASCADE, related_name="actions_alertes")
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("entreprise", "source", "type_alerte", "table")
+        indexes = [models.Index(fields=["entreprise", "source", "type_alerte"], name="engine_actal_ent_src_typ_idx")]

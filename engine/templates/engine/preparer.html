@@ -1,0 +1,38 @@
+{% load i18n_extras %}{% load static %}<!DOCTYPE html>
+<html lang="{{ langue_html|default:'fr' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% t "engine/preparer:titre" %} — {{ table.nom }}</title>
+<link rel="stylesheet" href="{% static 'engine/css/app.css' %}"><link rel="stylesheet" href="{% url 'engine:marque_css' %}"><script src="{% static 'engine/js/marque.js' %}" defer></script>
+<style>
+.prep{max-width:880px;margin:0 auto;padding:16px}
+.prep h1{font-size:20px;margin:8px 0}
+.prep h2{font-size:15px;margin:20px 0 6px}
+.prep .note{color:var(--muted);font-size:13px;margin:4px 0 8px}
+.prep .ligne{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--border)}
+.prep .ligne .nom{flex:1 1 200px;font-weight:600}
+.prep .ligne .info{flex:1 1 100%;color:var(--muted);font-size:12px;margin-left:26px}
+.prep select{max-width:100%}
+.prep .barre{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.prep #prep-etat{margin:8px 0;font-size:14px}
+.prep #prep-etat.erreur{color:#b3261e}
+</style>
+</head>
+<body class="page-preparer">
+<div class="prep">
+  <a class="retour" href="/tables/{{ table.slug }}/?retour=1">{% t "engine/preparer:retour" %}</a>
+  <h1>{{ table.nom }} — {% t "engine/preparer:titre" %}</h1>
+  <p class="note">{% t "engine/preparer:intro" %}</p>
+  <div id="prep-colonnes"></div>
+  <div class="barre">
+    <button type="button" class="btn principal" id="prep-appliquer"></button>
+    <button type="button" class="btn" id="prep-annuler" hidden></button>
+  </div>
+  <div id="prep-etat" role="status"></div>
+</div>
+{% csrf_token %}
+{{ textes|json_script:"prep-textes" }}
+<script src="{% static 'engine/js/preparer.js' %}" data-api="{% url 'engine:api_preparer_apercu' table.id %}" data-encoder="{% url 'engine:api_preparer_encoder' table.id %}" data-annuler="/api/tables/{{ table.id }}/transformations/annuler/"></script>
+</body>
+</html>

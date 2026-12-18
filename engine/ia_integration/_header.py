@@ -33,7 +33,7 @@ from django.utils import timezone
 
 from ..exceptions_ia import ContrainteModeleError, DatasetError, EntrainementError  # noqa: F401 (re-export commode)
 from ..contraintes_ia import (descriptions as descriptions_contraintes, verifier_dataset, verifier_volume_entrainement,  # noqa: F401
-                              verifier_parametres, TYPES_SANS_CIBLE, famille_sans_cible, LIMITE_LIGNES_ENTRAINEMENT)
+                              verifier_parametres, TYPES_SANS_CIBLE, TYPES_CIBLE_OBLIGATOIRE, famille_sans_cible, LIMITE_LIGNES_ENTRAINEMENT)
 from ..journal_ia import Journal  # noqa: F401
 from ..encodage_champs import TYPES_SUPPLEMENTAIRES as _TYPES_ENCODES_PAR_CHAMP  # noqa: F401
 
@@ -194,7 +194,15 @@ TYPES_ENTREE_COMPATIBLES = {
 }
 
 
-_TYPES_CIBLE_CATEGORIELLE = ("choix_unique", "choix_multiple")
+# Cible encodée en classes (0..k-1) : les mêmes types que ceux acceptés en ENTRÉE comme un choix (choix, couleur, colonne),
+# plus le texte COURT (libellés « chat »/« chien » saisis en texte libre). Le texte long n'est jamais une cible.
+_TYPES_CIBLE_CATEGORIELLE = ("choix_unique", "choix_multiple", "couleur", "colonne", "texte")
+
+# Un texte libre n'est une cible utilisable que s'il se comporte comme une liste de libellés : au-delà, c'est du texte
+# unique à chaque ligne (aucune classe n'est apprenable). Plafond absolu, et plafond relatif au-delà de 20 classes.
+_CLASSES_MAX_CIBLE_TEXTE = 100
+_CLASSES_MIN_CONTROLE_PROPORTION = 20
+_CLASSES_PROPORTION_MAX = 0.5
 
 _TYPES_SKLEARN_CIBLE = _TYPES_NUMERIQUES_DIRECTS + _TYPES_CIBLE_CATEGORIELLE + ("vecteur", "matrice")
 _TYPES_SKLEARN_CIBLE_REGRESSION = _TYPES_NUMERIQUES_DIRECTS + ("vecteur", "matrice")
@@ -207,7 +215,7 @@ TYPES_SORTIE_COMPATIBLES = {
     "image_classifier":  _TYPES_NUMERIQUES_DIRECTS + _TYPES_CIBLE_CATEGORIELLE,
     "speech_classifier": _TYPES_NUMERIQUES_DIRECTS + _TYPES_CIBLE_CATEGORIELLE,
     "gan":               _TYPES_NUMERIQUES_DIRECTS + _TYPES_CIBLE_CATEGORIELLE,
-    "slm_texte":         _TYPES_CIBLE_CATEGORIELLE + _TYPES_TEXTE_VECTORISABLES,
+    "slm_texte":         tuple(dict.fromkeys(_TYPES_CIBLE_CATEGORIELLE + _TYPES_TEXTE_VECTORISABLES)),
     # scikit-learn classification
     "sklearn_rf":    _TYPES_SKLEARN_CIBLE,
     "sklearn_gbm":   _TYPES_SKLEARN_CIBLE,

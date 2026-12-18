@@ -541,6 +541,9 @@ class Analyse(threading.Thread):
                                  table=self.champ.table)
         except Exception:
             logger.exception("vision : notification")
+        from . import alertes_actions   # tâche choisie par l'administrateur pour ce niveau d'alerte (jamais bloquant)
+        alertes_actions.declencher(self.champ.table.entreprise_id, "vision", "vision_" + niveau, self.champ.table_id,
+                                   {"champ_id": self.champ_id, "niveau": niveau, "resume": resume, "fichier": preuve})
         try:
             from .ws_notify import notifier_entreprise
             notifier_entreprise(self.champ.table.entreprise_id, evenement="alerte_vision",

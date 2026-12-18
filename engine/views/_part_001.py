@@ -415,14 +415,19 @@ def _ligne_accessible(request, table, ligne_id, ecriture=False):
         raise Http404
     if ecriture and (membre.role == "lecteur" or table.entreprise_id != membre.entreprise_id):
         raise PermissionDenied
-    # Un groupe de tables s'ouvre comme UNE table : la ligne peut appartenir à n'importe quelle partie du groupe
-    # (l'appelant reprend alors `enregistrement.table` pour ses champs, ses recalculs et son audit).
+    return get_object_or_404(_lignes_accessibles(request.user, membre, table), id=ligne_id)
+
+
+def _lignes_accessibles(utilisateur, membre, table):
+    """Lignes de `table` visibles par ce membre (règle unique : _ligne_accessible, et la liste du blueprint).
+    Un groupe de tables s'ouvre comme UNE table : la ligne peut appartenir à n'importe quelle partie du groupe
+    (l'appelant reprend alors `enregistrement.table` pour ses champs, ses recalculs et son audit)."""
     qs = Enregistrement.objects.filter(table__groupe_id=table.groupe_id) if table.groupe_id else Enregistrement.objects.filter(table=table)
     if membre.role == "agent" and table.entreprise_id == membre.entreprise_id:
-        qs = _propriete.filtrer_lignes(qs, request.user)
+        qs = _propriete.filtrer_lignes(qs, utilisateur)
     elif membre.role == "lecteur" and table.entreprise_id == membre.entreprise_id:
-        qs = qs.filter(cree_par=request.user)
-    return get_object_or_404(qs, id=ligne_id)
+        qs = qs.filter(cree_par=utilisateur)
+    return qs
 
 
 def _refus_client(request):

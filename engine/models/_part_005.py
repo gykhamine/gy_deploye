@@ -114,6 +114,10 @@ class IndicateurKPI(models.Model):
     # (une future atteinte renotifiera). Champ distinct de dernier_etat_alerte : celui-ci alimente aussi les données
     # d'entraînement IA (fusion.py -> donnees_entrainement._feat_kpi : toute valeur non vide y compte comme « alerte »).
     objectif_notifie = models.BooleanField(default=False)
+    # Tâches lancées par ce KPI (facultatif, choisies par l'ADMINISTRATEUR comme pour le formulaire — voir engine/views_declencheurs_taches.py) :
+    # l'une quand le KPI entre en alerte/danger, l'autre quand il atteint son objectif. Lancement : declencheurs.declencher_depuis_kpi.
+    tache_alerte = models.ForeignKey("TachePlanifiee", null=True, blank=True, on_delete=models.SET_NULL, related_name="kpis_alerte")
+    tache_objectif = models.ForeignKey("TachePlanifiee", null=True, blank=True, on_delete=models.SET_NULL, related_name="kpis_objectif")
 
     class Meta:
         ordering = ["ordre", "id"]

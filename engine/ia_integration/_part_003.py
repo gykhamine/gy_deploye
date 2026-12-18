@@ -88,6 +88,8 @@ def valider_configuration(modele_ia):
     n_lignes, noms = _nb_lignes_entrainement(_tables_sans_lignes_exclues(modele_ia, tables))
     verifier_volume_entrainement(n_lignes, libelle, noms)   # plus de 10 000 lignes : refusé ICI, avant la mise en file, avec la marche à suivre (couper)
     cibles = list(modele_ia.colonnes_sortie or ([modele_ia.colonne_cible] if modele_ia.colonne_cible else []))
+    if cible_obligatoire(type_modele) and not cibles:
+        raise ContrainteModeleError(tf("ia.cible.obligatoire", v1=libelle))
     if _est_supervise_texte(accepte) and not cibles:
         raise ContrainteModeleError(tf("engine/ia_integration/_part_003.py:g:91:37", v1=libelle))
     ok_in, ok_out = types_entree_compatibles(type_modele), types_sortie_compatibles(type_modele)
@@ -327,6 +329,13 @@ def _signaler_approximations(journal, tables):
             journal.log(tf("engine/formule_transfo.py:approximees", v1=slug, v2=nb), "warn")
 
 
+def _signaler_encodage(journal, dataset):
+    """Ecrit dans le journal d'entrainement tout ce que l'encodage a fait sans bruit (dataset["alertes_encodage"], voir resoudre_dataset) :
+    cibles vides ecartees, modalites jamais vues, vides remplaces, vocabulaire plafonne... Chaque message est un texte du catalogue i18n."""
+    for cle, valeurs in (dataset or {}).get("alertes_encodage") or ():
+        journal.log(tf(cle, **valeurs), "warn")
+
+
 def _transformations_fe(modele_ia, table):
     from .. import formule_transfo
     return formule_transfo.specs_de(modele_ia, table.pk)
@@ -438,7 +447,7 @@ def _est_classification(type_modele, accepte, kwargs, dataset):
     return detecter_tache(dataset["y"]) == "classification"
 
 
-def _tester_apres_entrainement(modele, type_modele, X_train, y_train, jeu_test, classification, nb_classes, texte=False):
+def _tester_apres_entrainement(modele, type_modele, X_train, y_train, jeu_test, classification, nb_classes, texte=False, parametres=None):
     """Test automatique sur les 20 % jamais vus (IA/separation.py : seul endroit qui découpe ET qui juge). Ne lève jamais."""
     from IA import separation as _sep
     X_test, y_test = jeu_test
@@ -451,7 +460,7 @@ def _tester_apres_entrainement(modele, type_modele, X_train, y_train, jeu_test, 
             X_test = np.array([prep.encode(p, seq_len) for p in X_test])
         return _sep.tester_modele(
             modele.predict, X_test, y_test, X_train=X_train, y_train=y_train, classification=classification,
-            valeurs_classes=_valeurs_classes_modele(type_modele, modele.config), nb_classes=nb_classes)
+            valeurs_classes=_valeurs_classes_modele(type_modele, modele.config), nb_classes=nb_classes, **_sep.seuils_depuis(parametres))
     except Exception as e:
         return {"verdict": _sep.VERDICT_NON_VERIFIABLE, "metrique": "accuracy" if classification else "r2", "score": None,
                 "n_test": int(len(y_test)), "raison": "echec_test", "detail": str(e)[:200]}
@@ -485,7 +494,7 @@ def _texte_controle(c, test):
         if not isinstance(x, (int, float)):
             return "" if x is None else str(x)
         return f"{round(x * 100, 1)} %" if acc else str(round(x, 3))
-    mesures = c["code"] in ("qualite_test", "surapprentissage", "regression_champion")
+    mesures = c["code"] in ("qualite_test", "qualite_gain", "surapprentissage", "regression_champion")
     params = [fmt(p) if mesures else ("" if p is None else str(p)) for p in c.get("params") or []]
     famille_cle = "nv" if c["statut"] == "non_verifie" else "ctrl"   # « nv » : contrôle impossible à réaliser (≠ contrôle échoué)
     return tf(f"ia.validation.{famille_cle}.{c['code']}", **{f"v{i + 1}": p for i, p in enumerate(params)})
@@ -497,8 +506,10 @@ def _valider_avant_promotion(modele_entraine, chemin_tmp, X_ref, test_auto, mode
     from IA import validation as _val
     ancien = (modele_ia.metriques or {}).get("test_automatique") if modele_ia.fichier_modele else None
     forcer = bool((modele_ia.parametres or {}).get("promotion_forcee"))   # parametres[\"promotion_forcee\"] = true : pas de comparaison au modèle en service
+    bloquer = (modele_ia.parametres or {}).get("bloquer_qualite")   # parametres["bloquer_qualite"] = true : un score sous les seuils refuse le modèle
     decision = _val.valider_modele(modele_entraine, X_ref=X_ref, recharger=lambda: T.Trainer.load(chemin_tmp), test_auto=test_auto,
-                                   ancien_test=ancien, finetune=finetune is not None, regression_ignoree=forcer)
+                                   ancien_test=ancien, finetune=finetune is not None, regression_ignoree=forcer,
+                                   bloquer_qualite=None if bloquer is None else str(bloquer).strip().lower() in ("1", "true", "oui", "yes"))
     try:
         empreinte = _val.empreinte_fichier(chemin_tmp)
     except OSError:
@@ -512,10 +523,12 @@ def _signaler_validation(journal, decision, test_auto):
     for c in decision["controles"]:
         if c["bloquant"]:
             journal.log(_texte_controle(c, test_auto), "warn")
-        elif c["statut"] in (_val.AVERTISSEMENT, _val.NON_VERIFIE):
+        elif c["statut"] in (_val.AVERTISSEMENT, _val.NON_VERIFIE, _val.ECHEC):   # ECHEC non bloquant (ex. qualité sous les seuils)
             journal.log(_texte_controle(c, test_auto), "warn")
     if decision["verdict"] == _val.VERDICT_VALIDE:
         journal.log(_i18n_t("ia.validation.valide"), phase="termine")
+    elif decision["verdict"] == _val.VERDICT_A_SURVEILLER:
+        journal.log(_i18n_t("ia.validation.a_surveiller"), "warn")
     elif decision["verdict"] == _val.VERDICT_NON_VERIFIE:
         journal.log(_i18n_t("ia.validation.non_verifie"), "warn")
 
@@ -615,6 +628,7 @@ def _executer_entrainement(modele_ia, journal, finetune=None):
         dataset = resoudre_dataset(
             tables_source, "" if sans_cible else modele_ia.colonne_cible,
             colonnes_entree=modele_ia.colonnes_entree,
+            cible_obligatoire=cible_obligatoire(type_modele),
             colonnes_sortie=None if sans_cible else modele_ia.colonnes_sortie,
             sans_cible=sans_cible,
             # Fine-tuning : encodages et classes du modele d'origine reutilises (jamais recalcules sur le delta).
@@ -687,6 +701,7 @@ def _executer_entrainement(modele_ia, journal, finetune=None):
     for a in avertissements:
         journal.log(a, "warn")
     _signaler_approximations(journal, tables_source)
+    _signaler_encodage(journal, dataset)
 
     # ── Séparation 80 % / 20 % (IA/separation.py, le SEUL endroit qui découpe) : le modèle n'apprend que sur 80 % du jeu, quelle que
     # soit sa taille ; les 20 % restants servent au test automatique qui suit l'entraînement. Jeux sans cible (groupes, projection,
@@ -750,7 +765,8 @@ def _executer_entrainement(modele_ia, journal, finetune=None):
         test_auto = None
         if jeu_test is not None:
             test_auto = _tester_apres_entrainement(modele_entraine, type_modele, donnees_train[0], donnees_train[1], jeu_test,
-                                                   classification_test, nb_classes_test, texte=bool(supervise_texte and dataset.get("sentences")))
+                                                   classification_test, nb_classes_test, texte=bool(supervise_texte and dataset.get("sentences")),
+                                                   parametres=modele_ia.parametres)
             test_auto.update(fraction_entrainement=_sep.FRACTION_ENTRAINEMENT, fraction_test=_sep.FRACTION_TEST)
             _signaler_test_automatique(journal, test_auto)
         # PORTE QUALITÉ (IA/validation.py) : vérification (poids sains, entrées normalisées, prédictions finies et identiques après

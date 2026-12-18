@@ -1,6 +1,6 @@
 # Déploiement : PythonAnywhere ou votre propre système
 
-Rien dans ce projet ne dépend plus d'un service à part (Spark, Redis, WebSocket, modem SMS, USSD, ffmpeg, LibreOffice).
+Rien dans ce projet n'exige un service à part (Redis, Celery, WebSocket, modem SMS, USSD, ffmpeg, LibreOffice). Le calcul distribué GYSpark existe, mais il est facultatif (voir §6).
 Ce qui reste : Django + SQLite (mode WAL) + fichiers sous `media/`.
 
 ## 1. Installation et mise à jour
@@ -115,12 +115,21 @@ Module facultatif non installé : le démarrage n'est jamais bloqué. Quand une 
 bloquée et propose de contacter l'administrateur par WhatsApp et/ou e-mail. Les deux contacts se règlent dans la page « Entreprises » du
 super-administrateur (numéro WhatsApp, adresse e-mail ; un canal vide n'est pas proposé). Code : `engine/modules_manquants.py`.
 
-## 6. Retiré dans cette version
+## 6. Retiré dans cette version, et ce qui le remplace
 
-Paiements par opérateur et par carte, USSD, SMS (envoi, double authentification SMS), Spark et calcul réparti,
-suivi continu de flux par processus détaché, Celery/Redis/Channels/Daphne. Le wallet interne (recharge en espèces
-chez un agent, transferts) est conservé. Les anciennes tables restent en base pour ne pas casser les migrations.
+Retirés : paiements par opérateur et par carte, USSD, SMS (envoi, double authentification SMS), suivi continu de flux par processus détaché,
+Celery, Redis, Channels, Daphne. Le wallet interne (recharge en espèces chez un agent, transferts) est conservé. Les anciennes tables restent en base
+pour ne pas casser les migrations.
 
+| Ancien | Maintenant | Où |
+|---|---|---|
+| Celery (broker + worker) | tâches de fond en Python pur : même interface (`shared_task`, `.delay()`, `.apply_async(countdown=…)`), exécution dans un fil du processus web, après validation de la transaction ; 4 tâches en parallèle (`GYPLATFORM_TACHES_PARALLELES`), tout en direct avec `GYPLATFORM_TACHES_SYNCHRONES=1` | `engine/taches_fond.py`, `engine/tasks.py` |
+| Redis / Channels / WebSocket | aucune diffusion ; la cloche, les notifications et le statut des tâches passent par des requêtes HTTP (polling). Les fonctions de `ws_notify.py` gardent leur signature et ne diffusent rien | `engine/ws_notify.py` |
+| Spark (Java) | **GYSpark** : moteur de calcul distribué en Python, sans dépendance externe, facultatif. Sans `spark_config.json` ou avec `"actif": false`, les calculs se font sur ce serveur. Page super-administrateur « Calcul distribué » (`/spark/`) | `engine/gyspark.py`, `engine/spark_*.py`, `engine/views_spark.py` |
+
+Limite connue : si l'hébergeur recycle le processus web, une tâche en cours est interrompue ; son objet reste « en cours » et l'action se relance depuis l'écran.
+Remettre Celery ou Redis n'est pas utile sur PythonAnywhere (pas de WebSocket, pas de worker permanent sur un compte gratuit) ; sur votre propre serveur,
+ce serait un ajout facultatif, activé par variable d'environnement, avec le fil d'exécution actuel en repli.
 
 ## Base de données et sauvegarde (super-administrateur)
 
@@ -173,3 +182,40 @@ promu — il ne remplace le précédent et ne devient utilisable — que s'il pa
   passe les modèles défaillants en « erreur » pour qu'ils ne soient plus servis.
 - **Tests** : `python -m unittest IA.tests.test_validation -v` (sans Django ni jax).
 - Les seuils se règlent dans `IA/separation.py` (qualité du test) et `IA/validation.py` (régression, surapprentissage). Textes : `ia.validation.*`, `ia.verif.*`.
+
+## Tâche lancée par alerte (toutes les pages)
+
+L'administrateur ou l'agent choisit, pour chaque type d'alerte, la tâche (page Tâches) lancée à chaque émission. Bouton « Tâche lancée par alerte » en bas à
+gauche de la page (pas affiché au client, en lecture seule). Seule la création d'une tâche (script Python) est réservée à l'administrateur. Même mécanique que la tâche d'un formulaire, d'un KPI ou d'une alerte SIEM.
+
+| Page | Source | Types d'alertes |
+|---|---|---|
+| Géolocalisations | `geo` | rapprochement, collision prévue, saut de position, position manquante, immobile, concentration, positions distinctes, suite incohérente, colonne ignorée, dates manquantes, axe par lignes |
+| Flux vidéo | `vision` | information, alerte, critique |
+| Tables | `tables` | proche du plafond de lignes, plafond atteint |
+| Agenda | `agenda` | tâche non confirmée (retard) |
+| Finances | `finances` | sortie d'espèces, entrée d'espèces, transfert interne, service payé, commission, remise d'espèces, avance d'espèces |
+| Recommandations | `recommandation` | recommandation devenue urgente |
+| Paiement (dépôts à vérifier) | `depots` | montant invalide, montant supérieur, confirmation après échec |
+| Messagerie | `messagerie` | message reçu, fichier reçu, appel entrant, structure reçue, message transféré, réaction, avis, réponse automatique du chatbot, chatbot indisponible, réaction à une publicité |
+| KPI · SIEM · formulaires | — | réglages existants, inchangés |
+
+- Réglage : modèle `ActionAlerte` (migration 0022), API `api/alertes/actions/`, catalogue `engine/alertes_actions.py`. Pour les pages par table
+  (géo, vision, tables), le réglage peut être propre à une table ; il l'emporte sur le réglage « toutes les tables ».
+- Lancement : `declencheurs.declencher_depuis_alerte`, appelé au point d'émission de chaque alerte, jamais bloquant. Le script reçoit
+  `contexte["source"]`, `["type_alerte"]`, `["table_id"]` et les détails de l'alerte.
+- Géo : AUCUN délai de repos, la tâche se lance à chaque alerte nouvelle (absente à l'évaluation précédente, mémoire en fichier
+  `geo_veille.declenchees`). Plusieurs alertes nouvelles du même type dans une même évaluation partent dans un seul lancement qui porte
+  `contexte["alertes"]` (une entrée par alerte). Le lancement est indépendant des notifications. Aucune action sur l'échec d'une tâche (risque de boucle).
+- Finances (`engine/finances_signaux.py`, Python) : chaque ligne du journal du wallet (`comptabilite.noter`) lance la tâche choisie, une fois la
+  transaction d'argent validée (`on_commit`) : sens entrée -> `entree_especes`, sens sortie -> `sortie_especes` (charge, retrait, salaire), sens
+  interne -> transfert, service, commission, remise ou avance d'espèces. Le script reçoit `ecriture_id`, `type_ecriture`, `sens`, `montant`,
+  `libelle`, et les identifiants des membres concernés. La sortie d'espèces passe désormais par l'écriture, plus par `_notifier_sortie`.
+- Noyau commun (`engine/signaux_taches.py`, Python) : lancement sans délai de repos, signaux gardés pendant qu'une tâche tourne puis envoyés
+  ensemble, garde-fou contre les boucles. Utilisé par la messagerie et les finances.
+- Messagerie (`engine/messagerie_signaux.py`, Python) : chaque signal entrant lance la tâche choisie, sans délai de repos. Le script reçoit des
+  identifiants (`conversation_id`, `message_id`, `expediteur_id`, `video`…), jamais le contenu des messages. Une tâche déjà en cours n'accepte pas
+  de second lancement : les signaux arrivés entre-temps sont gardés (cache partagé, à défaut mémoire du processus, 200 au plus) et partent
+  ensemble à la fin de l'exécution (`tasks._lancer_tache_planifiee`, via `signaux_taches.sortir_tache`), avec `contexte["alertes"]` et `contexte["nombre"]`. Un signal émis par une
+  tâche pendant son exécution est ignoré (pas de boucle).
+- Contrôle : `python3 tests_alertes_actions.py` et `python3 tests_messagerie_signaux.py`.

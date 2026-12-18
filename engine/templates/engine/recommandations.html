@@ -1,5 +1,6 @@
 {% extends "engine/page_simple.html" %}
 {% load i18n_extras %}
+{% load static %}
 {% block classe_page %}page-reco{% endblock %}
 {% block titre %}{% t "engine/templates/engine/recommandations.html:3:18" %}{% endblock %}
 {% block contenu %}
@@ -72,7 +73,7 @@
   <div id="regles-liste" class="guide-hint"></div>
 </section>
 {% endblock %}
-{% block script %}{% i18n_js %}<script>
+{% block script %}{% i18n_js %}<script src="{% static 'engine/js/alertes_taches.js' %}" data-source="recommandation" defer></script><script>
 const GRAVITES = {critique: [tj("engine/templates/engine/recommandations.html:js:lbl_critique"), "var(--danger,#e5484d)"], attention: [tj("engine/templates/engine/recommandations.html:js:lbl_attention"), "var(--forme-orange,#f5a524)"], info: ["Information", "var(--forme-bleu,#3b82f6)"]};
 const CATEGORIES = {manque: tj("engine/templates/engine/recommandations.html:js:lbl_manque"), surplus: "Surplus", tendance: tj("engine/templates/engine/recommandations.html:js:lbl_tendance"), diminution: tj("engine/templates/engine/recommandations.html:js:lbl_diminution"), concentration: "Concentration",
   anomalie: tj("engine/templates/engine/recommandations.html:js:lbl_anomalie"), obsolescence: "Obsolescence", isolement: tj("engine/templates/engine/recommandations.html:js:lbl_isolement"), objectif: tj("engine/templates/engine/recommandations.html:js:lbl_objectif"), integrite: tj("engine/templates/engine/recommandations.html:js:61:113"),

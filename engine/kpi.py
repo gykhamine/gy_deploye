@@ -164,6 +164,7 @@ def _notifier_si_entree_en_alerte(kpi, premier_calcul=False):
                 kpi.table_source.entreprise_id, "kpi", table_id=kpi.table_source_id,
                 contexte={"kpi_id": kpi.id, "evenement": "alerte"},
             )
+            _declencheurs.declencher_depuis_kpi(kpi, "alerte")   # tâche choisie sur le KPI lui-même (facultative)
             kpi.dernier_etat_alerte = etat
             champs.append("dernier_etat_alerte")
         if champs:
@@ -192,6 +193,7 @@ def _notifier_si_entree_en_alerte(kpi, premier_calcul=False):
                 kpi.table_source.entreprise_id, "kpi", table_id=kpi.table_source_id,
                 contexte={"kpi_id": kpi.id, "evenement": "objectif"},
             )
+            _declencheurs.declencher_depuis_kpi(kpi, "objectif")   # tâche choisie sur le KPI lui-même (facultative)
     elif precedent:
         kpi.dernier_etat_alerte = ""
         kpi.save(update_fields=["dernier_etat_alerte"])
@@ -242,6 +244,9 @@ def surveiller_seuil_lignes(table):
     if nouveaux:   # un seul message : le plus grave des seuils franchis
         from .notifications import notifier_seuil_lignes
         notifier_seuil_lignes(table, nb)
+        from . import alertes_actions   # tâche choisie par l'administrateur pour ce seuil (jamais bloquant)
+        alertes_actions.declencher(table.entreprise_id, "tables", "seuil_lignes_plafond" if "plafond" in nouveaux else "seuil_lignes_alerte",
+                                   table.id, {"lignes": nb, "plafond": absolu})
 
 
 def rafraichir_kpis_perimes(tables):

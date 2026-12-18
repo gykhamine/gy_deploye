@@ -101,9 +101,11 @@ def largeur(spec):
     return 1
 
 
-def ajuster(champ, valeurs):
+def ajuster(champ, valeurs, rapport=None):
     """(bloc (n, k) float64, spec) pour une colonne de type 'supplémentaire'.
-    `valeurs` = valeur_typee() de chaque ligne (None si absente)."""
+    `valeurs` = valeur_typee() de chaque ligne (None si absente).
+    `rapport` (dict, facultatif) : reçoit pour un texte {"distincts", "gardes"} = mots distincts du corpus et mots
+    retenus dans le vocabulaire (le plafond écarte les moins fréquents : l'appelant doit pouvoir le signaler)."""
     t = champ.type_champ
     base = {"slug": champ.slug, "nom": champ.nom, "type": t}
     if t in TYPES_CHOIX_UNIQUE:
@@ -133,13 +135,73 @@ def ajuster(champ, valeurs):
     elif t in TYPES_TEXTE:
         from . import ia_integration as _ia  # import tardif (pas de cycle au chargement)
         textes = ["" if _vide(v) else str(v) for v in valeurs]
-        vocabulaire, idf = _ia._construire_vocabulaire_texte(textes)
+        vocabulaire, idf = _ia._construire_vocabulaire_texte(textes, rapport=rapport)
         spec = dict(base, kind="texte", vocabulaire=vocabulaire, idf=idf)
     else:
         raise ValueError(tf("engine/encodage_champs.py:g:137:26", v1=t))
     bloc = np.vstack([_appliquer(spec, v, tolerant=True) for v in valeurs]) \
         if valeurs else np.zeros((0, largeur(spec)))
     return bloc, spec
+
+
+def nombre_ou_none(v):
+    """Valeur numérique lisible, ou None si la cellule est vide, illisible ou NaN (ce que l'encodage tolérant remplaçait par 0)."""
+    if _vide(v):
+        return None
+    try:
+        x = _en_nombre(v)
+    except (TypeError, ValueError):
+        return None
+    return None if x != x else x
+
+
+def diagnostiquer(spec, valeurs):
+    """Ce que l'encodage TOLÉRANT (entraînement, fine-tuning, jeu de test) transforme en zéros sans rien dire, pour UNE colonne.
+
+    Retourne {"vides": n, "inconnues": {modalité: nb de lignes}, "illisibles": n, "sans_mot": n} (clés à 0 / vides si rien à signaler) :
+    - vides : cellules sans valeur ;
+    - inconnues : modalité (choix) absente de la recette, donc jamais apprise ;
+    - illisibles : date/durée qui n'est pas une date/durée ;
+    - sans_mot : texte non vide dont aucun mot n'est dans le vocabulaire appris."""
+    k = spec["kind"]
+    sortie = {"vides": 0, "inconnues": {}, "illisibles": 0, "sans_mot": 0}
+    valeurs = list(valeurs)
+    if k == "bool":
+        return sortie
+    if k == "multi":
+        connues = set(spec["modalites"])
+        for v in valeurs:
+            liste = _liste_multiple(v)
+            if not liste:
+                sortie["vides"] += 1
+            for m in liste:
+                if m not in connues:
+                    sortie["inconnues"][m] = sortie["inconnues"].get(m, 0) + 1
+        return sortie
+    if k == "texte":
+        from . import ia_integration as _ia
+        vocabulaire = set(spec["vocabulaire"])
+        for v in valeurs:
+            if _vide(v):
+                sortie["vides"] += 1
+            elif not (set(_ia._tokeniser_texte(v)) & vocabulaire):
+                sortie["sans_mot"] += 1
+        return sortie
+    for v in valeurs:
+        if _vide(v):
+            sortie["vides"] += 1
+        elif k == "choix":
+            if str(v) not in spec["modalites"]:
+                sortie["inconnues"][str(v)] = sortie["inconnues"].get(str(v), 0) + 1
+        elif k == "temps":
+            try:
+                _scalaire_temporel(spec["type"], v)
+            except ValueError:
+                sortie["illisibles"] += 1
+        elif k == "num":
+            if nombre_ou_none(v) is None:
+                sortie["illisibles"] += 1
+    return sortie
 
 
 def spec_simple(champ, valeurs=None):

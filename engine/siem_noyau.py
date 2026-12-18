@@ -48,6 +48,7 @@ CONFIG_DEFAUT = {
     "ips_exemptes": [],                 # jamais bloquées
     "bris_de_glace": [],                # noms d'utilisateur jamais verrouillés automatiquement
     "ancrage_minutes": 15,
+    "actions_alertes": {},              # {nom de règle d'alerte: id de la tâche à lancer} — choisi par l'administrateur (siem_actions.py)
     "silence_collecteur_s": 180,
     "seuils": {
         "echecs_connexion": 3, "echecs_fenetre_s": 600,
@@ -188,6 +189,23 @@ def modifier_config(changements: dict, utilisateur=None, ip="", forcer_actif=Fal
     _memo_config["v"] = None
     _bloc_systeme(utilisateur, "siem_config", {"changements": propres, "ip": ip})
     return nouvelle
+
+
+def definir_action_alerte(regle: str, tache_id, utilisateur=None, ip="") -> dict:
+    """Associe (ou retire, tache_id=None) la tâche lancée à chaque alerte `regle`. Réécrit tout le dictionnaire (la fusion des réglages ne sait pas retirer une clé)
+    et inscrit le changement dans la blockchain système, comme tout réglage SIEM."""
+    cfg = config(forcer=True)
+    actions = dict(cfg.get("actions_alertes") or {})
+    if tache_id:
+        actions[regle] = int(tache_id)
+    else:
+        actions.pop(regle, None)
+    nouvelle = dict(cfg)
+    nouvelle["actions_alertes"] = actions
+    _ecrire_json_atomique(_chemin_config(), nouvelle)
+    _memo_config["v"] = None
+    _bloc_systeme(utilisateur, "siem_config", {"changements": {"actions_alertes": {regle: int(tache_id) if tache_id else None}}, "ip": ip})
+    return actions
 
 
 # ── Clés HMAC (rotation) ────────────────────────────────────────────────────
@@ -663,6 +681,12 @@ def alerter(regle: str, gravite: str, message: str, *, utilisateur=None, ip="", 
     # Incident : l'alerte est un signal. Si l'incident est en « attaque », il envoie lui-même UNE notification groupée : pas de doublon ici.
     if not _incident_signal(regle, gravite, message, ip, getattr(utilisateur, "pk", None)):
         _notifier(gravite, regle, message)
+    # Action choisie pour cette alerte par l'administrateur (facultative) : tâche lancée comme pour un formulaire ou un KPI.
+    try:
+        from . import declencheurs
+        declencheurs.declencher_depuis_alerte_siem(regle, gravite, message, ip, entreprise_id)
+    except Exception:
+        journal.exception("SIEM : action de l'alerte %s", regle)
     return True
 
 

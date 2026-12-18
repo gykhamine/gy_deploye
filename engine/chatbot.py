@@ -120,6 +120,8 @@ def repondre(message_id, config_id):
     texte, erreur = MoteurInference(entreprise=cfg.agent.entreprise).generer_texte(prompt, systeme=systeme)
     if erreur or not texte:
         logger.warning(_i18n_t("engine/chatbot.py:g:122:24"), cfg.agent_id, erreur)
+        from . import messagerie_signaux
+        messagerie_signaux.depuis_chatbot_indisponible(msg, cfg, erreur)
         return None
     rep, _err = mg.envoyer(cfg.agent, msg.conversation, texte[:5000], auto=True)
     return rep

@@ -161,6 +161,10 @@ def synchroniser_recommandations(entreprise, etat, graphe, resultat_reco):
             else:
                 RecoNotifiee.objects.create(entreprise=entreprise, cle=cle, actif=True)
         notifier_recommandations_urgentes(entreprise, [urgentes[c] for c in nouvelles])
+        from . import alertes_actions   # tâche choisie par l'administrateur, une fois par recommandation devenue urgente (jamais bloquant)
+        for c in nouvelles:
+            alertes_actions.declencher(entreprise.id, "recommandation", "recommandation_urgente", None,
+                                       {"cle": str(c), "titre": str((urgentes[c] or {}).get("titre", ""))})
         return len(nouvelles)
     except Exception:
         logger.exception(t("engine/notifications.py:g:170:26"), getattr(entreprise, "id", None))

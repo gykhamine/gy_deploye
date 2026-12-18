@@ -3,6 +3,9 @@
   const $ = id => document.getElementById(id), plan = $("bp-plan"), svg = $("bp-liens");
   let couleurs = {}, tables = [], liens = [], retraits = new Set(), centres = new Set(), choisi = null, relations = [];
   const pos = {}, lignes = {}, zone = $("bp-zone"), vue = {x: 0, y: 0, z: 1};
+  // Partage de lignes et de cellules : mêmes fils que les colonnes, sur des « nœuds » de clé "l<ligne>" ou "c<ligne>:<colonne>".
+  let mode = "colonnes", affiches = [];
+  const donnees = {}, cellulesDe = {}, ouvertes = new Set(), D = {liens: [], retraits: new Set()};   // pages de lignes par table ; cellules des lignes dépliées ; changements non validés
   async function sauverPositions(id){   // position posée à la main : conservée en base pour ce conteneur
     const conteneur = $("bp-conteneur").value;
     try {
@@ -37,7 +40,7 @@
     port.onpointerup = u => {
       port.onpointermove = null; fil.remove();
       const cible = document.elementFromPoint(u.clientX, u.clientY), rang = cible && cible.closest(".bp-rang");
-      if (rang && +rang.dataset.id !== id){ choisi = id; choisir(+rang.dataset.id); }
+      if (rang && rang.dataset.id !== String(id)){ choisi = id; choisir(mode === "colonnes" ? +rang.dataset.id : rang.dataset.id); }
     };
     port.onpointercancel = () => { port.onpointermove = null; fil.remove(); };
   }
@@ -70,6 +73,7 @@
 
   function dessiner(){
     plan.querySelectorAll(".bp-table").forEach(e => e.remove());
+    for (const k in lignes) delete lignes[k]; affiches = [];
     // Tables jamais placées : grille par défaut, sous les tables déjà placées pour ne pas les recouvrir.
     const bas = Math.max(0, ...tables.filter(t => pos[t.id]).map(t => pos[t.id].y + 320));
     let libres = 0;
@@ -87,7 +91,8 @@
       pastille.type = "button"; pastille.title = T.couleur; pastille.setAttribute("aria-label", T.couleur + " : " + t.nom);
       pastille.onclick = () => colorier("table:" + t.id, T.couleur + " : " + t.nom);
       if (teinte){ pastille.style.background = teinte; carte.style.borderColor = teinte; tete.style.background = teinte; tete.style.color = window.GYCouleur.texteSur(teinte); }
-      lignes[depart] = tete; tete.append(el("strong", "", t.nom), pastille, rel, etiquette);
+      lignes[depart] = tete; tete.append(el("strong", "", t.nom), pastille);
+      if (mode === "colonnes") tete.append(rel, etiquette);
       tete.onpointerdown = e => {
         if (e.target.closest("label, button")) return;
         const dx = e.clientX / vue.z - p.x, dy = e.clientY / vue.z - p.y; tete.setPointerCapture(e.pointerId);
@@ -96,6 +101,7 @@
         tete.onpointerup = tete.onpointercancel = () => { tete.onpointermove = null; if (p.x !== x0 || p.y !== y0) sauverPositions(t.id); };
       };
       carte.append(tete);
+      if (mode !== "colonnes"){ corpsDonnees(carte, t); plan.append(carte); return; }
       t.champs.forEach(c => {
         const rang = el("div", "bp-rang"), b = el("button", choisi === c.id ? "choisi" : "", c.nom + " (" + c.type + ")");
         b.type = "button"; b.disabled = !c.partageable; b.onclick = () => choisir(c.id);
@@ -114,16 +120,63 @@
     tracer(); statistiques();
   }
 
+  async function lire(params){
+    const r = await fetch(API + "?conteneur=" + encodeURIComponent($("bp-conteneur").value) + "&" + params), d = await r.json();
+    if (!r.ok) throw new Error(d.erreur);
+    return d;
+  }
+  async function charger(t){   // une page de lignes (recherche et page propres à chaque table)
+    const d = donnees[t.id] = donnees[t.id] || {q: "", debut: 0, total: 0, lignes: []};
+    Object.assign(d, await lire("lignes=" + t.id + "&debut=" + d.debut + "&q=" + encodeURIComponent(d.q)));
+  }
+  async function chargerCellules(id){ cellulesDe[id] = (await lire("cellules=" + id)).cellules; }
+  const chargerDonnees = () => Promise.all([...tables.map(charger), ...(mode === "cellules" ? [...ouvertes].map(chargerCellules) : [])]);
+  async function agir(fn){ try { await fn(); message(""); } catch (e) { message(e.message); } dessiner(); }
+
+  // Un nœud (ligne ou cellule) : bouton de choix, points de connexion, et « Retirer » s'il appartient déjà à un partage.
+  function noeud(carte, cle, texte, groupe, lies, clic, classe){
+    const rang = el("div", "bp-rang " + (classe || "")), b = el("button", choisi === cle ? "choisi" : "", texte + (lies ? " — " + T.lie + " " + lies : ""));
+    b.type = "button"; b.onclick = clic || (() => choisir(cle)); rang.append(b); rang.dataset.id = cle;
+    if (!clic) ["gauche", "droite"].forEach(cote => { const port = el("span", "bp-port " + cote); port.onpointerdown = e => tirer(e, cle); rang.append(port); });
+    if (groupe) affiches.push({cle, g: cle[0] + groupe});
+    if (groupe && !D.retraits.has(cle)){
+      const r = el("button", "bp-retirer", T.retirer); r.type = "button"; r.onclick = () => { D.retraits.add(cle); dessiner(); }; rang.append(r);
+    }
+    lignes[cle] = rang; carte.append(rang);
+  }
+  function corpsDonnees(carte, t){
+    const d = donnees[t.id] || {q: "", debut: 0, total: 0, lignes: []}, P = d.page || 10, cherche = el("input", "bp-recherche");
+    cherche.type = "search"; cherche.placeholder = T.recherche; cherche.value = d.q; cherche.setAttribute("aria-label", T.recherche);
+    cherche.onkeydown = e => { if (e.key === "Enter"){ d.q = cherche.value.trim(); d.debut = 0; agir(() => charger(t)); } };
+    carte.append(cherche);
+    if (!d.lignes.length) carte.append(el("p", "bp-vide", T.sans_ligne));
+    d.lignes.forEach(l => {
+      const cle = "l" + l.id;
+      if (mode === "lignes") return noeud(carte, cle, l.label, l.groupe, l.lies);
+      noeud(carte, cle, l.label, 0, 0, () => agir(async () => {
+        if (ouvertes.has(l.id)) ouvertes.delete(l.id); else { await chargerCellules(l.id); ouvertes.add(l.id); }
+      }), "bp-ligne" + (ouvertes.has(l.id) ? " ouverte" : ""));
+      if (ouvertes.has(l.id)) (cellulesDe[l.id] || []).forEach(c => noeud(carte, "c" + l.id + ":" + c.champ, c.nom + " : " + c.valeur, c.groupe, c.lies, null, "bp-cell"));
+    });
+    const pied = el("div", "bp-pied"), av = el("button", "", T.precedent), ap = el("button", "", T.suivant);
+    av.type = ap.type = "button"; av.disabled = d.debut <= 0; ap.disabled = d.debut + P >= d.total;
+    av.onclick = () => { d.debut = Math.max(0, d.debut - P); agir(() => charger(t)); };
+    ap.onclick = () => { d.debut += P; agir(() => charger(t)); };
+    pied.append(av, el("span", "", d.total ? (d.debut + 1) + "-" + Math.min(d.debut + P, d.total) + " / " + d.total : "0"), ap);
+    carte.append(pied);
+  }
+
   let points = [];
   function trait(a, b, classe, clic){
     const A = lignes[a], B = lignes[b], base = plan.getBoundingClientRect();
+    if (!A || !B) return;   // un nœud hors de la page affichée
     const ra = A.getBoundingClientRect(), rb = B.getBoundingClientRect(), droite = ra.left < rb.left;
     const x1 = ((droite ? ra.right : ra.left) - base.left) / vue.z, x2 = ((droite ? rb.left : rb.right) - base.left) / vue.z;
     const y1 = (ra.top + ra.height / 2 - base.top) / vue.z, y2 = (rb.top + rb.height / 2 - base.top) / vue.z, k = droite ? 60 : -60;
     const l = document.createElementNS("http://www.w3.org/2000/svg", "path");
     l.setAttribute("d", `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}`);
     l.setAttribute("class", classe); if (clic) l.onclick = clic; svg.append(l);
-    if (classe.startsWith("nouveau")) return;
+    if (classe.startsWith("nouveau") || typeof a === "string") return;
     // Liaison enregistrée : sa couleur, et un point au milieu pour la choisir.
     const cle = cleDe(a, b), point = document.createElementNS("http://www.w3.org/2000/svg", "circle");
     if (couleurs[cle]) l.style.stroke = point.style.fill = couleurs[cle];
@@ -137,6 +190,12 @@
     svg.setAttribute("width", Math.max(900, ...Object.values(pos).map(p => p.x + 300)));
     svg.setAttribute("height", Math.max(600, ...[...plan.querySelectorAll(".bp-table")].map(e => e.offsetTop + e.offsetHeight + 40)));
     const groupes = {};
+    if (mode !== "colonnes"){
+      affiches.forEach(n => { if (!D.retraits.has(n.cle)) (groupes[n.g] = groupes[n.g] || []).push(n.cle); });
+      Object.values(groupes).forEach(g => g.slice(1).forEach(k => trait(g[0], k, "existant")));
+      D.liens.forEach((l, i) => { if (l[0][0] === (mode === "lignes" ? "l" : "c")) trait(l[0], l[1], "nouveau", () => { D.liens.splice(i, 1); tracer(); }); });
+      return;
+    }
     tables.forEach(t => t.champs.forEach(c => { if (c.groupe && !retraits.has(c.id)) (groupes[c.groupe] = groupes[c.groupe] || []).push(c.id); }));
     Object.values(groupes).forEach(g => g.slice(1).forEach(id => trait(g[0], id, "existant")));
     tables.forEach(t => t.champs.forEach(c => {
@@ -151,7 +210,7 @@
   // Statistiques des liens ENREGISTRÉS (les fils en pointillés non validés ne comptent pas).
   function statistiques(){
     const bloc = $("bp-stats"), corps = $("bp-stats-corps");
-    bloc.hidden = !tables.length; corps.textContent = ""; if (!tables.length) return;
+    bloc.hidden = mode !== "colonnes" || !tables.length; corps.textContent = ""; if (bloc.hidden) return;
     const cols = new Map(), groupes = {};
     tables.forEach(t => t.champs.forEach(c => { cols.set(c.id, {t, c, v: new Set()}); if (c.groupe) (groupes[c.groupe] = groupes[c.groupe] || []).push(c.id); }));
     const relier = (a, b) => { cols.get(a).v.add(b); cols.get(b).v.add(a); };
@@ -199,7 +258,13 @@
   $("bp-stats-titre").textContent = T.stats;
 
   function compatible(a, b){ return a.c.id !== b.c.id && a.c.type === b.c.type && a.c.partageable && b.c.partageable; }
+  function choisirDonnee(cle){   // lignes et cellules : n'importe quel couple de nœuds distincts
+    if (choisi === null || choisi === cle) choisi = choisi === cle ? null : cle;
+    else { if (!D.liens.some(l => l.includes(choisi) && l.includes(cle))) D.liens.push([choisi, cle]); choisi = null; }
+    message(""); dessiner();
+  }
   function choisir(id){
+    if (mode !== "colonnes") return choisirDonnee(id);
     if (typeof id === "string"){ choisi = choisi === id ? null : id; return dessiner(); }
     if (typeof choisi === "string"){   // fil parti du bouton « Relation » d’une table
       const table = +choisi.slice(1); choisi = null;
@@ -267,19 +332,33 @@
     const d = await r.json();
     if (!r.ok) throw new Error(d.erreur);
     tables = d.tables; couleurs = d.couleurs || {}; for (const k in d.positions) pos[k] = {x: d.positions[k][0], y: d.positions[k][1]};
-    liens = []; relations = []; retraits.clear(); choisi = null; message(""); dessiner();
+    liens = []; relations = []; retraits.clear(); D.liens = []; D.retraits.clear(); choisi = null; message("");
+    if (mode !== "colonnes") await chargerDonnees().catch(e => message(e.message));
+    dessiner();
   }
-  $("bp-annuler").onclick = () => { relations = []; liens = []; retraits.clear(); choisi = null; message(""); dessiner(); };
+  $("bp-annuler").onclick = () => { relations = []; liens = []; retraits.clear(); D.liens = []; D.retraits.clear(); choisi = null; message(""); dessiner(); };
   $("bp-valider").onclick = async () => {
-    if (!liens.length && !relations.length && !retraits.size) return message(T.rien);
-    if (!confirm(T.confirmer)) return;
-    try { await appel({liens, relations, retraits: [...retraits]}); message(T.ok); } catch (e) { message(e.message); }
+    if (!liens.length && !relations.length && !retraits.size && !D.liens.length && !D.retraits.size) return message(T.rien);
+    if (!(await GY.confirmer(T.confirmer))) return;
+    const n = k => k.slice(1).split(":").map(Number), de = (type, k) => k[0] === type;   // clés de nœuds -> identifiants
+    const lignesP = {liens: D.liens.filter(l => de("l", l[0])).map(l => l.map(k => n(k)[0])), retraits: [...D.retraits].filter(k => de("l", k)).map(k => n(k)[0])};
+    const cellulesP = {liens: D.liens.filter(l => de("c", l[0])).map(l => l.map(n)), retraits: [...D.retraits].filter(k => de("c", k)).map(n)};
+    try { await appel({liens, relations, retraits: [...retraits], lignes: lignesP, cellules: cellulesP}); message(T.ok); } catch (e) { message(e.message); }
   };
+  // Mode : colonnes (existant), lignes ou cellules. Les changements non validés des trois modes sont envoyés ensemble.
+  const choixMode = $("bp-mode");
+  [...choixMode.options].forEach(o => { o.textContent = T["mode_" + o.value]; }); $("bp-mode-titre").textContent = T.mode;
+  function majMode(){
+    $("bp-proposer").hidden = $("bp-noms-bloc").hidden = mode !== "colonnes";
+    $("bp-aide").textContent = mode === "colonnes" ? T.aide : T["aide_" + mode];
+  }
+  choixMode.onchange = () => { mode = choixMode.value; choisi = null; majMode(); message(""); agir(async () => { if (mode !== "colonnes") await chargerDonnees(); }); };
   $("bp-conteneur").onchange = () => {   // rien n’est chargé avant le choix du conteneur
     tables = []; relations = []; liens = []; retraits.clear(); centres.clear(); choisi = null;
+    D.liens = []; D.retraits.clear(); ouvertes.clear(); for (const k in donnees) delete donnees[k]; for (const k in cellulesDe) delete cellulesDe[k];
     for (const k in pos) delete pos[k];
     Object.assign(vue, {x: 0, y: 0, z: 1}); cadrer(); message(""); dessiner();
     if ($("bp-conteneur").value) appel().catch(e => message(e.message)); else message(T.choisir);
   };
-  cadrer(); message(T.choisir);
+  majMode(); cadrer(); message(T.choisir);
 })();

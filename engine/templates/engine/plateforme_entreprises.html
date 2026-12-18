@@ -1,4 +1,5 @@
 {% extends "engine/page_simple.html" %}
+{% load static %}
 {% block classe_page %}page-employes{% endblock %}
 {% block contenu %}
 <div class="carte">
@@ -28,6 +29,7 @@
 {{ textes|json_script:"textes" }}
 {% endblock %}
 {% block script %}
+<script src="{% static 'engine/js/dialogues.js' %}"></script>
 <script>
 document.title = document.querySelector(".carte h2").textContent;
 const T = JSON.parse($("textes").textContent), URL_E = "/api/plateforme/entreprises/";
@@ -46,7 +48,7 @@ function ligne(e) {
     el("button", {type: "button", className: "petit principal", textContent: T.debloquer.replace("{jours}", prolongation), onclick: () => agir(e, {action: "debloquer"})}),
     jours, el("button", {type: "button", className: "petit", textContent: T.prolonger, onclick: () => agir(e, {action: "prolonger", jours: Number(jours.value)})}),
     limite, el("button", {type: "button", className: "petit", textContent: T.definir, onclick: () => agir(e, {action: "limite", max_connexions: Number(limite.value)})}));
-  if (e.etat !== "bloquee") actions.append(el("button", {type: "button", className: "petit danger", textContent: T.bloquer, onclick: () => confirm(T.confirmer_bloquer) && agir(e, {action: "bloquer"})}));
+  if (e.etat !== "bloquee") actions.append(el("button", {type: "button", className: "petit danger", textContent: T.bloquer, onclick: async () => { if (await GY.confirmer(T.confirmer_bloquer, {danger: true})) agir(e, {action: "bloquer"}); }}));
   return el("tr", {}, el("td", {textContent: e.nom + (e.exemptee ? " — " + T.exemptee : "")}),
     el("td", {}, el("span", {className: "badge " + e.etat, textContent: T["etat_" + e.etat]})), el("td", {textContent: e.fin}),
     el("td", {}, el("span", {className: "badge " + (plein ? "bloquee" : "agent"), textContent: `${e.utilisees} / ${e.max}`})), el("td", {}, plafonds), el("td", {}, actions));

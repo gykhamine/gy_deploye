@@ -17,7 +17,8 @@
     <select id="bp-conteneur" aria-label="{% t "engine/blueprint:choisir" %}"><option value="">{% t "engine/blueprint:choisir" %}</option>{% for c in conteneurs %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select>
     <a class="btn" href="/">{% t "engine/blueprint:gerer" %}</a>
     <div class="bp-zoom"><button type="button" id="bp-moins">−</button><button type="button" id="bp-plus">+</button></div>
-    <label class="bp-noms"><span id="bp-noms-titre"></span> <select id="bp-noms"><option value="exact"></option><option value="proche"></option><option value="mot"></option></select></label>
+    <label class="bp-noms"><span id="bp-mode-titre"></span> <select id="bp-mode"><option value="colonnes"></option><option value="lignes"></option><option value="cellules"></option></select></label>
+    <label class="bp-noms" id="bp-noms-bloc"><span id="bp-noms-titre"></span> <select id="bp-noms"><option value="exact"></option><option value="proche"></option><option value="mot"></option></select></label>
     <button type="button" id="bp-proposer"></button>
     <button type="button" id="bp-annuler"></button>
     <button type="button" id="bp-valider" class="principal"></button>
@@ -40,7 +41,8 @@
 </div>
 {% csrf_token %}
 {{ textes|json_script:"bp-textes" }}
-{% i18n_js %}<script src="{% static 'engine/js/gy_couleur.js' %}"></script>
+{% i18n_js %}<script src="{% static 'engine/js/dialogues.js' %}"></script>
+<script src="{% static 'engine/js/gy_couleur.js' %}"></script>
 <script src="{% static 'engine/js/selecteur_couleur.js' %}"></script>
 <script src="{% static 'engine/js/blueprint.js' %}" data-api="{% url 'engine:api_blueprint' %}" data-couleur="{% url 'engine:api_couleur_noeud' %}"></script>
 <script src="{% static 'engine/js/sidebar_toggle.js' %}"></script>

@@ -49,6 +49,7 @@ def signaler(depot, raison: str, montant_recu=None) -> None:
     """Met `depot` (DepotPaiement) en attente de décision ; rappeler pour le même dépôt met simplement l'entrée à jour."""
     eid = depot.membre.entreprise_id
     table = dict(cache.get(_cle(eid), {}))
+    nouveau = str(depot.pk) not in table or table[str(depot.pk)].get("raison") != raison   # une relance identique ne relance pas la tâche
     recu = None
     try:
         if montant_recu is not None and math.isfinite(saisie(montant_recu)):
@@ -61,6 +62,9 @@ def signaler(depot, raison: str, montant_recu=None) -> None:
         "raison": raison, "statut_depot": depot.statut, "signale_le": datetime.now().isoformat(),
     }
     cache.set(_cle(eid), table, timeout=None)
+    if nouveau:
+        from . import alertes_actions   # tâche choisie par l'administrateur pour cette raison (jamais bloquant)
+        alertes_actions.declencher(eid, "depots", raison, None, {"depot_id": depot.pk, "reference": depot.reference, "montant_demande": depot.montant, "montant_recu": recu})
 
 
 def lister(entreprise_id) -> list:

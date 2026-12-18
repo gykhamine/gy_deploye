@@ -502,6 +502,9 @@ class TableDynamique(models.Model):
         verbose_name=tl("engine/models/_part_001.py:408:23"),
         help_text=td("engine/models/_part_001.py:g:435:19"),
     )
+    # Tâche lancée à CHAQUE enregistrement de ce formulaire (côté client comme côté agent). Facultatif ; seul l'administrateur la choisit
+    # (engine/views_formulaire_tache.py) ; la tâche elle-même se configure dans la page Tâches. Lancement : declencheurs.declencher_depuis_formulaire.
+    tache_declenchee = models.ForeignKey("TachePlanifiee", null=True, blank=True, on_delete=models.SET_NULL, related_name="tables_declencheuses")
     masquer_formulaire_client = models.BooleanField(
         default=False,
         verbose_name=tl("engine/models/_part_001.py:415:23"),
@@ -530,6 +533,9 @@ class TableDynamique(models.Model):
         verbose_name=tl("engine/models/_part_001.py:436:23"),
         help_text=td("engine/models/_part_001.py:g:463:19"),
     )
+    # Case à cocher d'un membre de groupe (vue Données) : décochée, SES lignes sont ignorées par toutes les lectures du groupe
+    # (analyses, statistiques, calculs, IA, exports) ; rien n'est supprimé. Sans effet pour une table hors groupe.
+    actif_dans_groupe = models.BooleanField(default=True)
     cree_le = models.DateTimeField(auto_now_add=True)
 
     @property
@@ -605,7 +611,7 @@ class TableDynamique(models.Model):
             return self.enregistrements.order_by("cree_le", "id")
         from ._part_002 import Enregistrement  # import local (réf. avant sa définition)
         return Enregistrement.objects.filter(
-            table__groupe_id=self.groupe_id, table__denaturee=False
+            table__groupe_id=self.groupe_id, table__denaturee=False, table__actif_dans_groupe=True
         ).order_by("table__partie_index", "table_id", "cree_le", "id")   # départage total : même ordre que les fichiers Parquet (parquet_store)
 
     @property

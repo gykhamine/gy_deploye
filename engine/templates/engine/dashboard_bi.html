@@ -8,6 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% tf "engine/templates/engine/dashboard_bi.html:9:8" v1=table.nom %}</title>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
+<script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script>
 </head>
 <body class="page-dashboard_bi{% if lecture_seule %} lecture-seule-partage{% endif %}">
 
@@ -177,6 +178,7 @@
         <span style="font-size:11px;color:var(--muted)">{% t "engine/templates/engine/dashboard_bi.html:157:57" %}</span>
       </label>
     </div>
+    <div class="champ" id="mk-taches-bloc" hidden></div>
     <div class="modal-actions">
       <button id="mk-annuler">{% t "engine/templates/engine/dashboard_bi.html:161:31" %}</button>
       <button class="principal" id="mk-valider">{% t "engine/templates/engine/dashboard_bi.html:162:49" %}</button>
@@ -345,7 +347,7 @@
     </div>
     <div class="champ">
       <label>{% t "engine/templates/engine/dashboard_bi.html:326:14" %} <code>{% t "engine/templates/engine/dashboard_bi.html:326:47" %}</code> {% t "engine/templates/engine/dashboard_bi.html:326:93" %}</label>
-      <textarea id="ng-code" rows="10" style="width:100%;font-family:monospace;font-size:12px;background:var(--fond-noir,#000);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px" placeholder="def dessiner(dataframe, colonnes):
+      <textarea id="ng-code" data-coloration="python" rows="10" style="width:100%;font-family:monospace;font-size:12px;background:var(--fond-noir,#000);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px" placeholder="def dessiner(dataframe, colonnes):
     import matplotlib
     matplotlib.use(&quot;Agg&quot;)
     import matplotlib.pyplot as plt
@@ -1784,6 +1786,41 @@ function ouvrirModalKPI(kpi){
   if(kpi) document.getElementById("mk-formule").value = kpi.formule.id;
   document.getElementById("mk-visible-client").checked = kpi ? !!kpi.visible_client : false;
   document.getElementById("modal-kpi").classList.add("ouvert");
+  _chargerTachesKPI(kpi);
+}
+// Tâches lancées par le KPI (en alerte / à l'objectif) : facultatif, administrateur et agents (403 pour le client : le bloc reste caché), KPI déjà créé.
+// GET direct (pas api()) : pour un non-administrateur l'API répond 403, le bloc reste simplement caché, sans message d'erreur.
+async function _chargerTachesKPI(kpi){
+  const bloc = document.getElementById("mk-taches-bloc");
+  bloc.hidden = true; bloc.textContent = "";
+  if(!kpi) return;
+  const url = `/api/kpis/${kpi.id}/taches-declenchees/`;
+  try{
+    const r = await fetch(url, {credentials:"same-origin"});
+    if(!r.ok || KPI_EN_EDITION !== kpi.id) return;
+    const d = await r.json();
+    const aide = document.createElement("div");
+    aide.className = "aide"; aide.textContent = d.textes.kpi_aide;
+    bloc.appendChild(aide);
+    [["alerte", d.textes.kpi_libelle_alerte], ["objectif", d.textes.kpi_libelle_objectif]].forEach(([evenement, libelle]) => {
+      const etiquette = document.createElement("label");
+      etiquette.textContent = libelle;
+      const choix = document.createElement("select");
+      [{id:"", nom:d.textes.aucune}].concat(d.taches).forEach(x => {
+        const o = document.createElement("option");
+        o.value = x.id; o.textContent = x.nom; o.selected = String(x.id) === String(d[evenement] || "");
+        choix.appendChild(o);
+      });
+      choix.onchange = async () => {
+        try{
+          const res = await api(url, {method:"POST", body:JSON.stringify({[evenement]: choix.value ? Number(choix.value) : null})});
+          toast(res.message);
+        }catch(e){}
+      };
+      bloc.appendChild(etiquette); bloc.appendChild(choix);
+    });
+    bloc.hidden = false;
+  }catch(e){ /* réseau : bloc caché */ }
 }
 function fermerModalKPI(){
   document.getElementById("modal-kpi").classList.remove("ouvert");
@@ -1999,5 +2036,6 @@ visZoneEl.addEventListener("dblclick", (ev) => {
 </div><!-- #principal -->
 </div><!-- #app -->
 <script src="{% static 'engine/js/selecteur_table_page.js' %}" defer></script>
+<script src="{% static 'engine/js/alertes_taches.js' %}" data-source="tables" data-table-id="{{ table.id }}" defer></script>
 </body>
 </html>

@@ -316,7 +316,7 @@
     racine.appendChild(section(titreSante, contenuSante, true));
   }
 
-  function dessiner(etat, alertes, risques, evenements, sante, fantome) {
+  function dessiner(etat, alertes, risques, evenements, sante, fantome, actions) {
     bandeaux.textContent = "";
     if (etat.lockdown) bandeau(tj("engine/static/engine/js/siem.js:167:36"), true);
     if (etat.mode === "observation") bandeau(tj("engine/static/engine/js/siem.js:168:50", { v1: etat.jours_observation, v2: etat.observation_requise_jours }));
@@ -411,6 +411,26 @@
         a.message || (a.actions ? ((a.simulee ? tj("engine/static/engine/js/siem.js:235:53") : "") + a.actions.join(", ")) : ""), a.ip || "", "#" + a.bloc];
     }))], !!a24.critique || rechActive, alertes.length));
 
+    // ── Action par alerte : la tâche lancée à chaque émission de l'alerte (facultatif) ──
+    if (actions && actions.regles) {
+      var nbActions = actions.regles.filter(function (r) { return r.tache_id; }).length;
+      racine.appendChild(section(actions.textes.siem_titre, [el("p", { texte: actions.textes.siem_aide }),
+        tableau([actions.textes.siem_regle, actions.textes.siem_action], actions.regles.map(function (r) {
+          var choix = el("select");
+          [{ id: "", nom: actions.textes.aucune }].concat(actions.taches).forEach(function (x) {
+            var o = el("option", { value: String(x.id), texte: x.nom });
+            if (String(x.id) === String(r.tache_id || "")) o.selected = true;
+            choix.appendChild(o);
+          });
+          choix.addEventListener("change", function () {
+            api("/api/siem/actions", { regle: r.regle, tache_id: choix.value ? Number(choix.value) : null })
+              .then(function (res) { r.tache_id = choix.value ? Number(choix.value) : null; return alerter(res.message); })
+              .catch(function (e) { return alerter(e.message); });
+          });
+          return [r.regle, choix];
+        }))], false, nbActions));
+    }
+
     // ── Scores de risque (ouvert s'il y a quelque chose à déverrouiller) ──
     var lignesRisque = risques.comptes.map(function (c) {
       return [tj("engine/static/engine/js/siem.js:240:19"), c.nom, c.score, c.verrouille ? tj("engine/static/engine/js/siem.js:240:70") : "", c.verrouille ? bouton(tj("engine/static/engine/js/siem.js:240:119"), function () { agir("/api/siem/deverrouiller", { type: "compte", cle: c.cle }); }, "petit") : ""];
@@ -467,9 +487,9 @@
   function charger() {
     var rq = chaineRecherche(), suite = rq ? "&" + rq : "";
     Promise.all([api("/api/siem/etat" + (avecMasques ? "?avec_masques=1" : "")), api("/api/siem/alertes?limite=100" + suite), api("/api/siem/risques"),
-      api("/api/siem/evenements?limite=100" + suite), api("/api/siem/sante").catch(function () { return null; }), api("/api/siem/fantome").catch(function () { return null; })])
+      api("/api/siem/evenements?limite=100" + suite), api("/api/siem/sante").catch(function () { return null; }), api("/api/siem/fantome").catch(function () { return null; }), api("/api/siem/actions").catch(function () { return null; })])
       .then(function (r) {
-        dessiner(r[0], r[1].evenements, r[2], r[3].evenements, r[4], r[5]);
+        dessiner(r[0], r[1].evenements, r[2], r[3].evenements, r[4], r[5], r[6]);
         remplirTypes((r[1].types || []).concat(r[3].types || []).filter(function (t, i, a) { return a.indexOf(t) === i; }));
         resumeRecherche((r[1].nb || 0) + (r[3].nb || 0), (r[1].nb_masques || 0) + (r[3].nb_masques || 0));
         appliquerRecherche();

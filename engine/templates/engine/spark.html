@@ -1,0 +1,44 @@
+{% load static %}<!DOCTYPE html>
+{% load i18n_extras %}
+<html lang="{{ langue_html|default:'fr' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% t "engine/templates/engine/spark.html:titre" %} — {{ noeud }}</title>
+<link rel="stylesheet" href="{% static 'engine/css/app.css' %}"><link rel="stylesheet" href="{% url 'engine:marque_css' %}"><script src="{% static 'engine/js/marque.js' %}" defer></script><script src="{% static 'engine/js/gestes_tactiles.js' %}" defer></script>
+<script src="{% static 'engine/js/dialogues.js' %}"></script>
+</head>
+<body class="page-spark">
+<div class="header">{% include "engine/_marque_entete.html" %}</div>
+<div class="sp-app">
+  <aside class="sp-side" data-colonne-laterale data-libelle="{% t 'engine/templates/engine/spark.html:colonne_bascule' %}" aria-label="Spark">
+    <div class="side-bloc">
+      <h2 class="side-titre"><span>{% t "engine/templates/engine/spark.html:titre" %}</span></h2>
+      <div class="sp-nav" id="sp-nav"></div>
+    </div>
+    <div class="side-bloc">
+      <div class="sp-resume" id="sp-resume"></div>
+    </div>
+  </aside>
+  <main class="sp-main">
+    <header class="ia-hero">
+      <div class="hero-tete">
+        <div class="hero-chiffre" id="hero-chiffre" aria-live="polite"><b>–</b><span>%</span></div>
+        <div class="hero-texte">
+          <div id="hero-badge"></div>
+          <h2>{% t "engine/templates/engine/spark.html:titre" %} <small>— {% tf "engine/templates/engine/spark.html:noeud" v1=noeud %}</small></h2>
+          <p>{% t "engine/templates/engine/spark.html:intro" %}</p>
+        </div>
+      </div>
+      <div id="bandeaux"></div>
+      <div class="barre-actions" id="hero-actions"></div>
+      <div class="sp-chiffres" id="hero-chiffres"></div>
+    </header>
+    <div id="app">{% t "engine/templates/engine/spark.html:chargement" %}</div>
+  </main>
+</div>
+{% i18n_js %}
+<script src="{% static 'engine/js/colonne_toggle.js' %}" defer></script>
+<script src="{% static 'engine/js/spark.js' %}"></script>
+</body>
+</html>

@@ -593,7 +593,7 @@ async function _rafraichirTablesUnique(){
     const div = document.createElement("div");
     div.className = "item-table" + ((modeVue==="table"||modeVue==="dashboard"||modeVue==="documents") && tableActive===t.slug ? " actif" : "");
     const icone = t.est_table_membres ? '🪪 ' : (t.groupe_id ? '🔗 ' : (t.connexion_externe_origine_id ? '🔌 ' : (t.provient_fichier ? '📄 ' : '')));
-    const partie = t.groupe_id ? ` · ${escapeHtml(t.groupe_nom)}${t.partie_total ? " " + t.partie_index + "/" + t.partie_total : ""}` : "";
+    const partie = t.groupe_id ? ` · ${escapeHtml(t.groupe_nom)}` : "";
     const detail = tj("engine/static/engine/js/index_1.js:527:67", {v1: t.nombre_lignes, v2: (t.champs||[]).length, v3: partie});
     div.innerHTML = `${icone}${escapeHtml(t.nom)} <span class="n">${detail}</span>`;
     if(window.GYApparence){ window.GYApparence.appliquerTable(div, t.slug); div.prepend(window.GYApparence.boutonTable(t.slug, div)); }   // Aa : fond + texte de l'entrée (apparence_tables.js)
@@ -1143,6 +1143,7 @@ function rendreActionsTable(table, slug){
         <div class="pill"><div class="knob"></div></div>
         <span>${tj("engine/static/engine/js/index_1.js:829:16")}</span>
       </label>
+      <span id="form-tache-bloc" hidden></span>
       <span id="badge-table-denaturee" style="font-size:11px;color:var(--texte-orange,#e0a030);padding:4px 8px;border:1px solid var(--border,#2a2a2a);border-radius:6px;display:${table.denaturee ? "inline" : "none"}" title="${tj("engine/static/engine/js/index_1.js:a:900:189")}">${tj("engine/static/engine/js/index_1.js:831:470")}</span>
       <button id="btn-exporter-table" style="font-size:12px;padding:4px 8px" title="${tj("engine/static/engine/js/index_1.js:832:86")}">${tj("engine/static/engine/js/index_1.js:917:137")}</button>
       <button id="btn-exporter-table-pdf" style="font-size:12px;padding:4px 8px" title="${tj("engine/static/engine/js/index_1.js:833:90")}">${tj("engine/static/engine/js/index_1.js:918:141")}</button>
@@ -1215,6 +1216,38 @@ function rendreActionsTable(table, slug){
       rafraichirTables();
     }catch(e){}
   };
+  // Tâche déclenchée à chaque enregistrement de ce formulaire (client ou agent) : facultatif, administrateur et agents (403 pour le client : le bloc reste caché).
+  // GET direct (pas api()) : pour un non-administrateur l'API répond 403, le bloc reste simplement caché, sans message d'erreur.
+  (async () => {
+    const bloc = document.querySelector("#form-tache-bloc");
+    if(!bloc) return;
+    const url = `/api/tables/${table.id}/tache-declenchee/`;
+    try{
+      const r = await fetch(url, {credentials:"same-origin"});
+      if(!r.ok) return;
+      const d = await r.json();
+      const etiquette = document.createElement("label");
+      etiquette.style.cssText = "font-size:12px;display:inline-flex;gap:6px;align-items:center";
+      etiquette.title = d.textes.aide;
+      etiquette.appendChild(document.createTextNode(d.textes.libelle));
+      const choix = document.createElement("select");
+      [{id:"", nom:d.textes.aucune}].concat(d.taches).forEach(x => {
+        const o = document.createElement("option");
+        o.value = x.id; o.textContent = x.nom; o.selected = String(x.id) === String(d.actuelle || "");
+        choix.appendChild(o);
+      });
+      choix.onchange = async () => {
+        try{
+          const res = await api(url, {method:"POST", body:JSON.stringify({tache_id: choix.value ? Number(choix.value) : null})});
+          table.tache_declenchee_id = res.actuelle;
+          notifierSucces(res.message);
+        }catch(e){}
+      };
+      etiquette.appendChild(choix);
+      bloc.appendChild(etiquette);
+      bloc.hidden = false;
+    }catch(e){ /* réseau : bloc caché */ }
+  })();
   // Statut "dénaturée" : plus aucun toggle manuel (voir TableDynamique.
   // recalculer_denaturee côté backend) — calculé automatiquement à chaque
   // création/suppression de fusion, affiché en lecture seule ci-dessus.
@@ -1763,7 +1796,11 @@ async function afficherTable(slug, page){
   const _partiesGroupe = table.groupe_id ? tables.filter(t => t.groupe_id === table.groupe_id).sort((a, b) => (a.partie_index || 0) - (b.partie_index || 0)) : [];
   if(table.groupe_id){
     const _fin = _partiesGroupe[_partiesGroupe.length - 1];
-    html += `<div class="carte"><div class="corps-carte" style="font-size:12px;color:var(--muted)">${escapeHtml(tj("engine/static/engine/js/index_1.js:groupe_table_ouverte", {v1: table.groupe_nom || "", v2: _partiesGroupe.length, v3: _partiesGroupe.reduce((n, t) => n + (t.nombre_lignes || 0), 0), v4: _fin ? " (" + _fin.nom + ")" : ""}))}</div></div>`;
+    html += `<div class="carte"><div class="corps-carte" style="font-size:12px;color:var(--muted)">${escapeHtml(tj("engine/static/engine/js/index_1.js:groupe_table_ouverte", {v1: table.groupe_nom || "", v2: _partiesGroupe.length, v3: _partiesGroupe.reduce((n, t) => n + (t.nombre_lignes || 0), 0), v4: _fin ? " (" + _fin.nom + ")" : ""}))}
+      <div id="groupe-actifs" style="margin-top:8px;display:flex;flex-direction:column;gap:4px">
+        <span>${escapeHtml(tj("engine/static/engine/js/index_1.js:js:groupe_actifs_titre"))}</span>
+        ${_partiesGroupe.map(t => `<label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" data-actif-table="${t.id}"${t.actif_groupe === false ? "" : " checked"}> ${escapeHtml(t.nom)} <span style="color:var(--muted)">(${t.nombre_lignes || 0})</span></label>`).join("")}
+      </div></div></div>`;
   }
   if(table.peut_ajouter_lignes === false && !table.groupe_id){
     html += `<div class="carte"><div class="corps-carte" style="font-size:12px;color:var(--muted)">${tj("engine/static/engine/js/index_1.js:1068:101")} ${escapeHtml(table.groupe_nom || "")} ${tj("engine/static/engine/js/index_1.js:1068:185")}${_derniereGroupe ? ` <a href="#" id="lien-derniere-groupe" class="btn petit">${tj("engine/static/engine/js/index_1.js:1068:336")}${escapeHtml(_derniereGroupe.nom)})</a>` : ""}</div></div>`;
@@ -2107,6 +2144,17 @@ async function afficherTable(slug, page){
     };
   }
 
+  // Cases à cocher des membres du groupe : décochée = ses lignes sont ignorées par toutes les analyses du groupe.
+  document.querySelectorAll("#groupe-actifs input[data-actif-table]").forEach(cb => {
+    cb.onchange = async () => {
+      cb.disabled = true;
+      try {
+        await api("/api/tables/" + cb.dataset.actifTable + "/actif-groupe/", {method: "POST", body: JSON.stringify({actif: cb.checked})});
+        await rafraichirTables();
+        afficherTable(table.slug);
+      } catch(e){ cb.checked = !cb.checked; cb.disabled = false; /* message déjà affiché par api() */ }
+    };
+  });
   const _lienDerniere = document.getElementById("lien-derniere-groupe");
   if(_lienDerniere) _lienDerniere.onclick = (ev) => { ev.preventDefault(); tableActive = _derniereGroupe.slug; afficherTableauBord(_derniereGroupe.slug); rafraichirTables(); };
   // Même rendu que le formulaire client : image de garde, couleurs, polices… choisis dans l'éditeur visuel (formulaire_theme.js).
@@ -3494,7 +3542,7 @@ function _cartePhaseScript(d){
     </div>
     <div class="fichier-script">
       ${_toolbarScript(true)}
-      <div class="CodeMirror-editeur"><textarea class="texte-script-manuel cm-src-edition editeur-script-brut" rows="12" spellcheck="false">${escapeHtml(d.script_genere || "")}</textarea></div>
+      <div class="CodeMirror-editeur"><textarea data-coloration="python" class="texte-script-manuel cm-src-edition editeur-script-brut" rows="12" spellcheck="false">${escapeHtml(d.script_genere || "")}</textarea></div>
       <div class="pied-fichier" style="display:flex;gap:6px">
         <button class="btn-generer-ia-carte" style="flex:0 0 auto;padding:5px 12px;background:transparent;border:1px solid var(--border);border-radius:5px;cursor:pointer;font-size:12px;color:var(--muted)">${tj("engine/static/engine/js/index_1.js:2642:207")}</button>
         <button class="principal btn-lancer" style="flex:1">${tj("engine/static/engine/js/index_1.js:2643:62")}</button>
@@ -3507,7 +3555,7 @@ function _cartePhaseScript(d){
     </div>
     <div class="fichier-script">
       ${_toolbarScript(false)}
-      <div class="cm-lecture-seule CodeMirror-lecture"><textarea class="cm-src-lecture-seule editeur-script-brut" readonly>${escapeHtml(d.script_genere || "")}</textarea></div>
+      <div class="cm-lecture-seule CodeMirror-lecture"><textarea data-coloration="python" class="cm-src-lecture-seule editeur-script-brut" readonly>${escapeHtml(d.script_genere || "")}</textarea></div>
       <div class="pied-fichier" style="display:flex;gap:6px">
         <button class="btn-import-regen-analyse" title="${tj("engine/static/engine/js/index_1.js:2655:58")}" style="font-size:11px;padding:4px 10px;background:transparent;border:1px solid var(--border);border-radius:5px;cursor:pointer;color:var(--muted)">${tj("engine/static/engine/js/index_1.js:2655:236")}</button>
         <button class="principal btn-lancer" style="flex:1">${tj("engine/static/engine/js/index_1.js:2656:62")}</button>
@@ -5319,7 +5367,7 @@ function _construireCarteDocument(doc, tableId){
       </span>
     </div>
     <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:0 0 6px 6px">
-      <textarea class="texte-script-document editeur-script-brut" spellcheck="false">${escapeHtml(doc.script_genere||"")}</textarea>
+      <textarea data-coloration="python" class="texte-script-document editeur-script-brut" spellcheck="false">${escapeHtml(doc.script_genere||"")}</textarea>
     </div>
   </div>`;
 
@@ -5605,7 +5653,7 @@ function construireCarteAnalyse(a){
         </span>
       </div>
       <div class="CodeMirror-editeur">
-        <textarea class="texte-script-manuel editeur-script-brut" spellcheck="false">${escapeHtml(a.code || "")}</textarea>
+        <textarea data-coloration="python" class="texte-script-manuel editeur-script-brut" spellcheck="false">${escapeHtml(a.code || "")}</textarea>
       </div>
       <div style="display:flex;gap:8px;margin-top:6px;align-items:center">
         <button class="principal btn-enregistrer-script" style="flex:1">${tj("engine/static/engine/js/index_1.js:4720:74")}</button>
@@ -7100,7 +7148,7 @@ function ligneStructureChamp(champ){
       <div class="champ-formule-assistant" style="display:flex;flex-direction:column;gap:6px">
         <div class="champ-formule-etapes" style="display:flex;flex-direction:column;gap:6px"></div>
         <button type="button" class="champ-formule-ajouter-etape" style="align-self:flex-start;padding:4px 10px;font-size:12px">${tj("engine/static/engine/js/index_1.js:6200:130")}</button>
-        <pre class="champ-formule-apercu" style="margin:0;font-family:monospace;font-size:11px;color:var(--muted);white-space:pre-wrap;background:var(--fond-tres-sombre,#0a0a0a);padding:6px;border-radius:4px;max-height:140px;overflow:auto"></pre>
+        <pre class="champ-formule-apercu" data-coloration="python" style="margin:0;font-family:monospace;font-size:11px;color:var(--muted);white-space:pre-wrap;background:var(--fond-tres-sombre,#0a0a0a);padding:6px;border-radius:4px;max-height:140px;overflow:auto"></pre>
       </div>
       <textarea class="champ-formule-expression" rows="4" style="display:none;font-family:monospace;font-size:12px" placeholder="def formule(ligne):
     return ligne.get('prix', 0) * ligne.get('quantite', 0)">${escapeHtml(champ.formule_expression || "")}</textarea>
@@ -7412,6 +7460,7 @@ async function chargerProfil(){
     if(avatarEl && !p.photo_profil) avatarEl.textContent = avatarTxt;
     // Chaque bouton réservé suit SON droit de délégation (p.droits : liste des droits effectifs ; l'administrateur les a tous).
     const droits = new Set(p.droits || []);
+    if(p.spark_autorise !== false && (p.est_super_admin || (p.role_code === "agent" && droits.has("spark")))) document.getElementById("btn-spark").style.display = "block";   // calcul distribué (Spark) : le super-administrateur, ou un agent à qui le droit « spark » est confié
     if(droits.has("employes")) document.getElementById("btn-employes").style.display = "block";
     if(droits.has("decisions")) document.getElementById("btn-recommandations").style.display = "block";
     if(droits.has("usabilite")) document.getElementById("btn-usabilite").style.display = "block";
@@ -7453,6 +7502,7 @@ document.getElementById("btn-notifications").onclick = () => { window.location.h
 document.getElementById("btn-messagerie").onclick = () => { window.location.href = "/messagerie/"; };
 document.getElementById("btn-agenda").onclick = () => { window.location.href = "/agenda/"; };
 document.getElementById("btn-flux-media").onclick = () => { window.location.href = "/flux/"; };
+document.getElementById("btn-spark").onclick = () => { window.location.href = "/spark/"; };
 document.getElementById("btn-publicites").onclick = () => { window.location.href = "/publicites/"; };
 document.getElementById("btn-chatbot").onclick = () => { window.location.href = "/chatbot/"; };
 document.getElementById("btn-usabilite").onclick = () => { window.location.href = "/usabilite/"; };

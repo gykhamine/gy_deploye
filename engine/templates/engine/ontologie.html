@@ -50,6 +50,7 @@
 .explo-cn{font-size:10px;background:color-mix(in srgb,var(--voile-clair,#ffffff) 10%,transparent);border-radius:3px;padding:1px 4px;cursor:pointer}
 </style>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
+<script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script>
 </head>
 <body class="page-ontologie{% if lecture_seule %} lecture-seule{% endif %}">
 
@@ -171,6 +172,18 @@
       </div>
     </div>
   </div>
+{# Bandeau « en cours de construction » : la page affiche déjà ce que le constructeur a publié (état partiel) ; il se met à jour par sondage. #}
+<div id="onto-partiel" role="status" aria-live="polite" style="display:none;flex:none;padding:8px 14px;background:var(--panel,#1b2130);color:var(--text,#e8ecf4);border-bottom:1px solid var(--border,#2f3a52);font-size:13px;line-height:1.45">
+  <div style="display:flex;align-items:center;gap:8px">
+    <strong id="onto-partiel-titre" style="flex:1;min-width:0"></strong>
+    <button type="button" id="onto-partiel-reduire" style="padding:1px 8px;flex:none" aria-expanded="true"></button>
+  </div>
+  <div id="onto-partiel-corps">
+    <p id="onto-partiel-texte" style="margin:6px 0 4px"></p>
+    <div id="onto-partiel-temps" style="font-size:11px;color:var(--muted,#8b95aa)"></div>
+    <div style="text-align:right;margin-top:8px"><button type="button" id="onto-partiel-actualiser" style="display:none"></button></div>
+  </div>
+</div>
   <div id="panneau-explorer">
     <h2>{% t "engine/templates/engine/ontologie.html:164:9" %}</h2>
 
@@ -384,7 +397,7 @@
     <label>{% t "engine/templates/engine/ontologie.html:375:12" %}</label>
     <input type="text" id="couche-nom" placeholder="{% t 'engine/templates/engine/ontologie.html:376:53' %}">
     <label>{% t "engine/templates/engine/ontologie.html:377:12" %}</label>
-    <textarea id="couche-code" placeholder="def etendre(graphe):
+    <textarea id="couche-code" data-coloration="python" placeholder="def etendre(graphe):
     return graphe"></textarea>
     <div id="couche-import">
       <label>{% t "engine/templates/engine/ontologie.html:381:14" %}</label>
@@ -512,18 +525,6 @@
     <h3 id="onto-pp-titre" style="margin:0 0 10px;font-size:17px">{% t "engine/templates/engine/ontologie.html:pas_prete_titre" %}</h3>
     <p style="margin:0 0 16px;line-height:1.5;font-size:14px">{% t "engine/templates/engine/ontologie.html:pas_prete_texte" %}</p>
     <div style="text-align:right"><button type="button" id="onto-pp-ok">{% t "engine/templates/engine/ontologie.html:pas_prete_ok" %}</button></div>
-  </div>
-</div>
-{# Bandeau « en cours de construction » : la page affiche déjà ce que le constructeur a publié (état partiel) ; il se met à jour par sondage. #}
-<div id="onto-partiel" role="status" aria-live="polite" style="display:none;position:fixed;left:16px;bottom:16px;z-index:99000;max-width:min(440px,calc(100vw - 32px));padding:12px 14px;border-radius:10px;background:var(--panel,#1b2130);color:var(--text,#e8ecf4);border:1px solid var(--border,#2f3a52);box-shadow:0 8px 28px rgba(0,0,0,.45);font-size:13px;line-height:1.45">
-  <div style="display:flex;align-items:center;gap:8px">
-    <strong id="onto-partiel-titre" style="flex:1;min-width:0"></strong>
-    <button type="button" id="onto-partiel-reduire" style="padding:1px 8px;flex:none" aria-expanded="true"></button>
-  </div>
-  <div id="onto-partiel-corps">
-    <p id="onto-partiel-texte" style="margin:6px 0 4px"></p>
-    <div id="onto-partiel-temps" style="font-size:11px;color:var(--muted,#8b95aa)"></div>
-    <div style="text-align:right;margin-top:8px"><button type="button" id="onto-partiel-actualiser" style="display:none"></button></div>
   </div>
 </div>
 <script>

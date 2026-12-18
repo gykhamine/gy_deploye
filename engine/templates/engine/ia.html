@@ -8,6 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% t "engine/templates/engine/ia.html:8:8" %}</title>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
+<script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script>
 <script src="{% static 'engine/js/transfo_formule.js' %}"></script>
 <script src="{% static 'engine/js/colonne_toggle.js' %}" defer></script>
 </head>
@@ -35,12 +36,6 @@
         <div class="champ">
           <label for="nm-nom">{% t "engine/templates/engine/ia.html:31:16" %}</label>
           <input type="text" id="nm-nom" placeholder="{% t 'engine/templates/engine/ia.html:32:53' %}">
-        </div>
-        <div class="champ">
-          <label for="nm-type">{% t "engine/templates/engine/ia.html:35:16" %}</label>
-          <select id="nm-type"></select>
-          {% if peut_ajouter_algo %}<button class="petit" id="btn-ajouter-algo" type="button" style="margin-top:8px">{% t "engine/templates/engine/ia.html:algo:bouton" %}</button>{% endif %}
-          <div id="aide-contraintes" class="indice"></div>
         </div>
       </div>
       <div class="champ" style="margin-top:14px">
@@ -70,6 +65,14 @@
         <label>{% t "engine/templates/engine/ia.html:52:14" %}</label>
         <div class="colonnes-picker" id="nm-cible"></div>
         <p class="indice" id="aide-cible" style="font-size:12px;color:var(--muted);margin-top:5px"></p>
+      </div>
+      <!-- Le modèle se choisit en dernier : seuls ceux qui conviennent aux entrées et à la sortie cochées sont proposés (majModelesSelonChoix). -->
+      <div class="champ" id="bloc-modele" style="margin-top:14px">
+          <label for="nm-type">{% t "engine/templates/engine/ia.html:35:16" %}</label>
+          <select id="nm-type"></select>
+          {% if peut_ajouter_algo %}<button class="petit" id="btn-ajouter-algo" type="button" style="margin-top:8px">{% t "engine/templates/engine/ia.html:algo:bouton" %}</button>{% endif %}
+          <div id="aide-modele" class="indice" style="font-size:12px;color:var(--muted);margin-top:5px"></div>
+          <div id="aide-contraintes" class="indice"></div>
       </div>
     </div>
     {% include "engine/_retour_table.html" with auto=1 %}
@@ -126,7 +129,7 @@
     </div>
     <div class="champ" style="margin-top:14px">
       <label for="algo-code">{% t "engine/templates/engine/ia.html:algo:code" %}</label>
-      <textarea id="algo-code" rows="14" spellcheck="false" style="font-family:monospace;font-size:12.5px"></textarea>
+      <textarea id="algo-code" data-coloration="python" rows="14" spellcheck="false" style="font-family:monospace;font-size:12.5px"></textarea>
       <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
         <button class="petit" id="btn-algo-copier" type="button">{% t "engine/templates/engine/ia.html:108:66" %}</button>
         <button class="petit" id="btn-algo-importer" type="button">{% t "engine/templates/engine/ia.html:109:68" %}</button>
@@ -350,11 +353,10 @@ function renderParametres(){
     grid.appendChild(v);
   }
   document.getElementById("aide-contraintes").textContent =
-    (t.contraintes && t.contraintes.length) ? "Contraintes : " + t.contraintes.join(" · ") : "";
+    (t.contraintes && t.contraintes.length) ? tj("engine/templates/engine/ia.html:js:contraintes_titre") + t.contraintes.join(" · ") : "";
   // Sans colonne cible (groupes) : seules les colonnes d'entrée sont demandées, et toute cible déjà cochée est abandonnée.
-  document.getElementById("bloc-cible").style.display = (t.supervise && !t.sans_cible) ? "" : "none";
-  document.getElementById("bloc-entree").style.display = t.supervise ? "" : "none";
-  if(t.sans_cible) COLONNES_SORTIE_SELECTIONNEES.clear();
+  document.getElementById("bloc-cible").style.display = "";    // entrées et sortie se choisissent d'abord : toujours visibles
+  document.getElementById("bloc-entree").style.display = "";
   majProfilCreation();
 }
 
@@ -376,6 +378,48 @@ function majTypesDisponibles(){
     const libre = [...sel.options].find(o => !o.disabled);
     if(libre){ sel.value = libre.value; renderParametres(); renderColonnesEntree(); renderColonnesCible(); }
   }
+  majModelesSelonChoix();
+}
+
+// ── Le modèle se choisit EN DERNIER : on coche d'abord les entrées et la sortie, puis seuls les modèles qui conviennent sont proposés ──
+// Un modèle convient si : toutes les entrées cochées sont d'un type qu'il accepte ; la sortie cochée est d'un type qu'il accepte ;
+// un modèle sans cible (groupes, projection, anomalies) n'est proposé que sans sortie ; un classifieur/régresseur sklearn exige UNE sortie.
+// Les autres sont masqués. Rien de coché encore : tout est proposé. Le serveur re-vérifie tout au lancement de l'entraînement.
+function modeleConvient(t, table, ent, sor){
+  const okE = t.types_entree_compatibles || [], okS = t.types_sortie_compatibles || [];
+  if(ent.length && okE.length && !ent.every(x => okE.includes(x))) return false;
+  if(sor.length){
+    if(t.sans_cible) return false;
+    if(okS.length && !sor.every(x => okS.includes(x))) return false;
+    if(sor.length > 1 && t.cible_obligatoire) return false;
+  } else if(t.cible_obligatoire && ent.length) return false;
+  return true;
+}
+function majModelesSelonChoix(){
+  const sel = document.getElementById("nm-type");
+  if(!sel || !TYPES_IA.length) return;
+  const table = TABLES.find(x => x.id === [...TABLES_SELECTIONNEES][0]);
+  const typeDe = slug => ((table ? table.champs : []).find(c => c.slug === slug) || {}).type;
+  const ent = [...COLONNES_ENTREE_SELECTIONNEES].map(typeDe).filter(Boolean);
+  const sor = [...COLONNES_SORTIE_SELECTIONNEES].map(typeDe).filter(Boolean);
+  let visibles = 0;
+  for(const opt of sel.options){
+    const t = TYPES_IA.find(x => x.code === opt.value);
+    if(!t) continue;
+    const ok = modeleConvient(t, table, ent, sor);
+    opt.hidden = !ok; opt.disabled = !ok; opt.style.display = ok ? "" : "none";
+    if(ok) visibles++;
+  }
+  const courant = sel.selectedOptions[0];
+  if(!courant || courant.disabled){
+    const libre = [...sel.options].find(o => !o.disabled);
+    if(libre){ sel.value = libre.value; } else { sel.selectedIndex = -1; }
+    renderParametres();
+    if(!libre) document.getElementById("aide-contraintes").textContent = "";
+  }
+  const aide = document.getElementById("aide-modele");
+  if(aide) aide.textContent = !(ent.length || sor.length) ? tj("engine/templates/engine/ia.html:js:modele_aide_choisir")
+    : (visibles ? tj("engine/templates/engine/ia.html:js:modele_adaptes", {v1: visibles}) : tj("engine/templates/engine/ia.html:js:modele_aucun"));
 }
 
 function collecterParametres(){
@@ -528,10 +572,12 @@ function renderTablesPicker(){
     label: `${table.groupe_id ? tj("engine/templates/engine/ia.html:js:groupe_pastille", {v1: table.groupe_nom || table.nom}) : table.nom} ${tj("engine/templates/engine/ia.html:js:lbl_nb_col", {v1: table.champs.length})}`,
   }));
   comboMulti(zone, items, TABLES_SELECTIONNEES, () => {
-    // Changer de table source invalide les colonnes déjà cochées
-    // (elles appartenaient à l'ancienne table).
-    COLONNES_ENTREE_SELECTIONNEES.clear();
-    COLONNES_SORTIE_SELECTIONNEES.clear();
+    // Changer de table source : on ne garde que les colonnes cochées qui existent encore dans la nouvelle
+    // première table (avant : tout était décoché en silence, la cible disparaissait et le modèle partait sans cible).
+    const _t0 = TABLES.find(t2 => t2.id === [...TABLES_SELECTIONNEES][0]);
+    const _slugs0 = new Set(_t0 ? _t0.champs.map(c => c.slug) : []);
+    [...COLONNES_ENTREE_SELECTIONNEES].forEach(s => { if(!_slugs0.has(s)) COLONNES_ENTREE_SELECTIONNEES.delete(s); });
+    [...COLONNES_SORTIE_SELECTIONNEES].forEach(s => { if(!_slugs0.has(s)) COLONNES_SORTIE_SELECTIONNEES.delete(s); });
     renderTablesPicker();
     renderColonnesEntree();
     renderColonnesCible();
@@ -574,7 +620,7 @@ function renderColonnesPicker(zoneId, selection, autre, apresToggle, typesAutori
 
 function renderColonnesEntree(){
   const t = typeActuel();
-  const autorises = t ? t.types_entree_compatibles : [];
+  const autorises = [];   // le modèle se choisit en dernier : toutes les colonnes restent cochables
   // Changer de type de modèle peut rendre une colonne déjà cochée
   // incompatible (ex: passer de MLP à CNN avec une colonne "Nombre" cochée)
   // — on la décoche automatiquement plutôt que de laisser une sélection
@@ -594,11 +640,12 @@ function renderColonnesEntree(){
     renderColonnesEntree();
     renderColonnesCible();
   }, autorises);
+  majModelesSelonChoix();
 }
 
 function renderColonnesCible(){
   const t = typeActuel();
-  const autorises = t ? t.types_sortie_compatibles : [];
+  const autorises = [];   // idem : la sortie n'est plus limitée par le modèle
   // Meme garde-fou que renderColonnesEntree : changer de type de modele peut
   // rendre une colonne cible deja cochee incompatible (ex: passer d'un MLP
   // a un CNN avec une colonne "Choix unique" cochee en cible) — on la
@@ -611,7 +658,10 @@ function renderColonnesCible(){
       const champsParSlug = Object.fromEntries(table.champs.map(c => [c.slug, c]));
       for(const slug of [...COLONNES_SORTIE_SELECTIONNEES]){
         const c = champsParSlug[slug];
-        if(c && !autorises.includes(c.type)) COLONNES_SORTIE_SELECTIONNEES.delete(slug);
+        if(c && !autorises.includes(c.type)){
+          COLONNES_SORTIE_SELECTIONNEES.delete(slug);
+          toast(tj("engine/templates/engine/ia.html:js:cible_retiree", {v1: c.nom}), true);
+        }
       }
     }
   }
@@ -619,6 +669,7 @@ function renderColonnesCible(){
     renderColonnesCible();
     renderColonnesEntree();
   }, autorises);
+  majModelesSelonChoix();
   const aide = document.getElementById("aide-cible");
   if(TABLES_SELECTIONNEES.size > 1){
     aide.textContent = tj("engine/templates/engine/ia.html:js:335:25")
@@ -810,7 +861,7 @@ function rendreListe(){
     const a = scoreModele(m);
     return `<button type="button" class="mod-item s-${m.statut}${m.id === SELECTION ? " actif" : ""}" onclick="choisirModele(${m.id})">
       <div class="mod-nom"><span>${escapeHtml(m.nom)}</span><span class="mod-score">${a != null ? (a * 100).toFixed(1) + " %" : ""}</span></div>
-      <div class="mod-sous">${escapeHtml(profil(m.type_modele).court)} · ${escapeHtml(libStatut(m.statut))}</div>
+      <div class="mod-sous">${qualiteFaible(m) ? `<span class="voyant" title="${escapeHtml(tj("engine/templates/engine/ia.html:js:voyant_titre"))}"></span>` : ""}${escapeHtml(profil(m.type_modele).court)} · ${escapeHtml(libStatut(m.statut))}</div>
       <div class="mod-barre" id="sb-barre-${m.id}"><i></i></div></button>`;
   }).join("") : `<span class="mod-vide">${tj("engine/templates/engine/ia.html:js:377:58")}</span>`;
 }
@@ -923,22 +974,44 @@ function carteCourbe(k, pts){
       ${v.length > 1 ? `<polygon class="zone-courbe" points="0,${H} ${trace} ${W},${H}"/>` : ""}<polyline class="trait-courbe" points="${v.length > 1 ? trace : `0,${Y(vals[0])} ${W},${Y(vals[0])}`}"/></svg>
     <p>${escapeHtml(verdict)}</p></div>`;
 }
+function carteScoreEntrainement(ta, avecCourbe){
+  // Le SECOND score (celui sur les lignes d'entraînement), à côté du score de test affiché en haut (20 % jamais vus).
+  const acc = ta.metrique === "accuracy";
+  const fmt = (v) => acc ? (v * 100).toFixed(1) + " %" : "R² " + Number(v).toFixed(2);
+  const ecart = acc ? ((ta.score_entrainement - ta.score) * 100).toFixed(1) : (ta.score_entrainement - ta.score).toFixed(2);
+  const cle = avecCourbe ? "score_entr_texte_courbe" : "score_entr_texte";
+  return `<div class="courbe"><h4><span>${escapeHtml(tj("engine/templates/engine/ia.html:js:score_entr_titre"))}</span><b>${fmt(ta.score_entrainement)}</b></h4>
+    <p>${escapeHtml(tj("engine/templates/engine/ia.html:js:" + cle, {v1: Math.min(ta.n_train || 0, 5000), v2: fmt(ta.score), v3: ecart}))}</p></div>`;
+}
+function majMetriques(m){
+  const z = $("metriques");
+  if(!z) return;
+  const ta = m.metriques && m.metriques.test_automatique, me = ta && ta.metriques;
+  if(!me || !me.test){ z.className = "vide-courbes"; z.textContent = tj("engine/templates/engine/ia.html:js:metr_vide"); return; }
+  const defs = ta.metrique === "accuracy"
+    ? [["accuracy", "metr_accuracy", true], ["precision", "metr_precision", true], ["rappel", "metr_rappel", true], ["f1", "metr_f1", true]]
+    : [["r2", "metr_r2", false], ["mae", "metr_mae", false], ["rmse", "metr_rmse", false]];
+  const f = (v, pct) => v == null ? "–" : (pct ? (v * 100).toFixed(1) + " %" : Number(v).toFixed(3));
+  const td = "padding:7px 8px;border-bottom:1px solid var(--border);text-align:left";
+  const th = td + ";color:var(--muted);font-weight:400";
+  z.className = "";
+  z.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:14px"><tr><th style="${th}">${escapeHtml(tj("engine/templates/engine/ia.html:js:metr_col_mesure"))}</th><th style="${th}">${escapeHtml(tj("engine/templates/engine/ia.html:js:metr_col_entr"))}</th><th style="${th}">${escapeHtml(tj("engine/templates/engine/ia.html:js:metr_col_test"))}</th></tr>`
+    + defs.map(([k, cle, pct]) => `<tr><td style="${td}">${escapeHtml(tj("engine/templates/engine/ia.html:js:" + cle))}</td><td style="${td}">${f(me.entrainement && me.entrainement[k], pct)}</td><td style="${td}"><b>${f(me.test[k], pct)}</b></td></tr>`).join("")
+    + `</table><p class="aide" style="margin-top:8px">${escapeHtml(tj("engine/templates/engine/ia.html:js:metr_effectifs", {v1: ta.n_train != null ? ta.n_train : "–", v2: ta.n_test != null ? ta.n_test : "–"}))}</p>`;
+}
 function majCourbes(m){
+  majMetriques(m);
   const zone = $("courbes");
   if(!zone) return;
   const pts = COURBES[m.id] || [], pf = profil(m.type_modele);
   const cles = [...new Set(pts.flatMap(q => Object.keys(q).filter(k => k !== "e")))];
   const ta = m.metriques && m.metriques.test_automatique;
-  if(cles.length){ zone.className = "courbes"; zone.innerHTML = cles.map(k => carteCourbe(k, pts)).join(""); }
+  if(cles.length){ zone.className = "courbes"; zone.innerHTML = cles.map(k => carteCourbe(k, pts)).join("") + (m.statut === "entraine" && ta && ta.score_entrainement != null && ta.score != null ? carteScoreEntrainement(ta, true) : ""); }
   else if(!pf.iteratif && m.statut === "entraine" && ta && ta.score_entrainement != null && ta.score != null){
     // Modèle en une seule passe : pas de courbe, mais le SECOND score — celui sur les lignes d'entraînement — à comparer au score du
     // haut (20 % jamais vus). Un grand écart = le modèle a mémorisé ses données plutôt qu'appris (voir diagnostics).
-    const acc = ta.metrique === "accuracy";
-    const fmt = (v) => acc ? (v * 100).toFixed(1) + " %" : "R² " + Number(v).toFixed(2);
-    const ecart = acc ? ((ta.score_entrainement - ta.score) * 100).toFixed(1) : (ta.score_entrainement - ta.score).toFixed(2);
     zone.className = "courbes";
-    zone.innerHTML = `<div class="courbe"><h4><span>${escapeHtml(tj("engine/templates/engine/ia.html:js:score_entr_titre"))}</span><b>${fmt(ta.score_entrainement)}</b></h4>
-      <p>${escapeHtml(tj("engine/templates/engine/ia.html:js:score_entr_texte", {v1: Math.min(ta.n_train || 0, 5000), v2: fmt(ta.score), v3: ecart}))}</p></div>`;
+    zone.innerHTML = carteScoreEntrainement(ta, false);
   }
   else {
     zone.className = "vide-courbes";
@@ -953,6 +1026,12 @@ function majCourbes(m){
 // Résultat au niveau du hasard : classification = aucun progrès sur la réponse naïve (« toujours la classe la plus fréquente »),
 // régression = R² quasi nul (pas mieux que la moyenne). Même seuil que IA/separation.py (SEUIL_HASARD).
 const SEUIL_HASARD = 0.05;
+// Voyant rouge : modèle EN SERVICE dont la qualité sur les 20 % jamais vus est sous les seuils réglés (score, gain). Il n'est pas refusé.
+function qualiteFaible(m){
+  const mt = m.metriques || {}, v = mt.validation, ta = mt.test_automatique;
+  return m.statut === "entraine" && !!((v && v.verdict === "a_surveiller") || (ta && ta.verdict === "inapproprie"));
+}
+const pct = x => x != null ? (x * 100).toFixed(1) + " %" : "–";
 function auNiveauDuHasard(ta){
   if(!ta || ta.verdict !== "inapproprie") return false;
   return ta.metrique === "accuracy" ? (ta.gain != null && ta.gain < SEUIL_HASARD) : (ta.score != null && ta.score < SEUIL_HASARD);
@@ -965,6 +1044,11 @@ function diagnostics(m){
     r.push(["ko", ta0.metrique === "accuracy"
       ? tj("engine/templates/engine/ia.html:js:hasard_cls", {v1: (ta0.score * 100).toFixed(1) + " %", v2: ta0.reference != null ? (ta0.reference * 100).toFixed(1) + " %" : "–"})
       : tj("engine/templates/engine/ia.html:js:hasard_reg", {v1: Number(ta0.score).toFixed(2)})]);
+  }
+  if(!hasard && qualiteFaible(m) && ta0){
+    r.push(["ko", ta0.metrique === "accuracy"
+      ? tj("engine/templates/engine/ia.html:js:qualite_faible", {v1: pct(ta0.score), v2: pct(ta0.reference), v3: pct(ta0.gain), v4: pct(ta0.seuil), v5: pct(ta0.seuil_gain)})
+      : tj("engine/templates/engine/ia.html:js:qualite_faible_r2", {v1: Number(ta0.score).toFixed(2), v2: Number(ta0.seuil).toFixed(2)})]);
   }
   if(!hasard && l.length >= 3 && m.statut !== "brouillon"){
     const f = l[0].loss, z = l[l.length - 1].loss;
@@ -1033,8 +1117,8 @@ function majHero(m){
   const h = $("hero-haut");
   if(!h) return;
   const c = chiffreHero(m), p = m.progression || {}, mt = m.metriques || {};
-  h.innerHTML = `<div class="hero-chiffre ${c.c}" aria-live="polite"><b>${c.v}</b><span>${c.u}</span></div>
-    <div class="hero-texte"><span class="badge ${m.statut}">${escapeHtml(libStatut(m.statut))}</span>
+  h.innerHTML = `<div class="hero-chiffre ${c.c}" aria-live="polite" title="${escapeHtml(tj("engine/templates/engine/ia.html:js:score_test_titre"))}"><b>${c.v}</b><span>${c.u}</span></div>
+    <div class="hero-texte"><span class="badge ${m.statut}">${escapeHtml(libStatut(m.statut))}</span>${qualiteFaible(m) ? ` <span class="badge surveiller" title="${escapeHtml(tj("engine/templates/engine/ia.html:js:voyant_titre"))}"><span class="voyant" aria-hidden="true"></span>${escapeHtml(tj("engine/templates/engine/ia.html:js:voyant_rouge"))}</span>` : ""}
       <h2>${escapeHtml(m.nom)}</h2><p>${escapeHtml(synthese(m))}</p></div>`;
   const duree = p.debut && p.maj ? Math.max(0, Math.round(p.maj - p.debut)) : null;
   const unePasse = !profil(m.type_modele).iteratif && m.statut === "entraine";   // une seule passe : pas d'époques à compter
@@ -1114,11 +1198,16 @@ function renderModele(m){
     </div>
     <div class="chiffres" id="hero-chiffres"></div>
   </header>
-  <nav class="nav-sections" aria-label="${tj("engine/templates/engine/ia.html:js:883:41")}"><a href="#s-courbes">${tj("engine/templates/engine/ia.html:js:883:72")}</a><a href="#s-guide">${tj("engine/templates/engine/ia.html:js:883:102")}</a><a href="#s-config">${tj("engine/templates/engine/ia.html:js:883:136")}</a><a href="#s-journal">${tj("engine/templates/engine/ia.html:js:883:174")}</a></nav>
+  <nav class="nav-sections" aria-label="${tj("engine/templates/engine/ia.html:js:883:41")}"><a href="#s-courbes">${tj("engine/templates/engine/ia.html:js:883:72")}</a><a href="#s-metriques">${tj("engine/templates/engine/ia.html:js:metr_nav")}</a><a href="#s-guide">${tj("engine/templates/engine/ia.html:js:883:102")}</a><a href="#s-config">${tj("engine/templates/engine/ia.html:js:883:136")}</a><a href="#s-journal">${tj("engine/templates/engine/ia.html:js:883:174")}</a></nav>
   <section class="ia-section" id="s-courbes">
     <h3>${tj("engine/templates/engine/ia.html:js:653:10")}</h3>
     <p class="aide">${tj("engine/templates/engine/ia.html:js:654:22")}</p>
     <div id="courbes"></div>
+  </section>
+  <section class="ia-section" id="s-metriques">
+    <h3>${tj("engine/templates/engine/ia.html:js:metr_titre")}</h3>
+    <p class="aide">${tj("engine/templates/engine/ia.html:js:metr_aide")}</p>
+    <div id="metriques"></div>
   </section>
   <section class="ia-section" id="s-guide">
     <h3>${tj("engine/templates/engine/ia.html:js:658:10")}</h3>
@@ -1178,6 +1267,13 @@ async function creerModele(){
   // (sortie multi-colonnes). Zéro -> aucune cible (mode "une table = une
   // classe", ou modèle non supervisé).
   const cibles = [...COLONNES_SORTIE_SELECTIONNEES];
+  const _optModele = document.getElementById("nm-type").selectedOptions[0];
+  if(!_optModele || _optModele.disabled){ toast(tj("engine/templates/engine/ia.html:js:modele_aucun"), true); return; }
+  const _typeCrea = typeActuel();
+  if(_typeCrea && _typeCrea.cible_obligatoire && !cibles.length){
+    toast(tj("engine/templates/engine/ia.html:js:cible_obligatoire"), true);
+    return;
+  }
   const colonneCible = cibles.length === 1 ? cibles[0] : "";
   const colonnesSortie = cibles.length > 1 ? cibles : [];
   try { lirePlageLignes(); } catch(e){ return; }   // plage invalide : toast déjà affiché
@@ -1436,12 +1532,17 @@ function colonnesEntreeModele(modele){
       ? modele.colonnes_sortie
       : (modele.colonne_cible ? [modele.colonne_cible] : [])
   );
-  if(modele.colonnes_entree && modele.colonnes_entree.length){
-    return modele.colonnes_entree
-      .map(slug => table.champs.find(c => c.slug === slug))
-      .filter(Boolean);
-  }
-  return table.champs.filter(c => !cibles.has(c.slug));
+  const dePremiere = (modele.colonnes_entree && modele.colonnes_entree.length)
+    ? modele.colonnes_entree.map(slug => table.champs.find(c => c.slug === slug)).filter(Boolean)
+    : table.champs.filter(c => !cibles.has(c.slug));
+  // Plusieurs tables sources : un modèle entraîné avec des recettes d'encodage (structure_entree.encodeurs) a appris TOUTES les colonnes des
+  // tables suivantes, encodées par type comme celles de la première. Le formulaire de prédiction doit donc les demander aussi
+  // (les noms de colonne sont uniques entre les tables : l'entraînement le vérifie).
+  const aRecettes = !!(modele.structure_entree && modele.structure_entree.encodeurs && modele.structure_entree.encodeurs.length);
+  const autres = aRecettes
+    ? (modele.tables_source || []).slice(1).flatMap(id => { const t = TABLES.find(x => x.id === id); return t ? t.champs : []; })
+    : [];
+  return dePremiere.concat(autres);
 }
 
 // Un widget par colonne — types déjà restreints à ceux compatibles avec le

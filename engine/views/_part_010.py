@@ -13,6 +13,7 @@ from ._part_006 import *  # noqa
 from ._part_007 import *  # noqa
 from ._part_008 import *  # noqa
 from ._part_009 import *  # noqa
+from ..partage_donnees import relier_cellules, retirer_cellule  # noqa
 
 
 @login_required
@@ -38,18 +39,7 @@ def api_partage_cellule(request, table_id, ligne_id, champ_id):
         return JsonResponse(_serialiser_partage_cellule(entreprise, enregistrement, champ))
 
     if request.method == "DELETE":
-        membre = (
-            CellulePartagee.objects
-            .filter(enregistrement=enregistrement, champ=champ)
-            .select_related("groupe")
-            .first()
-        )
-        if membre:
-            groupe = membre.groupe
-            membre.delete()
-            if groupe.cellules.count() <= 1:
-                groupe.cellules.all().delete()
-                groupe.delete()
+        retirer_cellule(enregistrement, champ)
         return JsonResponse(_serialiser_partage_cellule(entreprise, enregistrement, champ))
 
     # POST : relier à UNE OU PLUSIEURS cellules cibles (partage en groupe, comme les colonnes) :
@@ -68,38 +58,14 @@ def api_partage_cellule(request, table_id, ligne_id, champ_id):
             Enregistrement, id=c["ligne_id"], table_id=c["table_id"], table__entreprise=entreprise,
         )
         cible_champ = get_object_or_404(ChampDynamique, id=c["champ_id"], table_id=c["table_id"])
-        if {"constante", "horodatage", "id_client"} & {champ.type_champ, cible_champ.type_champ}:
-            return JsonResponse({"erreur": t("engine/views/_part_010.py:g:70:44")}, status=400)
         if (cible_ligne.id, cible_champ.id) != (enregistrement.id, champ.id):
             cibles[(cible_ligne.id, cible_champ.id)] = (cible_ligne, cible_champ)
     if not cibles:
         return JsonResponse({"erreur": t("engine/views/_part_010.py:65:41")}, status=400)
 
-    tous = [(enregistrement, champ), *cibles.values()]
-    membres = {}
-    for ligne_m, champ_m in tous:
-        m = CellulePartagee.objects.filter(enregistrement=ligne_m, champ=champ_m).select_related("groupe").first()
-        if m:
-            membres[(ligne_m.id, champ_m.id)] = m
-    existants = [membres[(l.id, c.id)].groupe for l, c in tous if (l.id, c.id) in membres]
-
-    # Tables que ce lien réunirait (toutes les cellules + les groupes de cellules existants qu'il fusionne)
-    liees = TableDynamique.objects.filter(
-        Q(id__in=[c.table_id for _l, c in tous])
-        | Q(champs__partages_cellule__groupe_id__in=[g.id for g in existants])
-    ).distinct()
-    erreur_groupe = _erreur_partage_meme_groupe(liees)
-    if erreur_groupe:
-        return JsonResponse({"erreur": erreur_groupe}, status=400)
-
-    groupe = existants[0] if existants else GroupePartageCellule.objects.create(entreprise=entreprise)
-    for autre in {g.id for g in existants if g.id != groupe.id}:
-        CellulePartagee.objects.filter(groupe_id=autre).update(groupe_id=groupe.id)
-        GroupePartageCellule.objects.filter(id=autre).delete()
-
-    for ligne_m, champ_m in tous:
-        CellulePartagee.objects.get_or_create(groupe=groupe, enregistrement=ligne_m, champ=champ_m)
-
+    erreur = relier_cellules(entreprise, [(enregistrement, champ), *cibles.values()])
+    if erreur:
+        return JsonResponse({"erreur": erreur}, status=400)
     return JsonResponse(_serialiser_partage_cellule(entreprise, enregistrement, champ))
 
 

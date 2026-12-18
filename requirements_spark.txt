@@ -1,0 +1,2 @@
+# Calcul distribué (page « Calcul distribué ») : GYSpark est dans le code (engine/gyspark.py), rien à installer.
+# Il n'utilise que pandas et numpy, déjà requis par l'application.

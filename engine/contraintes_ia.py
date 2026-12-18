@@ -25,6 +25,9 @@ SK_NONSUP_GROUPES = ("sklearn_kmeans", "sklearn_dbscan", "sklearn_hierarchique",
 SK_NONSUP_PROJECTION = ("sklearn_acp", "sklearn_ica")
 SK_NONSUP_ANOMALIES = ("sklearn_isoforest", "sklearn_ocsvm", "sklearn_lof")
 TYPES_SANS_CIBLE = SK_NONSUP_GROUPES + SK_NONSUP_PROJECTION + SK_NONSUP_ANOMALIES
+# Classifieurs / regresseurs sklearn : une colonne cible (y) est INDISPENSABLE. Sans elle le moteur retomberait en mode
+# « une colonne = une classe », prevu pour la vision/l'audio, et echouerait sur une table de banque (types melanges).
+TYPES_CIBLE_OBLIGATOIRE = SK_CLASSIF + SK_REGRESSION
 
 
 # Un modèle ne s'entraîne JAMAIS sur plus de LIMITE_LIGNES_ENTRAINEMENT lignes : au-delà, il refuse le jeu et demande de le couper

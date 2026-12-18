@@ -5,6 +5,9 @@ from .securite import vue_sante
 from . import usabilite, maj_table
 from . import views_modules
 from . import views_blueprint
+from . import views_preparation
+from . import views_formulaire_tache
+from . import views_declencheurs_taches
 from . import views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu, views_entites
 from .urls_paiement import urlpatterns as urlpatterns_paiement
 from .urls_wallet import urlpatterns as urlpatterns_wallet
@@ -12,6 +15,7 @@ from . import views_wallet_especes
 from . import views_decoupage
 from .urls_blockchain import urlpatterns as urlpatterns_blockchain
 from .urls_siem import urlpatterns as urlpatterns_siem
+from .urls_spark import urlpatterns as urlpatterns_spark
 from .urls_plateforme import urlpatterns as urlpatterns_plateforme
 
 app_name = "engine"
@@ -231,6 +235,10 @@ urlpatterns = [
     path("api/tables/<int:table_id>/syntheses/<int:synthese_id>/archiver/", views_syntheses.api_synthese_archiver, name="api_synthese_archiver"),
     path("tables/<int:table_id>/modules/", views_modules.vue_modules, name="vue_modules"),
     path("blueprint/", views_blueprint.vue_blueprint, name="vue_blueprint"),
+    path("tables/<int:table_id>/preparer/", views_preparation.vue_preparer, name="vue_preparer"),   # sépare les colonnes par type et les transforme en nombres
+    path("api/tables/<int:table_id>/preparer/", views_preparation.api_preparer_apercu, name="api_preparer_apercu"),
+    path("api/tables/<int:table_id>/tache-declenchee/", views_formulaire_tache.api_tache_declenchee, name="api_tache_declenchee"),   # administrateur : tâche lancée à chaque enregistrement du formulaire
+    path("api/tables/<int:table_id>/preparer/encoder/", views_preparation.api_preparer_encoder, name="api_preparer_encoder"),
     path("api/blueprint/", views_blueprint.api_blueprint, name="api_blueprint"),
     path("modules/", views_modules.vue_modules_courant, name="vue_modules_courant"),
     path("tables/<int:table_id>/anova/", views_analyses.vue_anova, name="vue_anova"),
@@ -289,6 +297,8 @@ urlpatterns = [
     path("api/tables/<int:table_id>/kpis/", views.api_kpis, name="api_kpis"),
     path("api/kpis/<int:kpi_id>/", views.api_kpi_detail, name="api_kpi_detail"),
     path("api/kpis/<int:kpi_id>/recalculer/", views.api_recalculer_kpi, name="api_recalculer_kpi"),
+    path("api/kpis/<int:kpi_id>/taches-declenchees/", views_declencheurs_taches.api_kpi_taches_declenchees, name="api_kpi_taches_declenchees"),
+    path("api/alertes/actions/", views_declencheurs_taches.api_alertes_actions, name="api_alertes_actions"),   # administrateur : tâche lancée par type d'alerte (géolocalisations, vision, seuils, agenda…)   # administrateur : tâches lancées en alerte / à l'objectif
     path("api/demandes/<int:demande_id>/actualiser/", views.api_actualiser_analyse, name="api_actualiser_analyse"),
     path("api/demandes/<int:demande_id>/regenerer/", views.api_regenerer_script, name="api_regenerer_script"),
     path("api/demandes/<int:demande_id>/confirmer-action/", views.api_confirmer_action_demande, name="api_confirmer_action_demande"),
@@ -406,6 +416,7 @@ urlpatterns = [
     path("api/groupes-tables/<int:groupe_id>/rattacher/", views.api_groupe_tables_rattacher, name="api_groupe_tables_rattacher"),
     path("api/groupes-tables/<int:groupe_id>/fusionner/", views.api_groupe_tables_fusionner, name="api_groupe_tables_fusionner"),
     path("api/groupes-tables/<int:groupe_id>/defusionner/", views.api_groupe_tables_defusionner, name="api_groupe_tables_defusionner"),
+    path("api/tables/<int:table_id>/actif-groupe/", views.api_table_actif_groupe, name="api_table_actif_groupe"),
     path("api/tables/<int:table_id>/detacher-groupe/", views.api_table_detacher_groupe, name="api_table_detacher_groupe"),
 
     # ── Conteneurs (tables et groupes hétérogènes associés, sans lien de structure) ──
@@ -492,4 +503,4 @@ urlpatterns = [
     path("api/notifications/<int:notification_id>/lire/", views.api_notification_marquer_lue, name="api_notification_marquer_lue"),
     path("api/notifications/tout-lire/", views.api_notifications_tout_lire, name="api_notifications_tout_lire"),
     path("api/notifications/effacer/", views.api_notifications_effacer, name="api_notifications_effacer"),
-] + urlpatterns_paiement + urlpatterns_wallet + urlpatterns_blockchain + urlpatterns_siem + urlpatterns_plateforme
+] + urlpatterns_paiement + urlpatterns_wallet + urlpatterns_blockchain + urlpatterns_siem + urlpatterns_plateforme + urlpatterns_spark

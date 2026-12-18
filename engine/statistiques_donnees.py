@@ -167,6 +167,7 @@ def memoire(tables: list, echantillon: dict | None = None, colonnes: list | None
                     methode = "aleatoire"
                     avis.append(tf("engine/statistiques_donnees.py:g:128:33", v1=', '.join(c['noms'])))
             idx = _s.echantillonner(len(c["lignes"]), methode, echantillon["taille"], echantillon.get("graine"), strates, bool(echantillon.get("remise")))
+            avis.append(tf("stat.avert.echantillon", v1=len(idx), v2=len(c["lignes"]), v3=_s.METHODES_ECHANTILLON[methode], v4=", ".join(c["noms"])))
             c["lignes"] = [c["lignes"][i] for i in idx]
             c["origine"] = [c["origine"][i] for i in idx]
             info = {"methode": _s.METHODES_ECHANTILLON[methode], "taille": echantillon["taille"], "graine": echantillon.get("graine"), "remise": bool(echantillon.get("remise"))}

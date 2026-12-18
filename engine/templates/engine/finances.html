@@ -1,5 +1,6 @@
 {% extends "engine/page_simple.html" %}
 {% load i18n_extras %}
+{% load static %}
 {% block classe_page %}page-reco page-wallets{% endblock %}
 {% block titre %}{% t "engine/templates/engine/finances.html:titre" %}{% endblock %}
 {% block contenu %}
@@ -35,6 +36,7 @@
 </section>
 {% endblock %}
 {% block script %}
+<script src="{% static 'engine/js/alertes_taches.js' %}" data-source="finances" defer></script>
 {% i18n_js %}
 <script>
 // $, CSRF, toast viennent de page_simple.html

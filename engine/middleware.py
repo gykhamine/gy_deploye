@@ -407,6 +407,7 @@ class VuesAutoriseesMiddleware:
         (_re.compile(r"^/(api/)?sms/"), "sms", None),
         (_re.compile(r"^/(api/)?(recommandations|decision-strategique)/"), "recommandations", None),
         (_re.compile(r"^/(api/)?flux/"), "flux", None),
+        (_re.compile(r"^/(api/)?spark/"), "spark", None),
         (_re.compile(r"^/(paiement-config/|api/paiement/(?!webhook/))"), "paiements", None),
         (_re.compile(r"^/(wallets-clients/|api/wallet/)"), "wallet", None),
         (_re.compile(r"^/(finances/|api/finances/)"), "finances", None),

@@ -87,11 +87,12 @@ def _lancer(tache, contexte_execution=None):
 
     maj = TachePlanifiee.objects.filter(id=tache.id).exclude(statut="en_cours").update(statut="en_cours")
     if not maj:
-        return  # deja en cours (ou verrouillee par un evenement concurrent) : on ne double pas
+        return False  # deja en cours (ou verrouillee par un evenement concurrent) : on ne double pas
     if tache.script_genere:
         _taches.executer_tache_planifiee_tache.delay(tache.id, contexte_execution)
     else:
         _taches.generer_et_executer_tache_tache.delay(tache.id, contexte_execution)
+    return True   # lancee (les appelants existants ignorent la valeur ; la messagerie s'en sert pour ne perdre aucun signal)
 
 
 def _taches_actives(entreprise_id, categorie, table_id=None):
@@ -120,6 +121,91 @@ def _contexte_execution(categorie, table_id, contexte):
     if table_id is not None:
         c["table_id"] = table_id
     return c
+
+
+def declencher_depuis_formulaire(table, enregistrement_id):
+    """Lance la tâche choisie PAR LE FORMULAIRE de `table` (TableDynamique.tache_declenchee), si elle existe et est active.
+    Appelé à chaque nouvel enregistrement (signal apps.declencheur_tache_enregistrement) : formulaire client, formulaire agent, import…
+    Même lancement que les tâches conditionnelles (_lancer) ; le script reçoit contexte["enregistrement_id"] et contexte["categorie"] = "formulaire".
+    Le délai de repos de la tâche ne s'applique que si elle est elle-même conditionnelle (sinon intervalle = planification)."""
+    try:
+        tache = table.tache_declenchee
+        if tache is None or not tache.actif or tache.entreprise_id != table.entreprise_id:
+            return
+        if tache.mode_declenchement == "condition" and not _respecte_cooldown(tache):
+            return
+        _lancer(tache, _contexte_execution("formulaire", table.id, {"enregistrement_id": enregistrement_id}))
+    except Exception:
+        logger.exception("declencheur formulaire : table %s", getattr(table, "id", None))
+
+
+def _lancer_choisie(tache, entreprise_id, categorie, table_id, contexte):
+    """Lancement d'une tâche CHOISIE sur un objet (formulaire, KPI, alerte SIEM) : même règles que declencher_depuis_formulaire —
+    tâche active, de la même entreprise que l'événement, délai de repos seulement si elle est elle-même conditionnelle."""
+    if tache is None or not tache.actif:
+        return
+    if entreprise_id is not None and tache.entreprise_id != entreprise_id:
+        return
+    if tache.mode_declenchement == "condition" and not _respecte_cooldown(tache):
+        return
+    _lancer(tache, _contexte_execution(categorie, table_id, contexte))
+
+
+def declencher_depuis_kpi(kpi, evenement):
+    """Lance la tâche choisie sur le KPI : `evenement` = "alerte" (entrée en alerte/danger → kpi.tache_alerte) ou "objectif" (objectif atteint →
+    kpi.tache_objectif). Appelé depuis kpi._notifier_si_entree_en_alerte, qui dédoublonne déjà (une seule fois par entrée dans l'état).
+    Le script reçoit contexte["kpi_id"], contexte["evenement"] et contexte["categorie"] = "kpi". Ne lève jamais."""
+    try:
+        tache = kpi.tache_alerte if evenement == "alerte" else kpi.tache_objectif
+        _lancer_choisie(tache, kpi.entreprise_id, "kpi", kpi.table_source_id, {"kpi_id": kpi.id, "evenement": evenement})
+    except Exception:
+        logger.exception("declencheur kpi : kpi %s (%s)", getattr(kpi, "id", None), evenement)
+
+
+def declencher_depuis_alerte_siem(regle, gravite, message, ip="", entreprise_id=None):
+    """Lance la tâche choisie pour l'alerte SIEM `regle` (siem_noyau.config()["actions_alertes"][regle] = id de tâche), si elle existe.
+    Appelé par siem_noyau.alerter pour chaque alerte réellement émise (les alertes dédoublonnées ne relancent rien).
+    Si l'alerte concerne une entreprise précise, seule une tâche de CETTE entreprise est lancée. Le script reçoit contexte["regle"], ["gravite"],
+    ["message"], ["ip"] et contexte["categorie"] = "siem". Ne lève jamais."""
+    try:
+        from . import siem_noyau
+        from .models import TachePlanifiee
+        tache_id = (siem_noyau.config().get("actions_alertes") or {}).get(regle)
+        if not tache_id:
+            return
+        tache = TachePlanifiee.objects.filter(id=tache_id).first()
+        _lancer_choisie(tache, entreprise_id, "siem", None, {"regle": regle, "gravite": gravite, "message": (message or "")[:400], "ip": ip or ""})
+    except Exception:
+        logger.exception("declencheur siem : regle %s", regle)
+
+
+def declencher_depuis_alerte(entreprise_id, source, type_alerte, table_id=None, contexte=None):
+    """Lance la tâche choisie (ActionAlerte, voir alertes_actions.py) pour l'alerte `type_alerte` de la page `source`, si elle existe.
+    La tâche propre à `table_id` l'emporte sur celle de la source. Même lancement que les autres tâches choisies (_lancer_choisie) : tâche active
+    et de la même entreprise, délai de repos seulement si elle est elle-même conditionnelle. Le script reçoit contexte[\"source\"],
+    contexte[\"type_alerte\"], contexte[\"categorie\"] = source, contexte[\"table_id\"] et les détails de l'alerte (valeurs simples). Ne lève jamais.
+    Renvoie True si une tâche a été demandée."""
+    try:
+        from . import alertes_actions
+        tache = alertes_actions.tache_pour(entreprise_id, source, type_alerte, table_id)
+        if tache is None or not tache.actif or tache.entreprise_id != entreprise_id:
+            return False
+        simple = {}
+        for k, v in (contexte or {}).items():
+            if isinstance(v, (str, int, float, bool, type(None))):
+                simple[str(k)] = v
+            else:
+                try:   # liste / dict de valeurs simples (ex. les alertes d'une même évaluation) : conservée telle quelle, dans une limite de taille
+                    import json as _json
+                    simple[str(k)] = v if len(_json.dumps(v, ensure_ascii=False)) <= 20000 else str(v)[:400]
+                except (TypeError, ValueError):
+                    simple[str(k)] = str(v)[:400]
+        simple["source"], simple["type_alerte"] = source, type_alerte
+        _lancer_choisie(tache, entreprise_id, source, table_id, simple)
+        return True
+    except Exception:
+        logger.exception("declencheur alerte : %s/%s", source, type_alerte)
+        return False
 
 
 def evaluer_conditions(entreprise_id, categorie, table_id=None, contexte=None):

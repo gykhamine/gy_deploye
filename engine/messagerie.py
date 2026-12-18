@@ -539,6 +539,8 @@ def envoyer(m, conv, texte="", fichier=None, auto=False, enregistrement=None, st
     Participant.objects.filter(conversation=conv, membre=m).update(dernier_lu_id=msg.id)
     try:   # la notification ou le chatbot ne font jamais échouer l'envoi
         notifier_message(msg, conv, m)
+        from . import messagerie_signaux
+        messagerie_signaux.depuis_message(msg, conv, m, appel=appel)   # tâche choisie pour ce signal (aucun délai de repos)
         if not auto and not structure and not appel:   # un message d'appel ne déclenche pas le chatbot
             from . import chatbot
             chatbot.declencher(msg)
@@ -794,6 +796,9 @@ def reagir_message(m, msg, emoji):
         ReactionMessage.objects.filter(id=actuelle.id).update(emoji=emoji)
     else:
         ReactionMessage.objects.create(message=msg, membre=m, emoji=emoji)
+    if actuelle is None or actuelle.emoji != emoji:   # ajout ou remplacement, pas le retrait
+        from . import messagerie_signaux
+        messagerie_signaux.depuis_reaction(m, msg, emoji)
     return resume_reactions(m, msg.id), None
 
 
@@ -822,6 +827,8 @@ def donner_avis(m, msg, valeur):
         AvisMessage.objects.filter(message=msg, membre=m).delete()
         return 0, None
     AvisMessage.objects.update_or_create(message=msg, membre=m, defaults={"valeur": valeur})
+    from . import messagerie_signaux
+    messagerie_signaux.depuis_avis(m, msg, valeur)
     return valeur, None
 
 
@@ -1047,6 +1054,9 @@ def reagir(m, publicite_id, valeur, texte=""):
         return None, t("engine/messagerie.py:g:880:22")
     journaliser(m, evenement, publicite_id=p.id, publicite=p.titre, agent_publicite_id=p.agent.utilisateur_id, valeur=valeur,
                 texte_sha256=empreinte(texte), longueur=len(texte))
+    if r is not None:
+        from . import messagerie_signaux
+        messagerie_signaux.depuis_publicite(m, p, valeur, bool(texte))
     return r, None
 
 

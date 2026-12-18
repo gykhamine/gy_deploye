@@ -110,4 +110,6 @@ def sonner(m, conv, video):
             continue
         ws_notify.notifier_appel_entrant(dest.utilisateur_id, conversation_id=conv.id, de=de, video=bool(video), titre=mg.titre_conversation(conv, dest))
         n += 1
+    from . import messagerie_signaux
+    messagerie_signaux.depuis_appel(m, conv, video, n)   # tâche choisie pour l'appel entrant
     return n

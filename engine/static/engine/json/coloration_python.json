@@ -1,0 +1,27 @@
+{
+  "_notice": "Couleurs de la coloration syntaxique des zones de code (voir js/coloration_code.js). Le code lui-même n'est jamais modifié ni stocké avec ces couleurs : seule la correspondance « catégorie du langage -> couleur » est définie ici. Valeurs au format #rgb ou #rrggbb. Une catégorie absente prend la couleur par défaut.",
+  "defaut":      "#abb2bf",
+  "curseur":     "#e6e6e6",
+  "selection":   "#3e5c7a",
+  "placeholder": "#6b7280",
+
+  "mot_cle":     "#c678dd",
+  "definition":  "#61afef",
+  "classe":      "#e5c07b",
+  "fonction":    "#61afef",
+  "methode":     "#56b6c2",
+  "attribut":    "#9cdcfe",
+  "builtin":     "#4ec9b0",
+  "module":      "#e5c07b",
+  "decorateur":  "#d7ba7d",
+  "variable":    "#abb2bf",
+  "self":        "#e06c75",
+  "constante":   "#ff9e64",
+  "chaine":      "#98c379",
+  "entier":      "#d19a66",
+  "flottant":    "#f0b27a",
+  "complexe":    "#f0b27a",
+  "commentaire": "#7f848e",
+  "operateur":   "#89ddff",
+  "ponctuation": "#8b929e"
+}

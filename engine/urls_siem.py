@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/siem/evenements", v.api_siem_evenements, name="api_siem_evenements"),
     path("api/siem/risques", v.api_siem_risques, name="api_siem_risques"),
     path("api/siem/config", v.api_siem_config, name="api_siem_config"),
+    path("api/siem/actions", v.api_siem_actions, name="api_siem_actions"),
     path("api/siem/lockdown", v.api_siem_lockdown, name="api_siem_lockdown"),
     path("api/siem/verifier", v.api_siem_verifier, name="api_siem_verifier"),
     path("api/siem/sante", v.api_siem_sante, name="api_siem_sante"),

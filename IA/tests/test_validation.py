@@ -167,10 +167,29 @@ class Qualite(unittest.TestCase):
         c = self.codes(v.controle_qualite(bon_test()))
         self.assertEqual(c["qualite_test"]["statut"], v.OK)
 
-    def test_algorithme_inapproprie_rejete(self):
+    def test_algorithme_inapproprie_ne_bloque_pas_par_defaut(self):
         t = {"verdict": sep.VERDICT_INAPPROPRIE, "metrique": "accuracy", "score": 0.4, "seuil": 0.6}
         c = self.codes(v.controle_qualite(t))
+        self.assertEqual(c["qualite_test"]["statut"], v.ECHEC)
+        self.assertFalse(c["qualite_test"]["bloquant"])
+        d = v.decider(v.controle_qualite(t))
+        self.assertTrue(d["accepte"])
+        self.assertEqual(d["verdict"], v.VERDICT_A_SURVEILLER)   # voyant rouge
+
+    def test_algorithme_inapproprie_rejete_si_on_bloque(self):
+        t = {"verdict": sep.VERDICT_INAPPROPRIE, "metrique": "accuracy", "score": 0.4, "seuil": 0.6}
+        c = self.codes(v.controle_qualite(t, bloquer_qualite=True))
         self.assertTrue(c["qualite_test"]["bloquant"])
+        self.assertFalse(v.decider(v.controle_qualite(t, bloquer_qualite=True))["accepte"])
+
+    def test_gain_trop_faible_est_signale_comme_tel(self):
+        # 88,6 % passe le seuil de 60 % : c'est le gain sur la réponse naïve (87 %) qui est trop faible, et le message doit le dire.
+        t = {"verdict": sep.VERDICT_INAPPROPRIE, "metrique": "accuracy", "score": 0.886, "seuil": 0.6, "reference": 0.87, "gain": 0.123, "seuil_gain": 0.2}
+        cs = v.controle_qualite(t)
+        self.assertEqual(cs[0]["code"], "qualite_gain")
+        self.assertFalse(cs[0]["bloquant"])
+        self.assertEqual(cs[0]["params"], [0.886, 0.87, 0.123, 0.2])
+        self.assertEqual(v.decider(cs)["verdict"], v.VERDICT_A_SURVEILLER)
 
     def test_non_verifiable_ne_bloque_pas(self):
         t = {"verdict": sep.VERDICT_NON_VERIFIABLE, "metrique": "accuracy", "score": None, "n_test": 2}
@@ -217,7 +236,23 @@ class Qualite(unittest.TestCase):
         t_bon = sep.tester_modele(bon, s.X_test, s.y_test, X_train=s.X_train, y_train=s.y_train, classification=True, nb_classes=2)
         t_mauvais = sep.tester_modele(hasard, s.X_test, s.y_test, X_train=s.X_train, y_train=s.y_train, classification=True, nb_classes=2)
         self.assertEqual(v.controle_qualite(t_bon)[0]["statut"], v.OK)
-        self.assertTrue(v.controle_qualite(t_mauvais)[0]["bloquant"])
+        self.assertEqual(v.controle_qualite(t_mauvais)[0]["statut"], v.ECHEC)
+        self.assertFalse(v.controle_qualite(t_mauvais)[0]["bloquant"])
+        self.assertTrue(v.controle_qualite(t_mauvais, bloquer_qualite=True)[0]["bloquant"])
+
+    def test_seuils_configurables(self):
+        rng = np.random.default_rng(5)
+        X = rng.normal(size=(400, 2))
+        y = (rng.random(400) < 0.9).astype(int)            # classe majoritaire ≈ 90 %
+        s = sep.separer(X, y, classification=True)
+        toujours_un = lambda A: np.tile([0.0, 1.0], (len(A), 1))
+        t = sep.tester_modele(toujours_un, s.X_test, s.y_test, X_train=s.X_train, y_train=s.y_train, classification=True, nb_classes=2)
+        self.assertEqual(t["verdict"], sep.VERDICT_INAPPROPRIE)    # score ≈ réponse naïve : gain ≈ 0
+        souple = sep.seuils_depuis({"seuil_accuracy": "60 %", "seuil_gain": 0})   # 0 = pas de condition de gain ; 60 ou 0.6 : même chose
+        t2 = sep.tester_modele(toujours_un, s.X_test, s.y_test, X_train=s.X_train, y_train=s.y_train, classification=True, nb_classes=2, **souple)
+        self.assertEqual(t2["verdict"], sep.VERDICT_BON)
+        self.assertEqual((t2["seuil"], t2["seuil_gain"]), (0.6, 0.0))
+        self.assertEqual(sep.seuils_depuis({"seuil_accuracy": "n'importe quoi"})["seuil_accuracy"], sep.SEUIL_ACCURACY)
 
 
 class Decision(unittest.TestCase):

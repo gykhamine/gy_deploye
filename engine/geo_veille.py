@@ -76,6 +76,21 @@ def ecrire_etat(table_id: int, donnees: dict) -> None:
         pass   # l'état est un confort pour la page : jamais une raison de faire échouer la veille
 
 
+def declenchees(table_id: int) -> dict:
+    """Alertes présentes à la dernière évaluation de la table : {clé: instant}. Sert à reconnaître une alerte NOUVELLE (fichier : la veille et le
+    serveur web sont deux processus)."""
+    d = _lire_json(_chemin(table_id, "actions")) or {}
+    return {str(k): float(v) for k, v in d.items() if isinstance(v, (int, float))}
+
+
+def remplacer_declenchees(table_id: int, cles: dict) -> None:
+    """Remplace la mémoire par les alertes présentes MAINTENANT : une alerte qui disparaît puis revient est de nouveau une alerte nouvelle."""
+    try:
+        _ecrire_json(_chemin(table_id, "actions"), {str(k): float(v) for k, v in cles.items()})
+    except OSError:
+        pass
+
+
 # ── Processus de veille ─────────────────────────────────────────────────────
 def processus() -> dict:
     """État de la veille : « actif » si une passe a eu lieu il y a moins de 5 minutes (la commande `veille_geospatiale` écrit sa dernière passe)."""

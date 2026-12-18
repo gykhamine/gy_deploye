@@ -12,6 +12,7 @@ from ._part_005 import *  # noqa
 from ._part_006 import *  # noqa
 from ._part_007 import *  # noqa
 from ._part_008 import *  # noqa
+from ..partage_donnees import relier_lignes, retirer_ligne  # noqa
 from engine.i18n import t as _gt  # noqa: E402
 
 # Un worker vivant ecrit un battement de coeur (progression["maj"]) toutes les
@@ -68,6 +69,9 @@ def api_ia_modeles(request):
             _ia.valider_colonnes_sortie(type_modele, tables, corps.get("colonnes_sortie") or [])
         except DatasetError as e:
             return JsonResponse({"erreur": str(e)}, status=400)
+
+        if _ia.cible_obligatoire(type_modele) and not (corps.get("colonne_cible") or corps.get("colonnes_sortie")):
+            return JsonResponse({"erreur": tf("ia.cible.obligatoire", v1=type_modele)}, status=400)
 
         try:
             plage = _lire_plage_lignes(corps.get("plage_lignes"))
@@ -183,7 +187,8 @@ def api_ia_entrainer(request, modele_id):
     # tache Celery (voir engine/tasks.py::entrainer_modele_ia), qui applique
     # la meme logique (lancer_entrainement + gestion des exceptions) sur un
     # worker separe.
-    _taches.entrainer_modele_ia.delay(modele.id)
+    from ..i18n import langue_courante as _langue_courante
+    _taches.entrainer_modele_ia.delay(modele.id, langue=_langue_courante())
     return JsonResponse({"modele": _serialiser_modele_ia(modele)}, status=202)
 
 
@@ -256,7 +261,8 @@ def api_ia_finetuner(request, modele_id):
     modele.statut, modele.erreur, modele.demande_pause = "entrainement", "", False
     modele.progression = etat_initial(t("engine/views/_part_009.py:g:232:39"))
     modele.save(update_fields=["statut", "erreur", "demande_pause", "progression", "modifie_le"])
-    _taches.affiner_modele_ia.delay(modele.id, options)
+    from ..i18n import langue_courante as _langue_courante
+    _taches.affiner_modele_ia.delay(modele.id, options, langue=_langue_courante())
     return JsonResponse({"modele": _serialiser_modele_ia(modele)}, status=202)
 
 
@@ -939,6 +945,30 @@ def api_table_detacher_groupe(request, table_id):
 
 @login_required
 @require_http_methods(["POST"])
+def api_table_actif_groupe(request, table_id):
+    """Coche / décoche un membre de groupe : décoché, ses lignes sont ignorées par toutes les lectures du groupe (rien n'est supprimé)."""
+    entreprise = _entreprise_courante(request)
+    table = get_object_or_404(TableDynamique, id=table_id, entreprise=entreprise)
+    _bloque = _interdit_lecteur(request)
+    if _bloque:
+        return _bloque
+    if not table.groupe_id:
+        return JsonResponse({"erreur": t("groupes.actif.hors_groupe")}, status=400)
+    try:
+        corps = json.loads(request.body or "{}")
+    except ValueError:
+        return JsonResponse({"erreur": t("engine/views/_part_009.py:corps_json_invalide")}, status=400)
+    actif = bool(corps.get("actif", True))
+    if not actif and not table.groupe.tables.exclude(id=table.id).filter(actif_dans_groupe=True).exists():
+        return JsonResponse({"erreur": t("groupes.actif.au_moins_un")}, status=400)
+    table.actif_dans_groupe = actif
+    table.save(update_fields=["actif_dans_groupe"])
+    _recalculer_calculs_tables(list(table.groupe.tables.all()))
+    return JsonResponse({"table": _serialiser_table(table)})
+
+
+@login_required
+@require_http_methods(["POST"])
 def api_groupe_tables_fusionner(request, groupe_id):
     """Fusionne toutes les tables du groupe en UNE table (donc un seul fichier Parquet). Les tables d'origine et leurs fichiers ne sont
     pas supprimés : on peut défusionner (voir engine/groupe_fusion.py). Corps JSON optionnel : {"nom": "nom de la table fusionnée"}."""
@@ -1312,13 +1342,7 @@ def api_partage_ligne(request, table_id, ligne_id):
         return JsonResponse(_serialiser_partage_ligne(entreprise, enregistrement))
 
     if request.method == "DELETE":
-        membre = LignePartagee.objects.filter(enregistrement=enregistrement).select_related("groupe").first()
-        if membre:
-            groupe = membre.groupe
-            membre.delete()
-            if groupe.lignes.count() <= 1:
-                groupe.lignes.all().delete()
-                groupe.delete()
+        retirer_ligne(enregistrement)
         return JsonResponse(_serialiser_partage_ligne(entreprise, enregistrement))
 
     # POST : relier à UNE OU PLUSIEURS lignes cibles (partage en groupe, comme les colonnes) :
@@ -1341,19 +1365,7 @@ def api_partage_ligne(request, table_id, ligne_id):
     if not cibles:
         return JsonResponse({"erreur": t("engine/views/_part_009.py:887:41")}, status=400)
 
-    membres = {m.enregistrement_id: m for m in LignePartagee.objects.filter(
-        enregistrement__in=[enregistrement, *cibles.values()]).select_related("groupe")}
-    existants = [membres[e.id].groupe for e in (enregistrement, *cibles.values()) if e.id in membres]
-    groupe = existants[0] if existants else GroupePartageLigne.objects.create(entreprise=entreprise)
-
-    # Fusion : tout autre groupe déjà présent parmi les membres est absorbé dans le groupe canonique.
-    for autre in {g.id for g in existants if g.id != groupe.id}:
-        LignePartagee.objects.filter(groupe_id=autre).update(groupe_id=groupe.id)
-        GroupePartageLigne.objects.filter(id=autre).delete()
-
-    for e in (enregistrement, *cibles.values()):
-        LignePartagee.objects.get_or_create(groupe=groupe, enregistrement=e)
-
+    relier_lignes(entreprise, [enregistrement, *cibles.values()])
     return JsonResponse(_serialiser_partage_ligne(entreprise, enregistrement))
 
 

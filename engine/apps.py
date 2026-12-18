@@ -63,6 +63,28 @@ class EngineConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
 
     @staticmethod
+    def _demarrer_spark_automatique():
+        """Superviseur GYSpark (engine/spark_service.py) : démarre tout seul, sur ce nœud, le serveur GYSpark (engine/gyspark.py).
+        Rien à faire tant que la page /spark/ n'est pas active. Désactivable : GYPLATFORM_SPARK_AUTO=0.
+        Mêmes conditions que le préchauffage IA : serveur seulement, jamais le parent du rechargeur ni migrate/makemigrations."""
+        import os
+        if os.environ.get("GYPLATFORM_SPARK_AUTO", "") == "0":
+            return
+        serveur = "runserver" in sys.argv or os.path.basename(sys.argv[0]).startswith(("daphne", "uvicorn", "gunicorn", "hypercorn"))
+        if not serveur:
+            return
+        if "runserver" in sys.argv and "--noreload" not in sys.argv and os.environ.get("RUN_MAIN") != "true":
+            return
+        try:
+            from django.conf import settings
+            from django.core.cache import cache
+            from . import spark_service
+            spark_service.assurer_service(settings.BASE_DIR, cache, getattr(settings, "CLUSTER_NOEUD", ""))
+        except Exception:
+            import logging
+            logging.getLogger("engine.spark").exception(_gt("rg5.msg.050"))
+
+    @staticmethod
     def _prechauffer_ia():
         """Charge le module IA (torch, sklearn...) en arriere-plan des le demarrage du serveur : le premier appel de
         /api/ia/types-modeles/ ne bloque plus le thread synchrone d'asgiref (>10 s -> requete tuee par Daphne).
@@ -125,6 +147,19 @@ class EngineConfig(AppConfig):
             return
         self._appliquer_langue_interface()
         self._prechauffer_ia()
+        self._demarrer_spark_automatique()
+        from django.conf import settings as _st   # les 2 middleware Spark, en dernier, sans doublon (le projet n'a pas de settings.py dans l'archive)
+        _mw = list(_st.MIDDLEWARE)
+        for _m in ("engine.spark_tunnel.SparkTunnelMiddleware", "engine.spark_entrainement.EntrainementSparkMiddleware"):
+            if _m not in _mw:
+                _mw.append(_m)
+        _st.MIDDLEWARE = _mw
+        try:   # entraînement/inférence répartis par Spark quand il est actif ; sinon sans effet
+            from . import reseau_distribue, spark_entrainement
+            reseau_distribue.activer()
+            spark_entrainement.activer_tout()
+        except Exception:
+            pass
         from django.db.models.signals import post_save
         from django.dispatch import receiver
 
@@ -415,6 +450,7 @@ class EngineConfig(AppConfig):
                 _declencheurs.evaluer_conditions(
                     entreprise_id, "client", table_id=instance.table_id, contexte=contexte,
                 )
+            _declencheurs.declencher_depuis_formulaire(instance.table, instance.id)   # tâche choisie dans le formulaire (facultative)
 
         @receiver(post_save, sender=ValeurChamp, dispatch_uid="declencheur_tache_relation")
         def declencheur_tache_relation(sender, instance, created, **kwargs):

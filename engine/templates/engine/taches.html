@@ -1,5 +1,6 @@
 {% extends "engine/page_simple.html" %}
 {% load i18n_extras %}
+{% load static %}
 {% block classe_page %}page-reco page-taches{% endblock %}
 {% block titre %}{% t "engine/templates/engine/taches.html:3:18" %}{% endblock %}
 {% block contenu %}
@@ -88,7 +89,7 @@
     <details class="reco-pourquoi" id="bloc-script-creation">
       <summary>{% t "engine/templates/engine/taches.html:89:16" %}</summary>
       <p class="guide-hint">{% t "engine/templates/engine/taches.html:90:29" %}</p>
-      <textarea id="input-script" rows="12" class="tache-code" spellcheck="false" aria-label="{% t 'engine/templates/engine/taches.html:91:95' %}"></textarea>
+      <textarea id="input-script" data-coloration="python" rows="12" class="tache-code" spellcheck="false" aria-label="{% t 'engine/templates/engine/taches.html:91:95' %}"></textarea>
       <div class="barre-actions">
         <button type="button" onclick="copierScript($('input-script').value)">{% t "engine/templates/engine/taches.html:93:79" %}</button>
         <button type="button" onclick="importerFichierScript(c => $('input-script').value = c)">{% t "engine/templates/engine/taches.html:94:97" %}</button>
@@ -111,7 +112,7 @@
   </details>
 </section>
 {% endblock %}
-{% block script %}{% i18n_js %}<script>
+{% block script %}{% i18n_js %}<script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script><script>
 const EST_SUPERUSER = {{ user.is_superuser|yesno:"true,false" }};
 const EXEMPLE_TACHE = "{{ exemple_tache|escapejs }}";
 // Copier / importer un script : mêmes gestes que l'onglet de configuration des rapports (fichier .py ou .txt lu tel quel).
@@ -336,7 +337,7 @@ function ligneTache(t){
     sortie.length ? tj("engine/templates/engine/taches.html:js:310:22") + sortie.join(", ") : ""].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("");
   const retour = t.resume || t.erreur;
   const script = EST_SUPERUSER ? `<details class="reco-pourquoi" id="d-script-${t.id}"><summary>${tj("engine/templates/engine/taches.html:js:338:97")}</summary>
-    <textarea name="code" rows="10" class="tache-code" spellcheck="false">${esc(t.script_genere)}</textarea>
+    <textarea name="code" rows="10" class="tache-code" data-coloration="python" spellcheck="false">${esc(t.script_genere)}</textarea>
     <div class="barre-actions">
       <button type="button" onclick="poster('/api/taches/${t.id}/modifier-script/','c-${t.id}')">${net(tj("engine/templates/engine/taches.html:js:237:261"))}</button>
       <button type="button" onclick="poster('/api/taches/${t.id}/regenerer/')">${net(tj("engine/templates/engine/taches.html:js:237:158"))}</button>

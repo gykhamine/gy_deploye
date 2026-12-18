@@ -51,6 +51,7 @@
 </div>
 {% endblock %}
 {% block script %}{% i18n_js %}<script src="{% static 'engine/js/colonne_toggle.js' %}"></script>
+<script src="{% static 'engine/js/alertes_taches.js' %}" data-source="messagerie" defer></script>
 <script>
 // État unique de la page (jamais de variable locale partagée entre fonctions).
 const S = {conv: null, type: null, dernier: 0, moi: null, minuteur: null, liste: null, piece: null, rec: null, debounce: null,

@@ -774,6 +774,8 @@ body.page-ia{--bg:#000000;--panel:#0a0a0a;--panel2:#0f1a22;--border:#2a2a2a;--te
   body.page-ia .badge{font-size:12px;padding:2px 10px;border:1px solid var(--bordure-forte,#3a3a3a);border-left-width:4px;display:inline-block;margin-bottom:6px}
   body.page-ia .badge.entraine{border-left-color:var(--ok)} body.page-ia .badge.entrainement{border-left-color:var(--warn)}
   body.page-ia .badge.erreur{border-left-color:var(--danger)} body.page-ia .badge.annule, body.page-ia .badge.brouillon{border-left-color:var(--bordure-forte,#555555)}
+  body.page-ia .badge.surveiller{border-left-color:var(--danger,#e5484d);margin-left:6px}
+  body.page-ia .voyant{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--danger,#e5484d);box-shadow:0 0 6px var(--danger,#e5484d);margin-right:6px;vertical-align:middle}
   body.page-ia .barre-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
   body.page-ia .barre-actions label.vis{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--muted);margin-left:auto;cursor:pointer}
   body.page-ia .chiffres{display:flex;flex-wrap:wrap;gap:8px 30px;margin-top:18px}
@@ -3351,6 +3353,13 @@ body.page-blueprint .bp-rang button{flex:1;text-align:left;font-size:12px;overfl
 body.page-blueprint .bp-rang button.choisi{outline:2px solid var(--accent)}
 body.page-blueprint .bp-rang button.bp-retirer{flex:none}
 body.page-blueprint .bp-rang{position:relative;padding:2px 12px}
+body.page-blueprint [hidden]{display:none!important}
+body.page-blueprint .bp-recherche{display:block;width:calc(100% - 16px);margin:4px 8px;box-sizing:border-box}
+body.page-blueprint .bp-pied{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 8px;font-size:11px}
+body.page-blueprint .bp-pied button{padding:2px 6px;font-size:11px}
+body.page-blueprint .bp-vide{margin:4px 8px;font-size:12px;color:var(--muted)}
+body.page-blueprint .bp-ligne.ouverte button{font-weight:700}
+body.page-blueprint .bp-cell{padding-left:22px}
 body.page-blueprint .bp-port{position:absolute;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--accent);z-index:2;cursor:crosshair;touch-action:none}
 body.page-blueprint .bp-port.gauche{left:-7px}body.page-blueprint .bp-port.droite{right:-7px}
 body.page-blueprint #bp-liens path.relation{stroke:var(--texte-clair,#e8a33d)}
@@ -3373,3 +3382,7 @@ body.page-blueprint #bp-stats h2{font-size:14px;margin:8px 0 4px}
 body.page-blueprint #bp-stats th,body.page-blueprint #bp-stats td{text-align:left;padding:3px 12px 3px 0}
 body.page-blueprint #bp-stats details{margin:8px 0}
 body.page-blueprint #bp-stats details table{display:block;max-height:260px;overflow:auto}
+
+
+/* Correctif : le bouton « Documentation » de la page IA ne se superpose plus aux blocs de la barre latérale (dans le flux, en bas). */
+body.page-ia .side-doc{position:static;z-index:auto;margin:16px 0 0;padding:12px 0 0}

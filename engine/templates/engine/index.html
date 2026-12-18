@@ -9,6 +9,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% t "engine/templates/engine/index.html:8:8" %}</title>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
+<script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script>
 </head>
 <body class="page-index">
 <div id="intro-overlay">
@@ -76,6 +77,7 @@
       <button id="btn-notifications" data-guide="{% t 'engine/templates/engine/index.html:guide_notifications' %}" style="display:none;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:60:214" %}</button>
       <button id="btn-agenda" data-guide="{% t 'engine/templates/engine/index.html:guide_agenda' %}" style="display:none;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:69:215" %}</button>
       <button id="btn-flux-media" data-guide="{% t 'engine/templates/engine/index.html:guide_flux_media' %}" style="display:block;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:btn_flux_media" %}</button>
+      <button id="btn-spark" data-guide="{% t 'engine/templates/engine/index.html:guide_spark' %}" style="display:none;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/spark.html:titre" %}</button>
       <button id="btn-chatbot" data-guide="{% t 'engine/templates/engine/index.html:guide_chatbot' %}" style="display:none;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:lbl_chatbot" %}</button>
       <button id="btn-usabilite" data-guide="{% t 'engine/templates/engine/index.html:guide_usabilite' %}" style="display:none;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:61:210" %}</button>
       <!-- ── Compteur tokens ── -->
@@ -273,7 +275,7 @@
           <span>{% t "engine/templates/engine/index.html:248:17" %} <code>{% t "engine/templates/engine/index.html:248:50" %}</code> {% t "engine/templates/engine/index.html:248:81" %}</span>
           <button type="button" id="btn-import-nf-code" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:3px 9px;border-radius:5px;cursor:pointer;white-space:nowrap;flex-shrink:0">{% t "engine/templates/engine/index.html:249:235" %}</button>
         </label>
-        <textarea id="nf-code" rows="10" style="font-family:monospace;font-size:12px" placeholder="def formule(cible):
+        <textarea id="nf-code" data-coloration="python" rows="10" style="font-family:monospace;font-size:12px" placeholder="def formule(cible):
     # 'cible' est une pandas.Series (colonne) ou un pandas.DataFrame (table)
     return cible.mean()"></textarea>
       </div>
@@ -772,7 +774,7 @@
         <div class="corps-carte">
           <p style="font-size:11px;color:var(--muted);margin:0 0 8px">{% t "engine/templates/engine/index.html:711:71" %} <code>{% t "engine/templates/engine/index.html:711:152" %}</code> {% t "engine/templates/engine/index.html:711:167" %}</p>
           <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-            <textarea id="cfg-script-exemple" rows="22" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
+            <textarea id="cfg-script-exemple" data-coloration="python" rows="22" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
           </div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
             <button id="btn-copier-exemple" type="button" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer">{% t "engine/templates/engine/index.html:716:205" %}</button>
@@ -823,7 +825,7 @@
         <div class="corps-carte">
           <p style="font-size:11px;color:var(--muted);margin:0 0 8px">{% t "engine/templates/engine/index.html:762:71" %}</p>
           <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-            <textarea id="cfg-script-exemple-document" rows="22" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
+            <textarea id="cfg-script-exemple-document" data-coloration="python" rows="22" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
           </div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
             <button id="btn-copier-exemple-document" type="button" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer">{% t "engine/templates/engine/index.html:767:214" %}</button>
@@ -874,7 +876,7 @@
         <div class="corps-carte">
           <p style="font-size:11px;color:var(--muted);margin:0 0 8px">{% t "engine/templates/engine/index.html:813:71" %}</p>
           <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-            <textarea id="cfg-script-exemple-formule-colonne" rows="10" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
+            <textarea id="cfg-script-exemple-formule-colonne" data-coloration="python" rows="10" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
           </div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
             <button id="btn-copier-exemple-formule-colonne" type="button" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer">{% t "engine/templates/engine/index.html:818:221" %}</button>
@@ -889,7 +891,7 @@
         <div class="corps-carte">
           <p style="font-size:11px;color:var(--muted);margin:0 0 8px">{% t "engine/templates/engine/index.html:828:71" %}</p>
           <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-            <textarea id="cfg-script-exemple-formule-table" rows="10" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
+            <textarea id="cfg-script-exemple-formule-table" data-coloration="python" rows="10" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
           </div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
             <button id="btn-copier-exemple-formule-table" type="button" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer">{% t "engine/templates/engine/index.html:833:219" %}</button>
@@ -940,7 +942,7 @@
         <div class="corps-carte">
           <p style="font-size:11px;color:var(--muted);margin:0 0 8px">{% t "engine/templates/engine/index.html:879:71" %}</p>
           <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-            <textarea id="cfg-script-exemple-graphique-bi-colonne" rows="10" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
+            <textarea id="cfg-script-exemple-graphique-bi-colonne" data-coloration="python" rows="10" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
           </div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
             <button id="btn-copier-exemple-graphique-bi-colonne" type="button" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer">{% t "engine/templates/engine/index.html:884:226" %}</button>
@@ -955,7 +957,7 @@
         <div class="corps-carte">
           <p style="font-size:11px;color:var(--muted);margin:0 0 8px">{% t "engine/templates/engine/index.html:894:71" %}</p>
           <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-            <textarea id="cfg-script-exemple-graphique-bi-multiples" rows="10" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
+            <textarea id="cfg-script-exemple-graphique-bi-multiples" data-coloration="python" rows="10" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
           </div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
             <button id="btn-copier-exemple-graphique-bi-multiples" type="button" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer">{% t "engine/templates/engine/index.html:899:228" %}</button>
@@ -1005,7 +1007,7 @@
         <div class="corps-carte">
           <p style="font-size:11px;color:var(--muted);margin:0 0 8px">{% t "engine/templates/engine/index.html:944:71" %}</p>
           <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-            <textarea id="cfg-script-exemple-couche-ontologie" rows="14" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
+            <textarea id="cfg-script-exemple-couche-ontologie" data-coloration="python" rows="14" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
           </div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
             <button id="btn-copier-exemple-couche-ontologie" type="button" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer">{% t "engine/templates/engine/index.html:949:222" %}</button>
@@ -1055,7 +1057,7 @@
         <div class="corps-carte">
           <p style="font-size:11px;color:var(--muted);margin:0 0 8px">{% t "engine/templates/engine/index.html:modele_ia:script_hint" %}</p>
           <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-            <textarea id="cfg-script-exemple-modele-ia" rows="14" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
+            <textarea id="cfg-script-exemple-modele-ia" data-coloration="python" rows="14" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
           </div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
             <button id="btn-copier-exemple-modele-ia" type="button" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer">{% t "engine/templates/engine/index.html:modele_ia:btn_copier" %}</button>
@@ -1104,7 +1106,7 @@
         <div class="corps-carte">
           <p style="font-size:11px;color:var(--muted);margin:0 0 8px">{% t "engine/templates/engine/index.html:tache:script_hint" %}</p>
           <div class="CodeMirror-editeur" style="border:1px solid var(--border);border-radius:6px;overflow:hidden">
-            <textarea id="cfg-script-exemple-tache" rows="14" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
+            <textarea id="cfg-script-exemple-tache" data-coloration="python" rows="14" style="width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px"></textarea>
           </div>
           <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:6px">
             <button id="btn-copier-exemple-tache" type="button" style="background:transparent;border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer">{% t "engine/templates/engine/index.html:tache:btn_copier" %}</button>
@@ -1154,7 +1156,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!Array.isArray(window.VUES_AUTORISEES) || !window.VUES_AUTORISEES.length) return;
   const pages = {"/ontologie/":"ontologie","/blockchain/":"blockchain","/messagerie/":"messagerie","/publicites/":"publicites",
     "/agenda/":"agenda","/chatbot/":"chatbot","/taches/":"taches","/sms/":"sms","/recommandations/":"recommandations",
-    "/flux/":"flux","/finances/":"finances","/paiement-config/":"paiements","/wallets-clients/":"wallet","/partages-agents/":"partages_agents"};
+    "/flux/":"flux","/spark/":"spark","/finances/":"finances","/paiement-config/":"paiements","/wallets-clients/":"wallet","/partages-agents/":"partages_agents"};
   document.querySelectorAll("a[href]").forEach(a => {
     const h = (a.getAttribute("href") || "").split(/[?#]/)[0];
     if (pages[h] && !window.VUES_AUTORISEES.includes(pages[h])) a.style.display = "none";
@@ -1193,5 +1195,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
 <script src="{% static 'engine/js/index_7.js' %}"></script>
 <script src="{% static 'engine/js/icones.js' %}"></script>
+<script src="{% static 'engine/js/alertes_taches.js' %}" data-source="vision,tables" defer></script>
 </body>
 </html>

@@ -717,7 +717,7 @@ def _parties_analytiques(table, groupe=True):
     l'EAV) : un groupe entièrement dénaturé n'a aucune partie lue, comme dans l'EAV."""
     if not groupe or not table.groupe_id:
         return [table]
-    return list(table.groupe.tables.filter(denaturee=False).order_by("partie_index", "id"))
+    return list(table.groupe.tables.filter(denaturee=False, actif_dans_groupe=True).order_by("partie_index", "id"))
 
 
 def structure_groupe_divergente(table) -> list:

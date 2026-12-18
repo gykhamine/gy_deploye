@@ -123,6 +123,7 @@ def _notifier_sortie(entreprise, libelle, montant):
     try:
         from . import notifications as _n
         _n.notifier_sortie_especes(entreprise, libelle, montant)
+        # La tâche choisie pour une sortie d'espèces part de l'écriture du journal (comptabilite.noter -> finances_signaux), plus d'ici.
     except Exception:
         logger.exception(_gt("rg6.msg.137"))
 

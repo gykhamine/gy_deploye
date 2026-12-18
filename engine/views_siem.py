@@ -24,7 +24,7 @@ from .siem_cache import cache
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import siem_noyau as siem
 from . import siem_incident
@@ -300,6 +300,40 @@ def api_siem_config(request):
     except (ValueError, TypeError) as e:
         return JsonResponse({"erreur": str(e)}, status=400)
     return JsonResponse({"ok": True, "mode": cfg["mode"]})
+
+
+@_garde
+@require_http_methods(["GET", "POST"])
+def api_siem_actions(request):
+    """Action (tâche) lancée à chaque alerte, règle par règle.
+      GET  → {"regles": [{"regle", "tache_id"}], "taches": [{"id","nom"}], "textes": {...}}
+      POST → {"regle": "...", "tache_id": 12 | null}
+    Même garde que tout réglage SIEM (super-administrateur, session, ré-authentification récente) ; seules les tâches de l'entreprise de l'administrateur sont proposées."""
+    from .models import TachePlanifiee
+    from .siem_actions import regles_connues
+    from .views import _entreprise_courante
+    entreprise = _entreprise_courante(request)
+    cfg_actions = dict(siem.config().get("actions_alertes") or {})
+    message = ""
+    if request.method == "POST":
+        corps = _corps(request)
+        regle = str(corps.get("regle") or "")[:80]
+        if not regle or regle not in regles_connues(cfg_actions.keys()) and not regle.replace("_", "").isalnum():
+            return JsonResponse({"erreur": t("engine/declencheur_tache:err_requete")}, status=400)
+        identifiant, tache = corps.get("tache_id"), None
+        if identifiant not in (None, ""):
+            tache = TachePlanifiee.objects.filter(id=identifiant, entreprise=entreprise).first() if str(identifiant).isdigit() else None
+            if tache is None:
+                return JsonResponse({"erreur": t("engine/declencheur_tache:err_tache")}, status=404)
+        cfg_actions = siem.definir_action_alerte(regle, tache.id if tache else None, request.user, siem.adresse_ip(request))
+        message = _siem_tf("engine/declencheur_tache:siem_ok", v1=regle, v2=tache.nom) if tache else _siem_tf("engine/declencheur_tache:siem_ok_aucune", v1=regle)
+    taches = TachePlanifiee.objects.filter(entreprise=entreprise).order_by("nom")
+    vues = {a.get("regle") for a in _lignes_chaine(("siem_alerte",), 500)}
+    return JsonResponse({
+        "regles": [{"regle": r, "tache_id": cfg_actions.get(r)} for r in regles_connues(set(vues) | set(cfg_actions))],
+        "taches": [{"id": x.id, "nom": x.nom} for x in taches],
+        "textes": {c: t(f"engine/declencheur_tache:{c}") for c in ("siem_titre", "siem_aide", "aucune", "siem_regle", "siem_action")},
+        "message": message})
 
 
 @_garde

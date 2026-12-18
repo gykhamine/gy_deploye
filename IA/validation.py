@@ -30,6 +30,7 @@ from . import separation as _sep
 # Seuils (réglables ici, nulle part ailleurs).
 TOLERANCE_REGRESSION = 0.02        # le nouveau score peut être au plus 2 points sous celui du modèle en service
 BLOQUER_SURAPPRENTISSAGE = False   # True : un écart entraînement/test supérieur à ECART_SURAPPRENTISSAGE rejette le modèle
+BLOQUER_QUALITE = False            # True : un score ou un gain sous les seuils (IA/separation.py) rejette le modèle ; False : il est mis en service « à surveiller » (voyant rouge)
 N_ECHANTILLON = 200                # nombre de lignes utilisées pour les contrôles de prédiction
 TOLERANCE_RECHARGEMENT = 1e-5      # écart relatif admis entre le modèle en mémoire et le .gy rechargé (arrondi des flottants)
 
@@ -45,6 +46,8 @@ OK, ECHEC, AVERTISSEMENT, NON_VERIFIE = "ok", "echec", "avertissement", "non_ver
 VERDICT_VALIDE = "valide"          # tous les contrôles ont pu être faits et sont réussis
 VERDICT_NON_VERIFIE = "non_verifie"  # aucun échec, mais au moins un contrôle n'a pas pu être fait
 VERDICT_REJETE = "rejete"          # au moins un contrôle bloquant a échoué : le modèle ne doit pas être mis en service
+VERDICT_A_SURVEILLER = "a_surveiller"   # mis en service, mais la qualité sur les 20 % jamais vus est sous les seuils : voyant rouge
+CODES_QUALITE = ("qualite_test", "qualite_gain")
 
 
 def _controle(code, famille, statut, bloquant=True, params=None):
@@ -151,7 +154,7 @@ def controle_predictions(modele, X_ref, recharger=None):
 
 
 # ── Validation : le modèle est-il bon ? ─────────────────────────────────────────────────────────────────────────
-def controle_qualite(test_auto, ancien_test=None, finetune=False, regression_ignoree=False):
+def controle_qualite(test_auto, ancien_test=None, finetune=False, regression_ignoree=False, bloquer_qualite=None):
     """Qualité sur les 20 % jamais vus (verdict de `separation.tester_modele`), surapprentissage, non-régression face au modèle en service."""
     if not test_auto:
         return [_controle("qualite_test", FAMILLE_VALIDATION, NON_VERIFIE)]
@@ -160,7 +163,14 @@ def controle_qualite(test_auto, ancien_test=None, finetune=False, regression_ign
     if v == _sep.VERDICT_BON:
         res = [_controle("qualite_test", FAMILLE_VALIDATION, OK, params=[score])]
     elif v == _sep.VERDICT_INAPPROPRIE:
-        res = [_controle("qualite_test", FAMILLE_VALIDATION, ECHEC, params=[score, test_auto.get("seuil")])]
+        bloquer = BLOQUER_QUALITE if bloquer_qualite is None else bool(bloquer_qualite)
+        seuil, gain, seuil_gain = test_auto.get("seuil"), test_auto.get("gain"), test_auto.get("seuil_gain")
+        score_ok = score is not None and seuil is not None and score >= seuil
+        if score_ok and gain is not None and seuil_gain is not None:   # le score passe : c'est le gain sur la réponse naïve qui est trop faible
+            res = [_controle("qualite_gain", FAMILLE_VALIDATION, ECHEC, bloquant=bloquer,
+                             params=[score, test_auto.get("reference"), gain, seuil_gain])]
+        else:
+            res = [_controle("qualite_test", FAMILLE_VALIDATION, ECHEC, bloquant=bloquer, params=[score, seuil])]
     else:
         return [_controle("qualite_test", FAMILLE_VALIDATION, NON_VERIFIE, params=[test_auto.get("n_test")])]
     if test_auto.get("surapprentissage"):
@@ -177,12 +187,16 @@ def controle_qualite(test_auto, ancien_test=None, finetune=False, regression_ign
 
 # ── Décision ────────────────────────────────────────────────────────────────────────────────────────────────────
 def decider(controles):
-    """Verdict global : `rejete` dès qu'un contrôle bloquant échoue ; sinon `non_verifie` si un contrôle n'a pas pu être fait
+    """Verdict global : `rejete` dès qu'un contrôle bloquant échoue ; sinon `a_surveiller` si la qualité est sous les seuils sans être
+    bloquante (le modèle est mis en service, voyant rouge) ; sinon `non_verifie` si un contrôle n'a pas pu être fait
     (ou s'il n'y en a aucun), sinon `valide`. Un avertissement (ex. surapprentissage non bloquant) n'empêche pas « valide »."""
     bloquants = [c for c in controles if c["bloquant"]]
     avertis = [c for c in controles if c["statut"] in (AVERTISSEMENT, NON_VERIFIE) or (c["statut"] == ECHEC and not c["bloquant"])]
+    qualite_faible = any(c["code"] in CODES_QUALITE and c["statut"] == ECHEC for c in controles)
     if bloquants:
         verdict = VERDICT_REJETE
+    elif qualite_faible:
+        verdict = VERDICT_A_SURVEILLER
     elif not controles or any(c["statut"] == NON_VERIFIE for c in controles):
         verdict = VERDICT_NON_VERIFIE
     else:
@@ -191,12 +205,13 @@ def decider(controles):
             "bloquants": [c["code"] for c in bloquants], "avertissements": [c["code"] for c in avertis]}
 
 
-def valider_modele(modele, *, X_ref=None, recharger=None, test_auto=None, ancien_test=None, finetune=False, regression_ignoree=False):
+def valider_modele(modele, *, X_ref=None, recharger=None, test_auto=None, ancien_test=None, finetune=False, regression_ignoree=False,
+                   bloquer_qualite=None):
     """Passe tous les contrôles et décide. Ne lève jamais : un contrôle qui plante devient « non vérifié »."""
     controles = []
     for f, args in ((controle_poids, (modele,)), (controle_normalisation, (modele, finetune)),
                     (controle_predictions, (modele, X_ref, recharger)),
-                    (controle_qualite, (test_auto, ancien_test, finetune, regression_ignoree))):
+                    (controle_qualite, (test_auto, ancien_test, finetune, regression_ignoree, bloquer_qualite))):
         try:
             controles.extend(f(*args))
         except Exception:

@@ -1,5 +1,6 @@
 {% extends "engine/page_simple.html" %}
 {% load i18n_extras %}
+{% load static %}
 {% block classe_page %}page-agenda{% endblock %}
 {% block titre %}{% t "engine/templates/engine/agenda.html:4:23" %}{% endblock %}
 {% block contenu %}
@@ -42,7 +43,7 @@
 <div class="ag-carte"><h2>{% t "engine/templates/engine/agenda.html:42:32" %} <small id="ag-compte"></small></h2><div id="ag-a-faire"></div></div>
 <div class="ag-carte"><h2>{% t "engine/templates/engine/agenda.html:43:32" %}</h2><div id="ag-closes"></div></div>
 {% endblock %}
-{% block script %}<script>
+{% block script %}<script src="{% static 'engine/js/alertes_taches.js' %}" data-source="agenda" defer></script><script>
 const LANGUE = "{{ langue }}", S = {taches: [], cibles: [], edition: null};
 const L = {fait: tj("engine/templates/engine/agenda.html:js:47:21"), pasFait: tj("engine/templates/engine/agenda.html:js:47:50"), retard: tj("engine/templates/engine/agenda.html:js:47:86"), modifier: tj("engine/templates/engine/agenda.html:js:47:124"),
            supprimer: tj("engine/templates/engine/agenda.html:js:48:26"), moi: tj("engine/templates/engine/agenda.html:js:48:58"), rien: tj("engine/templates/engine/agenda.html:js:48:81"), quand: tj("engine/templates/engine/agenda.html:js:48:122"),

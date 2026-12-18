@@ -69,6 +69,18 @@ def _lignes_completes(colonnes):
     return [i for i in range(len(colonnes[0])) if all(c[i] is not None for c in colonnes)]
 
 
+def _avis_exces(noms, colonnes, retenues):
+    """Une phrase (i18n) par variable dont des valeurs RENSEIGNÉES sont écartées faute de valeur dans les autres variables : toutes les lignes
+    sont lues, seules les lignes complètes servent au calcul, et l'excédent de chaque variable est notifié (jamais écarté en silence)."""
+    garde, avis = set(retenues), []
+    for nom, col in zip(noms, colonnes):
+        renseignees = [i for i, v in enumerate(col) if v is not None]
+        exces = sum(1 for i in renseignees if i not in garde)
+        if exces:
+            avis.append(tf("sg.avert.exces_variable", v1=nom, v2=len(renseignees), v3=len(garde), v4=exces))
+    return avis
+
+
 def _force_nom(v):
     return _s._force(v)
 
@@ -85,6 +97,7 @@ def continues(variables: list[dict]) -> dict:
     avert = []
     if len(garde) < n_total:
         avert.append(tf("sg.avert.lignes_perdues", v1=n_total - len(garde), v2=n_total))
+        avert.extend(_avis_exces([c["nom"] for c in cols], brut, garde))
     if X.shape[0] >= 2:
         sd = X.std(axis=0, ddof=1)
         constantes = [cols[j]["nom"] for j in range(len(cols)) if sd[j] == 0]
@@ -230,6 +243,9 @@ def qualitatives(variables: list[dict]) -> dict:
             avert.append(tf("sg.avert.modalites", v1=c["nom"], v2=maxi, v3=k))
             continue
         cols.append({"nom": c["nom"], "etiq": etiq, "k": k})
+        vides = sum(1 for e in etiq if e is None)
+        if vides:
+            avert.append(tf("sg.avert.vides_variable", v1=c["nom"], v2=vides, v3=len(etiq)))
     if len(cols) < 2:
         raise ValueError(tf("sg.err.deux_quali", v1=maxi))
     p = len(cols)
@@ -417,6 +433,7 @@ def continues_par_qualitative(variables: list[dict], groupe: dict) -> dict:
     complet = [i for i in range(n_total) if etiq_brut[i] is not None and all(b[i] is not None for b in brut)]
     if len(complet) < n_total:
         avert.append(tf("sg.avert.lignes_perdues", v1=n_total - len(complet), v2=n_total))
+        avert.extend(_avis_exces([c["nom"] for c in cols] + [groupe["nom"]], brut + [etiq_brut], complet))
     mod = groupes_de(complet)
     if len(cols) >= 2 and 2 <= len(mod) <= maxg:
         etiq = [etiq_brut[i] for i in complet if etiq_brut[i] in mod]

@@ -117,7 +117,7 @@ def _table_colonnes_vers_classes(table, colonnes_entree=None):
 
 
 def resoudre_dataset(tables, colonne_cible="", colonnes_entree=None, colonnes_sortie=None,
-                     structure_figee=None, sans_cible=False):
+                     structure_figee=None, sans_cible=False, cible_obligatoire=False):
     """Point d'entree principal : tables (liste de TableDynamique, ordre =
     ordre de selection dans l'interface) -> dict {X, y, documents, n_lignes}.
 
@@ -159,6 +159,11 @@ def resoudre_dataset(tables, colonne_cible="", colonnes_entree=None, colonnes_so
     telles quelles au lieu d'etre recalculees sur les seules lignes nouvelles : sinon les colonnes de X et les
     indices de classe de y ne correspondraient plus aux poids deja appris.
 
+    Lignes sans cible (vide / illisible) : ECARTEES de X et y (jamais apprises comme une classe « vide » ni comme un 0), leur nombre est
+    signale dans `alertes_encodage` et `lignes` donne la position brute de chaque ligne gardee (realignement de la decoupe 80/20).
+    `alertes_encodage` : liste de (cle i18n, variables) sur tout ce que l'encodage a fait sans bruit (valeurs vides, modalites jamais vues,
+    vocabulaire plafonne...) ; _executer_entrainement les ecrit dans le journal.
+
     - Sinon (1 table, ou plusieurs tables AVEC colonne(s) cible) : X/y
       classiques, cible extraite de la PREMIERE table. Si plusieurs tables
       sont fournies dans ce cas, leurs X respectifs sont concatenes
@@ -177,6 +182,10 @@ def resoudre_dataset(tables, colonne_cible="", colonnes_entree=None, colonnes_so
         # Modeles sans colonne cible (groupes...) : X = lignes x colonnes choisies, y = None. Sans ce drapeau, une
         # absence de cible declenche les modes « une colonne = une classe » / « une table = une classe » ci-dessous.
         cible_slugs = []
+
+    if cible_obligatoire and not sans_cible and not cible_slugs:
+        # Classifieur/regresseur : sans cible, ne JAMAIS retomber en « une colonne/table = une classe » (message trompeur).
+        raise DatasetError(tf("ia.cible.obligatoire", v1=tables[0].nom))
 
     premiere = tables[0]
     champs_premiere = list(premiere.champs.all())
@@ -251,6 +260,8 @@ def resoudre_dataset(tables, colonne_cible="", colonnes_entree=None, colonnes_so
     specs_figes = {sp["slug"]: sp for sp in (structure_figee.get("encodeurs") or []) if isinstance(sp, dict) and sp.get("slug")}
     vocab_fige = structure_figee.get("vocabulaire_texte") or None
     classes_figees = structure_figee.get("classes_cible") or None
+    masque_cible = None          # une valeur par ligne : la cible est-elle renseignee ? (None = aucune ligne ecartee)
+    slugs_entree = {}            # slug -> nom de la table : la saisie d'une prediction se fait par slug, il doit etre unique
     for i, table in enumerate(tables):
         if i == 0:
             # Entree de la premiere table : selection explicite
@@ -263,15 +274,26 @@ def resoudre_dataset(tables, colonne_cible="", colonnes_entree=None, colonnes_so
                 entree_slugs = [s for s in colonnes_entree if s not in cible_slugs]
                 X_table, _slugs, vocabulaire_texte = _table_vers_matrice(
                     table, inclure_slugs=entree_slugs, collecteur_encodeurs=collecteur_enc,
-                    specs_figes=specs_figes, vocab_fige=vocab_fige, standardiser=(len(tables) == 1))
+                    specs_figes=specs_figes, vocab_fige=vocab_fige, standardiser=(len(tables) == 1),
+                    vectoriser_texte=(len(tables) == 1))
             else:
                 X_table, _slugs, vocabulaire_texte = _table_vers_matrice(
                     table, exclure_slug=cible_slugs or None, collecteur_encodeurs=collecteur_enc,
-                    specs_figes=specs_figes, vocab_fige=vocab_fige, standardiser=(len(tables) == 1))
+                    specs_figes=specs_figes, vocab_fige=vocab_fige, standardiser=(len(tables) == 1),
+                    vectoriser_texte=(len(tables) == 1))
         else:
-            X_table, _slugs, _meta_ignoree = _table_vers_matrice(table, vectoriser_texte=False)
+            # Tables suivantes : encodees PAR TYPE comme la premiere (choix, dates, texte...), recettes memorisees avec les siennes.
+            # Auparavant : colonnes numeriques seulement, tout autre type refuse. Pas de standardisation ici (une table suivante peut
+            # porter des tenseurs, dont la saisie reste brute) ni de vocabulaire a part : tout passe par les recettes.
+            X_table, _slugs, _meta_ignoree = _table_vers_matrice(
+                table, vectoriser_texte=False, collecteur_encodeurs=collecteur_enc, specs_figes=specs_figes)
         if X_table is None:
             continue
+        noms_colonnes = {c.slug: c.nom for c in table.champs.all()}
+        for slug in _slugs:
+            if slug in slugs_entree and slugs_entree[slug] != table.nom:
+                raise DatasetError(tf("ia.encodage.slug_double", v1=noms_colonnes.get(slug, slug), v2=slugs_entree[slug], v3=table.nom))
+            slugs_entree[slug] = table.nom
         if n_lignes is None:
             n_lignes = X_table.shape[0]
         elif X_table.shape[0] != n_lignes:
@@ -280,18 +302,28 @@ def resoudre_dataset(tables, colonne_cible="", colonnes_entree=None, colonnes_so
             )
         X_parts.append(X_table)
         if i == 0 and cible_slugs:
+            lecteur_cible = _LecteurColonnes(premiere)
             if len(cible_slugs) == 1:
                 # Cible unique : meme logique qu'avant, y compris
                 # l'encodage categoriel automatique (ex: "chat"/"chien").
                 champ_cible = champs_par_slug_premiere.get(cible_slugs[0])
                 if not champ_cible:
                     raise DatasetError(tf("engine/ia_integration/_part_002.py:g:285:40", v1=cible_slugs[0], v2=premiere.nom))
-                valeurs_cible = _LecteurColonnes(premiere).valeurs(champ_cible)
-                if champ_cible.type_champ in champ_cible.TYPES_CHOIX:
-                    y, classes_cible = _encoder_cible_categorielle(champ_cible, valeurs_cible, classes_figees=classes_figees)
+                valeurs_cible = lecteur_cible.valeurs(champ_cible)
+                # Lignes sans cible : ecartees (une cible vide n'est ni une classe ni un 0 a apprendre) ; comptees et signalees plus bas.
+                presents = _masque_cible_presente(champ_cible, valeurs_cible)
+                if not all(presents):
+                    masque_cible = presents
+                    if not any(presents):
+                        raise DatasetError(tf("ia.encodage.cible_aucune", v1=champ_cible.nom, v2=len(presents)))
+                if champ_cible.type_champ in _TYPES_CIBLE_CATEGORIELLE:
+                    gardees = valeurs_cible if masque_cible is None else [v for v, p in zip(valeurs_cible, presents) if p]
+                    y, classes_cible = _encoder_cible_categorielle(champ_cible, gardees, classes_figees=classes_figees)
                 else:
                     y = _valeur_colonne_ndarray(champ_cible, valeurs_cible)
                     classes_cible = None
+                    if masque_cible is not None:
+                        y = y[np.asarray(masque_cible, dtype=bool)]
                 if y.ndim == 1:
                     y = y.reshape(-1, 1)
             else:
@@ -307,6 +339,17 @@ def resoudre_dataset(tables, colonne_cible="", colonnes_entree=None, colonnes_so
                         tf("engine/ia_integration/_part_002.py:g:307:25", v1=cible_slugs, v2=premiere.nom)
                     )
                 classes_cible = None
+                # Cible multi-colonnes : une ligne est ecartee des qu'UNE de ses cibles est vide ou illisible.
+                presents = [True] * y.shape[0]
+                for slug in cible_slugs:
+                    champ_c = champs_par_slug_premiere.get(slug)
+                    if champ_c is not None:
+                        presents = [a and b for a, b in zip(presents, _masque_cible_presente(champ_c, lecteur_cible.valeurs(champ_c)))]
+                if not all(presents):
+                    if not any(presents):
+                        raise DatasetError(tf("ia.encodage.cible_aucune", v1=", ".join(cible_slugs), v2=len(presents)))
+                    masque_cible = presents
+                    y = y[np.asarray(presents, dtype=bool)]
                 if y.ndim == 1:
                     y = y.reshape(-1, 1)
 
@@ -315,12 +358,25 @@ def resoudre_dataset(tables, colonne_cible="", colonnes_entree=None, colonnes_so
     X = X_parts[0] if len(X_parts) == 1 else np.concatenate(
         [p.reshape(p.shape[0], -1) for p in X_parts], axis=1
     )
+    lignes = None
+    if masque_cible is not None:
+        garde = np.asarray(masque_cible, dtype=bool)
+        if X.shape[0] != garde.shape[0]:
+            raise DatasetError(tf("ia.encodage.cible_alignement", v1=premiere.nom, v2=X.shape[0], v3=garde.shape[0]))
+        X = X[garde]
+        lignes = np.flatnonzero(garde).tolist()
+        n_lignes = int(X.shape[0])
+        _noter(collecteur_enc, "ia.encodage.cible_ecartee", v1=", ".join(cible_slugs), v2=int(garde.size - garde.sum()), v3=int(garde.size))
     resultat = {"X": X, "y": y, "documents": None, "n_lignes": n_lignes}
+    if lignes is not None:
+        resultat["lignes"] = lignes      # position brute de chaque ligne gardee : _indices_test_dataset realigne la decoupe 80/20
     if classes_cible is not None:
         resultat["classes_cible"] = classes_cible
+    if collecteur_enc.get("alertes"):
+        resultat["alertes_encodage"] = list(collecteur_enc["alertes"])
     if vocabulaire_texte is not None:
         resultat["vocabulaire_texte"] = vocabulaire_texte
-    elif len(tables) == 1 and collecteur_enc["complet"] and collecteur_enc["specs"]:
+    elif collecteur_enc["complet"] and collecteur_enc["specs"]:
         resultat["encodeurs_colonnes"] = collecteur_enc["specs"]
     return resultat
 
@@ -408,8 +464,10 @@ def _resoudre_dataset_texte_slm(tables, tache, colonnes_entree=None,
     sentences, labels, lignes = [], [], []   # lignes : position brute de chaque phrase gardée (réalignement de la découpe 80/20)
     valeurs_invalides = set()
     lecteur_paires = _LecteurColonnes(premiere)
+    ecartees = 0
     for position, (texte, cible) in enumerate(zip(lecteur_paires.valeurs(champ_texte), lecteur_paires.valeurs(champ_cible))):
-        if not texte or cible is None or str(cible) == "":
+        if not texte or cible is None or str(cible).strip() == "":
+            ecartees += 1
             continue
         cible_str = str(cible).strip()
         if cible_str not in index_classe:
@@ -430,10 +488,15 @@ def _resoudre_dataset_texte_slm(tables, tache, colonnes_entree=None,
             tf("engine/ia_integration/_part_002.py:g:435:13", v1=champ_texte.nom, v2=champ_cible.nom)
             + ", ".join(classes) + ")."
         )
-    return {
+    resultat = {
         "X": None, "y": None, "documents": None, "n_lignes": len(sentences),
         "sentences": sentences, "labels": labels, "classes_cible": classes, "lignes": lignes,
     }
+    if ecartees:
+        # Phrase sans texte ou sans etiquette : ecartee de l'entrainement, jamais en silence.
+        resultat["alertes_encodage"] = [("ia.encodage.slm_ecartees", {
+            "v1": champ_texte.nom, "v2": champ_cible.nom, "v3": ecartees, "v4": ecartees + len(sentences)})]
+    return resultat
 
 
 def _valider_compatibilite_modele(type_modele, sig, dataset):

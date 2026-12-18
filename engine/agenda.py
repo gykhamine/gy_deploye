@@ -88,6 +88,8 @@ def emettre(entreprise, membre=None, maintenant=None):
             rappels.update(lue=True, lue_le=maintenant)
             _annoncer(tache, "agenda_retard", tf("engine/agenda.py:89:50", v1=tache.titre),
                       tf("engine/agenda.py:90:26", v1=_quand(tache.echeance)), cfg)
+            from . import alertes_actions   # tâche choisie par l'administrateur pour un retard (jamais bloquant)
+            alertes_actions.declencher(entreprise.id, "agenda", "agenda_retard", None, {"agenda_id": tache.id, "titre": tache.titre})
             n += 1
     return n
 
