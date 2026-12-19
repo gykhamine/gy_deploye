@@ -5,7 +5,6 @@ from .securite import vue_sante
 from . import usabilite, maj_table
 from . import views_modules
 from . import views_blueprint
-from . import views_preparation
 from . import views_formulaire_tache
 from . import views_declencheurs_taches
 from . import views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu, views_entites
@@ -235,10 +234,7 @@ urlpatterns = [
     path("api/tables/<int:table_id>/syntheses/<int:synthese_id>/archiver/", views_syntheses.api_synthese_archiver, name="api_synthese_archiver"),
     path("tables/<int:table_id>/modules/", views_modules.vue_modules, name="vue_modules"),
     path("blueprint/", views_blueprint.vue_blueprint, name="vue_blueprint"),
-    path("tables/<int:table_id>/preparer/", views_preparation.vue_preparer, name="vue_preparer"),   # sépare les colonnes par type et les transforme en nombres
-    path("api/tables/<int:table_id>/preparer/", views_preparation.api_preparer_apercu, name="api_preparer_apercu"),
     path("api/tables/<int:table_id>/tache-declenchee/", views_formulaire_tache.api_tache_declenchee, name="api_tache_declenchee"),   # administrateur : tâche lancée à chaque enregistrement du formulaire
-    path("api/tables/<int:table_id>/preparer/encoder/", views_preparation.api_preparer_encoder, name="api_preparer_encoder"),
     path("api/blueprint/", views_blueprint.api_blueprint, name="api_blueprint"),
     path("modules/", views_modules.vue_modules_courant, name="vue_modules_courant"),
     path("tables/<int:table_id>/anova/", views_analyses.vue_anova, name="vue_anova"),
