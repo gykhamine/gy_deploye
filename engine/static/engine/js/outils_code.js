@@ -4,7 +4,9 @@
 (function(){
   "use strict";
   if (window.OutilsCode) return;
-  const SELECTEUR = "textarea[data-coloration], textarea.editeur-script-brut, textarea.tache-code";
+  const SELECTEUR = "textarea[data-coloration], textarea.editeur-script-brut, textarea.tache-code, textarea.cm-erreur-script";
+  // Messages d'erreur et journaux affichés hors d'une zone de texte : ils reçoivent le bouton « Copier ».
+  const SEL_MESSAGE = ".erreur-couche, .tache-resultat.erreur, pre[id^='journal-'], #m-res pre";
   const T = (cle, v) => window.tj ? window.tj("engine/static/engine/js/outils_code.js:" + cle, v) : cle;
   let niveau = 0;                    // gardé d'une page à l'autre quand le navigateur le permet
   try { niveau = Number(localStorage.getItem("oc-zoom")) || 0; } catch (e) {}
@@ -19,6 +21,10 @@
 .oc-barre select{flex:1 1 100%;width:100%;min-height:36px;margin:0!important}
 .oc-barre textarea{flex:1 1 100%;width:100%!important;min-height:80px}
 .oc-barre[hidden],.oc-barre [hidden]{display:none!important}
+.oc-copie{width:auto!important;min-height:32px;margin:4px 0!important;padding:3px 12px!important;font:13px system-ui,sans-serif!important;
+  background:var(--fond-tres-sombre,#111)!important;color:var(--text,#e6e6e6)!important;border:1px solid var(--border,#444)!important;border-radius:6px!important;cursor:pointer}
+.oc-copie[hidden]{display:none!important}
+.bloc-erreur-script .oc-barre{margin:4px}
 .oc-info{font-size:12px;opacity:.75}
 .oc-plein{position:fixed!important;inset:0;z-index:99999;display:flex;flex-direction:column;box-sizing:border-box;
   padding:calc(8px + env(safe-area-inset-top,0px)) 8px calc(8px + env(safe-area-inset-bottom,0px));background:var(--fond-noir,#000)}
@@ -76,7 +82,7 @@
 
   /* Numéros de ligne, comme dans Serena : une image de fond qui suit le défilement, sans déplacer le champ. */
   function numeroter(ta){
-    if (!ta.getClientRects().length) return;
+    if (!ta.getClientRects().length || ta.classList.contains("cm-erreur-script")) return;   // une erreur se lit avec retour à la ligne
     const n = ta.value.split("\n").length, cs = getComputedStyle(ta), coul = cs.caretColor || cs.color, cle = n + cs.fontSize + coul;
     if (ta._num !== cle){
       ta._num = cle;
@@ -93,7 +99,7 @@
   }
 
   function attacher(ta){
-    if (ta._oc || !ta.parentNode || !ta.matches(SELECTEUR) || ta.classList.contains("cm-erreur-script")) return;
+    if (ta._oc || !ta.parentNode || !ta.matches(SELECTEUR)) return;
     ta._oc = true;
     const cible = ta.closest(".cc-wrap") || ta, actif = document.activeElement === ta;
     const bloc = el("div", "oc-bloc"), barre = el("div", "oc-barre"), zone = el("div", "oc-barre");
@@ -254,6 +260,7 @@
     // Même barre que l'éditeur de Serena : peu de boutons visibles, le reste derrière « ⋯ ».
     const plus = el("div", "oc-barre"); plus.hidden = true;
     bouton(barre, "", "tout_selectionner", () => { ta.focus({preventScroll: true}); ta.select(); });
+    bouton(barre, "", "copier", async () => dire(await versPressePapiers(selection() || ta.value) ? T("copie") : T("echec")));
     bouton(barre, "", "coller", coller, true);
     bouton(barre, "A−", "zoom_moins", () => zoomer(-1)).style.marginLeft = "auto";
     barre.lastChild.style.setProperty("margin-left", "auto", "important");
@@ -265,7 +272,6 @@
     plus.style.flex = "1 1 100%";
     if (!ta.readOnly || ta.classList.contains("cm-src-lecture-seule")) bouton(plus, "", "competences", competences);
 
-    bouton(plus, "", "copier", async () => dire(await versPressePapiers(selection() || ta.value) ? T("copie") : T("echec")));
     bouton(plus, "", "couper", async () => {
       if (!selection()) return dire(T("rien"));
       if (await versPressePapiers(selection())) inserer(ta, ""); else dire(T("echec"));
@@ -299,14 +305,34 @@
     });
   }
 
+  function copiable(e){
+    let b = e._ocCopie;
+    if (!b){
+      b = e._ocCopie = el("button", "oc-copie", T("copier")); b.type = "button";
+      b.addEventListener("click", async ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        b.textContent = await versPressePapiers(e.textContent.trim()) ? T("copie") : T("echec");
+        setTimeout(() => b.textContent = T("copier"), 1800);
+      });
+      e.after(b);
+    }
+    b.hidden = !e.textContent.trim();
+  }
+
   function scanner(racine){
     if (racine.nodeType !== 1 && racine.nodeType !== 9) return;
     if (racine.nodeType === 1 && racine.matches(SELECTEUR)) attacher(racine);
     racine.querySelectorAll(SELECTEUR).forEach(attacher);
+    if (racine.nodeType === 1 && racine.matches(SEL_MESSAGE)) copiable(racine);
+    racine.querySelectorAll(SEL_MESSAGE).forEach(copiable);
   }
   function demarrer(){
     scanner(document);
-    new MutationObserver(m => m.forEach(x => x.addedNodes.forEach(scanner))).observe(document.documentElement, {childList: true, subtree: true});
+    new MutationObserver(m => m.forEach(x => {
+      x.addedNodes.forEach(scanner);
+      const message = x.target.closest && x.target.closest(SEL_MESSAGE);   // texte changé dans un message déjà là
+      if (message) copiable(message);
+    })).observe(document.documentElement, {childList: true, subtree: true});
   }
   window.OutilsCode = {attacher: attacher};
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer); else demarrer();
