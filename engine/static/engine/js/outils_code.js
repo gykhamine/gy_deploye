@@ -74,6 +74,24 @@
     ta.dispatchEvent(new Event("scroll"));
   }
 
+  /* Numéros de ligne, comme dans Serena : une image de fond qui suit le défilement, sans déplacer le champ. */
+  function numeroter(ta){
+    if (!ta.getClientRects().length) return;
+    const n = ta.value.split("\n").length, cs = getComputedStyle(ta), coul = cs.caretColor || cs.color, cle = n + cs.fontSize + coul;
+    if (ta._num !== cle){
+      ta._num = cle;
+      const t = parseFloat(cs.fontSize), h = t * 1.5, l = String(n).length * t * .62 + 10, haut = parseFloat(cs.paddingTop);
+      let svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + l + '" height="' + (haut + n * h) + '" font-family="monospace" font-size="' + t + '" fill="' + coul + '" opacity=".5" text-anchor="end">';
+      for (let i = 0; i < n; i++) svg += '<text x="' + (l - 4) + '" y="' + (haut + i * h + h * .72) + '">' + (i + 1) + '</text>';
+      const poser = (p, v) => ta.style.setProperty(p, v, "important");
+      poser("line-height", h + "px"); poser("padding-left", (l + 6) + "px"); poser("white-space", "pre"); ta.wrap = "off";
+      poser("background-image", 'url("data:image/svg+xml,' + encodeURIComponent(svg + "</svg>") + '")');
+      poser("background-repeat", "no-repeat");
+      ta.dispatchEvent(new Event("mouseup"));        // la couche colorée reprend les mêmes marges
+    }
+    ta.style.setProperty("background-position", "0 " + -ta.scrollTop + "px", "important");
+  }
+
   function attacher(ta){
     if (ta._oc || !ta.parentNode || !ta.matches(SELECTEUR) || ta.classList.contains("cm-erreur-script")) return;
     ta._oc = true;
@@ -233,33 +251,44 @@
       bouton(zone, "", "comp_exporter", () => location.assign("/api/competences/?export=1"));
       bouton(zone, "", "comp_supprimer", agir(async () => { if (choix.value){ await poster("supprimer", {}, {type, nom: choix.value}); await remplir(); } }));
     });
-    if (!ta.readOnly || ta.classList.contains("cm-src-lecture-seule")) bouton(barre, "", "competences", competences);
-
+    // Même barre que l'éditeur de Serena : peu de boutons visibles, le reste derrière « ⋯ ».
+    const plus = el("div", "oc-barre"); plus.hidden = true;
     bouton(barre, "", "tout_selectionner", () => { ta.focus({preventScroll: true}); ta.select(); });
-    bouton(barre, "", "copier", async () => dire(await versPressePapiers(selection() || ta.value) ? T("copie") : T("echec")));
-    bouton(barre, "", "couper", async () => {
+    bouton(barre, "", "coller", coller, true);
+    bouton(barre, "A−", "zoom_moins", () => zoomer(-1)).style.marginLeft = "auto";
+    barre.lastChild.style.setProperty("margin-left", "auto", "important");
+    bouton(barre, "A+", "zoom_plus", () => zoomer(1));
+    const voirPlus = el("button", "", "⋯"); voirPlus.type = "button"; voirPlus.setAttribute("aria-label", "⋯");
+    voirPlus.setAttribute("aria-expanded", "false");
+    voirPlus.addEventListener("click", e => { e.preventDefault(); plus.hidden = !plus.hidden; voirPlus.setAttribute("aria-expanded", !plus.hidden); });
+    barre.append(voirPlus, plus);
+    plus.style.flex = "1 1 100%";
+    if (!ta.readOnly || ta.classList.contains("cm-src-lecture-seule")) bouton(plus, "", "competences", competences);
+
+    bouton(plus, "", "copier", async () => dire(await versPressePapiers(selection() || ta.value) ? T("copie") : T("echec")));
+    bouton(plus, "", "couper", async () => {
       if (!selection()) return dire(T("rien"));
       if (await versPressePapiers(selection())) inserer(ta, ""); else dire(T("echec"));
     }, true);
-    bouton(barre, "", "coller", coller, true);
-    bouton(barre, "↶", "annuler", () => { ta.focus({preventScroll: true}); document.execCommand("undo"); }, true);
-    bouton(barre, "↷", "retablir", () => { ta.focus({preventScroll: true}); document.execCommand("redo"); }, true);
-    bouton(barre, "A−", "zoom_moins", () => zoomer(-1));
-    bouton(barre, "A+", "zoom_plus", () => zoomer(1));
-    bouton(barre, "🔍", "chercher", chercher);
-    bouton(barre, "№", "aller", aller);
-    bouton(barre, "⇥", "indenter", () => lignes(ta, indenter), true);
-    bouton(barre, "⇤", "desindenter", () => lignes(ta, desindenter), true);
-    bouton(barre, "#", "commenter", () => lignes(ta, commenter), true);
-    bouton(barre, "📂", "ouvrir", ouvrir, true);
-    bouton(barre, "⤓", "telecharger", telecharger);
-    bouton(barre, "⛶", "plein_ecran", plein);
+    bouton(plus, "↶", "annuler", () => { ta.focus({preventScroll: true}); document.execCommand("undo"); }, true);
+    bouton(plus, "↷", "retablir", () => { ta.focus({preventScroll: true}); document.execCommand("redo"); }, true);
+    bouton(plus, "🔍", "chercher", chercher);
+    bouton(plus, "№", "aller", aller);
+    bouton(plus, "⇥", "indenter", () => lignes(ta, indenter), true);
+    bouton(plus, "⇤", "desindenter", () => lignes(ta, desindenter), true);
+    bouton(plus, "#", "commenter", () => lignes(ta, commenter), true);
+    bouton(plus, "📂", "ouvrir", ouvrir, true);
+    bouton(plus, "⤓", "telecharger", telecharger);
+    bouton(plus, "⛶", "plein_ecran", plein);
     barre.appendChild(info);
 
     // lecture seule : les boutons qui écrivent disparaissent, et reviennent si la zone redevient modifiable
     const droits = () => barre.querySelectorAll("[data-ecrit]").forEach(b => b.hidden = ta.readOnly || ta.disabled);
     droits(); new MutationObserver(droits).observe(ta, {attributes: true, attributeFilter: ["readonly", "disabled"]});
     if (niveau) zoomer(0);
+    ["input", "scroll", "focus"].forEach(ev => ta.addEventListener(ev, () => numeroter(ta)));
+    // le script peut aussi être rempli par la page, sans frappe
+    const veille = setInterval(() => ta.isConnected ? numeroter(ta) : clearInterval(veille), 400);
 
     ta.addEventListener("keydown", e => {
       if (e.defaultPrevented) return;                 // la page a déjà traité la touche

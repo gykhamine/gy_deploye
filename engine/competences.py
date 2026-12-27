@@ -168,20 +168,19 @@ def api_competences_depots(request):
                 reponse = HttpResponse(git.archive(racine, nom), content_type="application/zip")
                 reponse["Content-Disposition"] = f'attachment; filename="{nom}.zip"'
                 return reponse
-            biblio = {g: sorted((f.stem for f in (racine / g).glob("*.py")), key=str.lower) for g in TYPES}
-            return JsonResponse({"bibliotheque": biblio, **git.etat(entreprise.id)})
+            if depot := request.GET.get("depot"):
+                return JsonResponse(git.detail(racine, depot, request.GET.get("sha", ""), request.GET.get("chemin", "")))
+            return JsonResponse(git.etat(entreprise.id))
         action, depot = request.POST.get("action"), request.POST.get("depot", "")
-        if action == "ajouter":
-            git.ajouter(racine, depot, request.POST.getlist("chemin"))
-        elif action == "retirer":
-            git.retirer(racine, depot)
-        elif action == "cloner":
+        if action == "cloner":
             git.lancer(entreprise.id, action, url=request.POST.get("url", "").strip())
-        elif action in ("tirer", "pousser", "commiter", "maj_zip"):
+        elif action in ("analyser", "tirer", "pousser", "commiter", "maj_zip"):
             git._dossier(racine, depot)
             options = {"depot": depot}
             if action == "commiter":
-                options.update(auteur=request.user.get_username(), message=request.POST.get("message", "").strip())
+                options.update(auteur=request.user.get_username(), message=request.POST.get("message", "").strip(),
+                               description=request.POST.get("description", "").strip(),
+                               chemins=request.POST.getlist("chemin"), amender=request.POST.get("amender") == "1")
                 if not options["message"]:
                     raise ValueError("comp.page.message_requis")
             if action == "maj_zip":

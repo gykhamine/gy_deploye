@@ -1713,6 +1713,7 @@ const _paginationEtat = {};  // slug -> {page, taille, total, pages}
 const _grilleCriteres = {};
 // Sous-onglet ouvert de la vue Données, par table : formulaire · zone de recherche · analyse exploratoire · tableau.
 const _sousOngletDonnees = {};
+const _vueGroupe = {};   // groupe → "formulaire" | "tables"
 function _criteresGrille(slug){
   return _grilleCriteres[slug] || (_grilleCriteres[slug] = {q:"", tri:"", sens:"", filtres:{}});
 }
@@ -1797,8 +1798,11 @@ async function afficherTable(slug, page){
   if(table.groupe_id){
     const _fin = _partiesGroupe[_partiesGroupe.length - 1];
     html += `<div class="carte"><div class="corps-carte" style="font-size:12px;color:var(--muted)">${escapeHtml(tj("engine/static/engine/js/index_1.js:groupe_table_ouverte", {v1: table.groupe_nom || "", v2: _partiesGroupe.length, v3: _partiesGroupe.reduce((n, t) => n + (t.nombre_lignes || 0), 0), v4: _fin ? " (" + _fin.nom + ")" : ""}))}
-      <div id="groupe-actifs" style="margin-top:8px;display:flex;flex-direction:column;gap:4px">
-        <span>${escapeHtml(tj("engine/static/engine/js/index_1.js:js:groupe_actifs_titre"))}</span>
+      <div class="bascule-groupe" style="display:flex;gap:8px;margin-top:8px">
+        <button type="button" data-vue-groupe="formulaire">${escapeHtml(tj("engine/static/engine/js/index_1.js:1071:69"))}</button>
+        <button type="button" data-vue-groupe="tables">${escapeHtml(tj("engine/static/engine/js/index_1.js:js:groupe_actifs_titre"))} (${_partiesGroupe.length})</button>
+      </div>
+      <div id="groupe-actifs" style="margin-top:8px;display:none;flex-direction:column;gap:4px">
         ${_partiesGroupe.map(t => `<label style="display:flex;gap:6px;align-items:center;color:var(--text)"><input type="checkbox" data-actif-table="${t.id}"${t.actif_groupe === false ? "" : " checked"}> ${escapeHtml(t.nom)} <span style="color:var(--muted)">(${t.nombre_lignes || 0})</span></label>`).join("")}
       </div></div></div>`;
   }
@@ -2145,6 +2149,23 @@ async function afficherTable(slug, page){
   }
 
   // Cases à cocher des membres du groupe : décochée = ses lignes sont ignorées par toutes les analyses du groupe.
+  // Groupe : le formulaire (par défaut) OU la liste des tables actives, l'un à la place de l'autre.
+  const _listeActifs = document.getElementById("groupe-actifs");
+  if(_listeActifs){
+    const _carteForm = _listeActifs.closest(".carte").nextElementSibling;
+    const _voir = (vue) => {
+      _vueGroupe[table.groupe_id] = vue;
+      _listeActifs.style.display = vue === "tables" ? "flex" : "none";
+      if(_carteForm) _carteForm.style.display = vue === "tables" ? "none" : "";
+      document.querySelectorAll("[data-vue-groupe]").forEach(b => {
+        const actif = b.dataset.vueGroupe === vue;
+        b.setAttribute("aria-pressed", actif);
+        b.style.borderColor = actif ? "var(--accent)" : "";
+      });
+    };
+    document.querySelectorAll("[data-vue-groupe]").forEach(b => { b.onclick = () => _voir(b.dataset.vueGroupe); });
+    _voir(_vueGroupe[table.groupe_id] || "formulaire");
+  }
   document.querySelectorAll("#groupe-actifs input[data-actif-table]").forEach(cb => {
     cb.onchange = async () => {
       cb.disabled = true;

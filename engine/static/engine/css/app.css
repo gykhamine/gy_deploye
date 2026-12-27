@@ -2744,6 +2744,8 @@ body #pc-nav, body #ag-nav{display:flex;gap:8px;flex-wrap:wrap;align-items:cente
 body[class] .reco-nav, body[class] .nav-sections, body[class] .flux-nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;overflow-x:auto}
 body[class] .reco-nav a, body[class] .nav-sections a, body[class] .flux-nav a, body[class] .header a.retour, body[class] a.retour, body[class] a.onglet{font:inherit;font-size:13px;cursor:pointer;border-radius:6px;padding:7px 14px;border:1px solid var(--border);background:var(--fond-tres-sombre,#0a0a0a);color:var(--text);white-space:nowrap;text-decoration:none;display:inline-block;line-height:1.4;vertical-align:middle;transition:background .15s,border-color .15s}
 body[class] .reco-nav a:hover, body[class] .nav-sections a:hover, body[class] .flux-nav a:hover, body[class] .header a.retour:hover, body[class] a.retour:hover, body[class] a.onglet:hover{border-color:var(--bordure-info,#3a5060);color:var(--text);text-decoration:none}
+/* Bouton « Retour à {table} » des sidebars : reste dans son cadre, un nom de table long passe à la ligne. */
+body[class] .retour-table a.retour{display:block;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;text-align:center}
 body[class] a.onglet.actif{background:var(--accent);color:var(--texte-accent,#000000);border-color:var(--accent);font-weight:600}
 body[class] a.np-pied{border:1px solid var(--border);border-radius:6px;margin:6px 10px;color:var(--text)}
 body[class] a.btn[hidden], body[class] .reco-nav a[hidden]{display:none}
@@ -3386,3 +3388,7 @@ body.page-blueprint #bp-stats details table{display:block;max-height:260px;overf
 
 /* Correctif : le bouton « Documentation » de la page IA ne se superpose plus aux blocs de la barre latérale (dans le flux, en bas). */
 body.page-ia .side-doc{position:static;z-index:auto;margin:16px 0 0;padding:12px 0 0}
+
+/* BI : un texte plus haut que sa zone commence en haut et défile (centré sinon) ; sur mobile, les titres passent à la ligne. */
+body.page-dashboard_bi .widget-bi-texte .widget-corps{overflow:auto;align-items:safe center}
+@media(max-width:700px){body.page-dashboard_bi .widget-entete .widget-titre{white-space:normal;overflow-wrap:anywhere;min-width:0}}

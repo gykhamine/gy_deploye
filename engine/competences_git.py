@@ -152,13 +152,66 @@ def _identite(depot, auteur):
     return ["-c", f"user.name={auteur}", "-c", f"user.email={sur}@localhost"]
 
 
-def commiter(racine, nom, message, auteur):
+def _liste(depot, *args):
+    """[{etat: A|M|D, chemin}] à partir d'une commande git --name-status."""
+    sortie = _git(depot, "-c", "core.quotepath=false", *args, "--name-status", "--no-renames")
+    return [{"etat": l[0], "chemin": l.split("\t", 1)[1]} for l in sortie.splitlines() if "\t" in l]
+
+
+def changements(racine, nom):
+    """Fichiers modifiés du dépôt, puis compétences de la bibliothèque liées à aucun dépôt (etat N)."""
     _vers_depot(racine, nom)
     depot = _dossier(racine, nom)
     _git(depot, "add", "-A")
-    if not _git(depot, "status", "--porcelain"):
+    liste = _liste(depot, "diff", "--cached")
+    liees = {b for infos in _carte(racine).values() for b in infos["fichiers"]}
+    libres = sorted(f"{g}/{f.name}" for g in TYPES for f in (racine / g).glob("*.py"))
+    return liste + [{"etat": "N", "chemin": c} for c in libres if c not in liees and not (depot / c).exists()]
+
+
+def commiter(racine, nom, message, auteur, chemins, description="", amender=False):
+    """Commit des seuls fichiers cochés, comme Serena ; une compétence nouvelle est d'abord liée au dépôt."""
+    etats = {c["chemin"]: c["etat"] for c in changements(racine, nom)}
+    choisis = [c for c in chemins if c in etats]
+    if not choisis and not amender:
         raise ValueError("comp.page.rien")
-    _git(depot, *_identite(depot, auteur), "commit", "-m", message)
+    ajouter(racine, nom, [c for c in choisis if etats[c] == "N"])
+    depot = _dossier(racine, nom)
+    _git(depot, "reset", "-q")
+    if choisis:
+        _git(depot, "add", "-A", "--", *choisis)
+    corps = ["-m", message] + (["-m", description] if description else [])
+    _git(depot, *_identite(depot, auteur), "commit", *(["--amend"] if amender else []), *corps)
+
+
+def historique(depot):
+    sortie = _git(depot, "log", "-n50", "--date=format:%d/%m/%Y %H:%M", "--format=%H%x1f%h%x1f%an%x1f%ad%x1f%s%x1e", ok=(0, 128))
+    return [dict(zip(("sha", "court", "auteur", "date", "sujet"), r.strip("\n").split("\x1f"))) for r in sortie.split("\x1e") if r.strip()]
+
+
+def detail(racine, nom, sha="", chemin=""):
+    """Fichiers d'un commit, ou diff d'un fichier (dans un commit, ou non encore validé)."""
+    depot = _dossier(racine, nom)
+    if sha and not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("comp.page.inconnu")
+    if not chemin:
+        return {"fichiers": _liste(depot, "show", "--format=", sha)}
+    if sha:
+        return {"diff": _git(depot, "show", "--format=", sha, "--", chemin)[:100000]}
+    etats = {c["chemin"]: c["etat"] for c in changements(racine, nom)}
+    if chemin not in etats:
+        raise ValueError("comp.page.inconnu")
+    if etats[chemin] == "N":
+        lignes = (racine / chemin).read_text(encoding="utf-8", errors="replace").splitlines()
+        return {"diff": "\n".join("+" + l for l in lignes)[:100000]}
+    return {"diff": _git(depot, "diff", "--cached", "--", chemin)[:100000]}
+
+
+def analyser(racine, nom):
+    """Ce que la mise à jour apporterait, sans rien écrire dans la bibliothèque."""
+    depot = _dossier(racine, nom)
+    _git(depot, "fetch")
+    return _liste(depot, "diff", "HEAD...@{u}")
 
 
 def pousser(racine, nom):
@@ -195,14 +248,6 @@ def maj_zip(racine, nom, octets):
     return _vers_biblio(racine, nom)
 
 
-def retirer(racine, nom):
-    """Retire le dépôt ; les compétences restent dans la bibliothèque."""
-    shutil.rmtree(_dossier(racine, nom), ignore_errors=True)
-    carte = _carte(racine)
-    del carte[nom]
-    _ecrire_json(racine / ".depots.json", carte)
-
-
 def archive(racine, nom):
     _vers_depot(racine, nom)
     depot, tampon = _dossier(racine, nom), io.BytesIO()
@@ -221,13 +266,13 @@ def etat(entreprise_id):
         operation = {}
     depots = []
     for nom, infos in sorted(_carte(racine).items()):
-        d = {"nom": nom, "url": infos["url"], "competences": len(infos["fichiers"]), "branche": "", "modifies": 0, "a_envoyer": 0}
+        d = {"nom": nom, "url": infos["url"], "competences": len(infos["fichiers"]), "branche": "", "changements": [], "commits": [], "a_envoyer": 0}
         if not operation.get("en_cours"):
             try:
-                _vers_depot(racine, nom)
+                d["changements"] = changements(racine, nom)
                 depot = _dossier(racine, nom)
+                d["commits"] = historique(depot)
                 d["branche"] = _git(depot, "branch", "--show-current")
-                d["modifies"] = len(_git(depot, "status", "--porcelain").splitlines())
                 d["a_envoyer"] = int(_git(depot, "rev-list", "--count", "@{u}..HEAD", ok=(0, 128)) or 0)
             except (RuntimeError, OSError):
                 pass
@@ -247,7 +292,7 @@ def lancer(entreprise_id, action, **options):
 
 @shared_task(name="engine.competences_git")
 def _operation(entreprise_id, action, options):
-    racine, erreur = _racine(entreprise_id), ""
+    racine, erreur, entrant = _racine(entreprise_id), "", None
     try:
         if action == "maj_zip":
             envoi = racine / ".envoi.zip"
@@ -256,9 +301,12 @@ def _operation(entreprise_id, action, options):
         elif action == "cloner":
             cloner(racine, options["url"])
         elif action == "commiter":
-            commiter(racine, options["depot"], options["message"], options["auteur"])
+            commiter(racine, **{("nom" if k == "depot" else k): v for k, v in options.items()})
+        elif action == "analyser":
+            entrant = analyser(racine, options["depot"])
         else:
             {"tirer": tirer, "pousser": pousser}[action](racine, options["depot"])
     except (RuntimeError, ValueError, OSError, zipfile.BadZipFile) as e:
         erreur = str(e)
-    _ecrire_json(racine / ".etat.json", {"en_cours": False, "action": action, "erreur": erreur})
+    _ecrire_json(racine / ".etat.json", {"en_cours": False, "action": action, "erreur": erreur,
+                                       "depot": options.get("depot", ""), "entrant": entrant})

@@ -1,19 +1,30 @@
 {% extends "engine/page_simple.html" %}
 {% load i18n_extras %}
 {% block contenu %}
-<main style="width:100%;max-width:820px;margin:0 auto;padding:12px;box-sizing:border-box;overflow:auto">
-  <h2>{% t "comp.page.titre" %}</h2>
+<main id="comp">
+  <h1>{% t "comp.page.titre" %}</h1>
   <div id="haut"></div>
   <p id="statut" role="status"></p>
   <div id="depots"></div>
-  <div id="biblio"></div>
-  <div id="editeur"></div>
 </main>
 <style>
-  main input, main textarea, main select { max-width:100%; box-sizing:border-box; margin:3px 0 }
-  main button { margin:3px 4px 3px 0 }
-  main section { border:1px solid var(--border); border-radius:8px; padding:10px; margin:10px 0; overflow-wrap:anywhere }
-  main textarea { width:100%; min-height:260px; font-family:monospace }
+  #comp { width:100%; max-width:760px; margin:0 auto; padding:20px 16px 48px }
+  #comp h1 { font-size:22px; margin-bottom:16px }
+  #comp .carte { padding:16px; margin-bottom:16px }
+  #comp h2 { margin-bottom:12px }
+  #comp label { display:block; margin-top:14px }
+  #comp input:not([type=checkbox]), #comp textarea { display:block; width:100%; margin-top:6px; padding:11px 12px; font:inherit; color:var(--text); background:#000; border:1px solid var(--border); border-radius:6px }
+  #comp textarea { min-height:72px; resize:vertical }
+  #comp .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px }
+  #comp .actions button { flex:1 1 140px; min-height:42px; white-space:normal }
+  #comp details { border-top:1px solid var(--border); margin-top:16px; padding-top:12px }
+  #comp summary { cursor:pointer; padding:4px 0; overflow-wrap:anywhere }
+  #comp .ligne { display:flex; align-items:center; gap:10px; margin-top:8px }
+  #comp .ligne input { width:18px; height:18px; flex:none }
+  #comp .ligne button { flex:1; min-width:0; min-height:38px; text-align:left; white-space:normal; overflow-wrap:anywhere }
+  #comp .etat { flex:none; width:6.5em; font-size:12px }
+  #comp pre { overflow:auto; max-height:320px; margin-top:8px; padding:10px; border:1px solid var(--border); border-radius:6px; font-size:12px }
+  #comp .A { color:var(--ok) } #comp .D { color:var(--danger) }
 </style>
 {% endblock %}
 {% block script %}
@@ -23,13 +34,28 @@ const API = "/api/competences/", DEPOTS = API + "depots/";
 const el = (nom, texte, parent) => { const e = document.createElement(nom); if (texte) e.textContent = texte; if (parent) parent.appendChild(e); return e; };
 const form = o => { const f = new FormData(); for (const [k, v] of Object.entries(o)) [].concat(v).forEach(x => f.append(k, x)); return f; };
 const bouton = (parent, cle, action) => { const b = el("button", K(cle), parent); b.type = "button"; b.onclick = () => Promise.resolve(action(b)).catch(() => {}); return b; };
-const confirme = (b, cle, action) => { if (b.dataset.sur) return action(); b.dataset.sur = 1; b.textContent = K("confirmer"); setTimeout(() => { delete b.dataset.sur; b.textContent = K(cle); }, 3000); };
 const fichierZip = action => { const f = el("input"); f.type = "file"; f.accept = ".zip"; f.onchange = () => f.files[0] && action(f.files[0]); f.click(); };
-const champ = (parent, cle) => { const i = el("input", "", parent); i.placeholder = K(cle); i.setAttribute("aria-label", K(cle)); return i; };
 let attente, etaitEnCours = false;
-const messages = {};
-
+const saisies = {};
 const agir = async o => { await api(DEPOTS, form(o)); await charger(); };
+const actions = parent => { const d = el("div", "", parent); d.className = "actions"; return d; };
+const lire = async o => api(DEPOTS + "?" + new URLSearchParams(o));
+
+function fichier(parent, f, depot, sha){
+  const l = el("div", "", parent); l.className = "ligne";
+  const zone = el("pre", "", parent); zone.hidden = true;
+  const b = el("button", f.chemin, l); b.type = "button";
+  b.onclick = async () => {
+    if (zone.hidden){
+      const d = await lire({depot, chemin: f.chemin, ...(sha ? {sha} : {})});
+      zone.replaceChildren();
+      for (const t of d.diff.split("\n")) el("div", t || " ", zone).className = t[0] === "+" ? "A" : t[0] === "-" ? "D" : "";
+    }
+    zone.hidden = !zone.hidden;
+  };
+  const e = el("span", K("etat_" + f.etat), l); e.className = "etat " + f.etat;
+  return l;
+}
 
 async function charger(){
   clearTimeout(attente);
@@ -37,60 +63,59 @@ async function charger(){
   $("statut").textContent = op.en_cours ? K("en_cours") : op.erreur || (etaitEnCours ? K("termine") : "");
   if (op.en_cours) attente = setTimeout(charger, 1500);
   etaitEnCours = !!op.en_cours;
-
-  const depots = $("depots"); depots.replaceChildren(); el("h3", K("depots"), depots);
-  if (!d.depots.length) el("p", K("aucun_depot"), depots);
+  const zone = $("depots"); zone.replaceChildren();
+  if (!d.depots.length) el("p", K("aucun_depot"), zone);
   for (const r of d.depots){
-    const s = el("section", "", depots);
-    el("strong", r.nom + (r.branche ? " (" + r.branche + ")" : ""), s); el("div", r.url, s);
-    el("p", tj("engine/templates/engine/competences.html:js:resume", {v1: r.competences, v2: r.modifies, v3: r.a_envoyer}), s);
-    const msg = champ(s, "message"); msg.value = messages[r.nom] || ""; msg.oninput = () => messages[r.nom] = msg.value; el("br", "", s);
+    const s = el("section", "", zone); s.className = "carte";
+    el("h2", r.nom + (r.branche ? " (" + r.branche + ")" : ""), s); el("div", r.url, s).style.overflowWrap = "anywhere";
+    const v = saisies[r.nom] ||= {message: "", description: "", coches: {}, amender: false};
     const sur = o => agir({depot: r.nom, ...o});
-    bouton(s, "tirer", () => sur({action: "tirer"}));
-    bouton(s, "commit", () => sur({action: "commiter", message: msg.value}));
-    bouton(s, "pousser", () => sur({action: "pousser"}));
-    bouton(s, "maj_zip", () => fichierZip(z => sur({action: "maj_zip", zip: z})));
-    bouton(s, "ajouter", () => sur({action: "ajouter", chemin: [...$("biblio").querySelectorAll("input:checked")].map(c => c.value)}));
-    bouton(s, "zip", () => location.assign(DEPOTS + "?zip=" + encodeURIComponent(r.nom)));
-    bouton(s, "retirer", b => confirme(b, "retirer", () => sur({action: "retirer"})));
-    if (op.en_cours) s.querySelectorAll("button").forEach(b => b.disabled = true);
-  }
 
-  const biblio = $("biblio"), coches = new Set([...biblio.querySelectorAll("input:checked")].map(c => c.value));
-  biblio.replaceChildren(); el("h3", K("bibliotheque"), biblio);
-  bouton(biblio, "nouvelle", () => editer("dashboard", "", ""));
-  for (const [type, noms] of Object.entries(d.bibliotheque)){
-    if (!noms.length) continue;
-    const det = el("details", "", biblio); el("summary", type + " (" + noms.length + ")", det);
-    det.open = noms.some(n => coches.has(type + "/" + n + ".py"));
-    for (const n of noms){
-      const l = el("div", "", det), c = el("input", "", l); c.type = "checkbox"; c.value = type + "/" + n + ".py"; c.checked = coches.has(c.value); c.setAttribute("aria-label", n);
-      const a = el("button", n, l); a.type = "button";
-      a.onclick = async () => editer(type, n, (await api(API + "?" + new URLSearchParams({type, nom: n}))).code);
+    const maj = actions(s);
+    bouton(maj, "analyser", () => sur({action: "analyser"}));
+    bouton(maj, "maj_zip", () => fichierZip(z => sur({action: "maj_zip", zip: z})));
+    if (op.depot === r.nom && op.entrant){
+      if (!op.entrant.length) el("p", K("a_jour"), s);
+      else {
+        for (const f of op.entrant){ const l = el("div", "", s); l.className = "ligne"; el("span", K("etat_" + f.etat), l).className = "etat " + f.etat; el("span", f.chemin, l); }
+        bouton(actions(s), "appliquer", () => sur({action: "tirer"})).className = "principal";
+      }
     }
-  }
-}
 
-function editer(type, nom, code){
-  const z = $("editeur"); z.replaceChildren(); const s = el("section", "", z);
-  const genre = el("select", "", s); Object.values({{ types|safe }}).forEach(t => genre.add(new Option(t, t))); genre.value = type; genre.disabled = !!nom;
-  const n = champ(s, "nom"); n.value = nom;
-  const ta = el("textarea", "", s); ta.value = code; ta.spellcheck = false;
-  const envoyer = async (o, params) => { await api(API + "?" + new URLSearchParams(params), form(o)); z.replaceChildren(); await charger(); };
-  bouton(s, "enregistrer", () => envoyer({action: "enregistrer", nouveau: n.value, code: ta.value}, {type: genre.value}));
-  if (nom){
-    bouton(s, "renommer", () => envoyer({action: "renommer", nouveau: n.value}, {type, nom}));
-    bouton(s, "supprimer", b => confirme(b, "supprimer", () => envoyer({action: "supprimer"}, {type, nom})));
+    const ch = el("details", "", s); ch.open = v.ouvert ?? true; ch.ontoggle = () => v.ouvert = ch.open;
+    el("summary", K("changements") + " (" + r.changements.length + ")", ch);
+    const cases = r.changements.map(f => {
+      const l = fichier(ch, f, r.nom), c = el("input"); c.type = "checkbox"; c.value = f.chemin; c.setAttribute("aria-label", f.chemin);
+      c.checked = v.coches[f.chemin] ?? f.etat !== "N"; c.onchange = () => v.coches[f.chemin] = c.checked; l.prepend(c); return c;
+    });
+    const saisie = (balise, cle) => { const lab = el("label", K(cle), ch), i = el(balise, "", lab); i.value = v[cle]; i.oninput = () => v[cle] = i.value; };
+    saisie("input", "message"); saisie("textarea", "description");
+    const la = el("label", "", ch), am = el("input", "", la); am.type = "checkbox"; am.checked = v.amender; am.onchange = () => v.amender = am.checked; la.append(" " + K("amender"));
+    const a = actions(ch);
+    bouton(a, "commit", async () => {
+      await sur({action: "commiter", message: v.message, description: v.description, amender: v.amender ? 1 : 0, chemin: cases.filter(c => c.checked).map(c => c.value)});
+    }).className = "principal";
+    const p = bouton(a, "pousser", () => sur({action: "pousser"})); if (r.a_envoyer) p.textContent += " (" + r.a_envoyer + ")";
+
+    const h = el("details", "", s); h.open = !!v.histo; h.ontoggle = () => v.histo = h.open;
+    el("summary", K("historique") + " (" + r.commits.length + ")", h);
+    for (const c of r.commits){
+      const dc = el("details", "", h); el("summary", c.sujet, dc); el("small", c.court + ", " + c.auteur + ", " + c.date, dc);
+      let lu = false;
+      dc.addEventListener("toggle", async () => { if (!dc.open || lu) return; lu = true; (await lire({depot: r.nom, sha: c.sha})).fichiers.forEach(f => fichier(dc, f, r.nom, c.sha)); });
+    }
+    if (op.en_cours) s.querySelectorAll("button").forEach(x => x.disabled = true);
   }
-  s.scrollIntoView();
 }
 
 const haut = $("haut");
-const guide = el("details", "", haut); el("summary", K("guide"), guide); el("p", K("aide"), guide);
-const url = champ(haut, "url"); url.type = "url"; url.style.width = "100%";
-bouton(haut, "cloner", () => url.value.trim() && agir({action: "cloner", url: url.value.trim()}));
-bouton(haut, "installer_zip", () => fichierZip(async z => { await api(API, form({action: "installer", zip: z})); await charger(); }));
-bouton(haut, "tout_zip", () => location.assign(API + "?export=1"));
+const inst = el("section", "", haut); inst.className = "carte";
+el("h2", K("installer"), inst);
+const url = el("input", "", el("label", K("url"), inst)); url.type = "url"; url.placeholder = "https://…#branche";
+const ai = actions(inst);
+bouton(ai, "cloner", () => url.value.trim() && agir({action: "cloner", url: url.value.trim()})).className = "principal";
+bouton(ai, "installer_zip", () => fichierZip(async z => { await api(API, form({action: "installer", zip: z})); await charger(); }));
+const guide = el("details", "", inst); el("summary", K("guide"), guide); el("p", K("aide"), guide);
 charger();
 </script>
 {% endblock %}
