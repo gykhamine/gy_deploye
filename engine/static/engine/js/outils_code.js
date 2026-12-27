@@ -218,13 +218,13 @@
         ta.focus({preventScroll: true}); ta.select(); inserer(ta, code); dire(choix.value);
       });
       zone.append(choix, nom);
+      try { await remplir(); } catch (e) { return dire(e.message); }
+      if (!gestion) return;
       bouton(zone, "", "comp_nouvelle", agir(async () => { const r = await poster("enregistrer", {nouveau: nom.value, code: ta.value}); await remplir(r.nom); dire(r.nom); }));
       bouton(zone, "", "comp_renommer", agir(async () => {
         if (!choix.value || !nom.value.trim()) return;
         const r = await poster("renommer", {nouveau: nom.value}, {type, nom: choix.value}); await remplir(r.nom); dire(r.nom);
       }));
-      try { await remplir(); } catch (e) { return dire(e.message); }
-      if (!gestion) return;
       const envoyer = (action, champs) => agir(async () => { dire(T("comp_patience")); const r = await poster(action, champs); await remplir(); dire(T("comp_installees", {v1: r.nombre})); })();
       zone.appendChild(url);
       bouton(zone, "", "comp_git", () => url.value.trim() && envoyer("installer", {url: url.value.trim()}));

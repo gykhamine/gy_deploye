@@ -1,3 +1,4 @@
+import json
 """TRANSFERT DE STRUCTURE (clôture « modèle ») : logique pure, sans Django, donc testable seule.
 
 Cas d'usage : je construis l'entreprise d'un client chez moi (tables, champs, formules, tableaux de bord, ontologies, configuration),
@@ -84,6 +85,10 @@ def remapper(objets, meta, entreprise_pk, premier_pk, substituts=None):
             suivants[etiq] += 1
         else:
             carte[(etiq, o["pk"])] = o["pk"]
+    # Une liaison stocke l'identifiant de la ligne visée en TEXTE : à renuméroter comme une clé étrangère.
+    liaisons = {o["pk"] for o in objets if o["model"] == "engine.champdynamique" and o["fields"].get("type_champ") == "relation"}
+    slugs_liaison = [(o["fields"].get("table"), o["fields"].get("slug")) for o in objets
+                     if o["model"] == "engine.champdynamique" and o["pk"] in liaisons]
     resultat = []
     for o in objets:
         m = meta.get(o["model"], {"fk": {}, "m2m": {}})
@@ -100,6 +105,20 @@ def remapper(objets, meta, entreprise_pk, premier_pk, substituts=None):
                 champs[champ] = None
         for champ, cible in m["m2m"].items():
             champs[champ] = [carte[(cible, v)] for v in (champs.get(champ) or []) if (cible, v) in carte]
+        if o["model"] == "engine.valeurchamp" and o["fields"].get("champ") in liaisons:
+            v = str(o["fields"].get("valeur") or "").strip()
+            if v.isdigit():
+                neuf = carte.get(("engine.enregistrement", int(v)))
+                champs["valeur"] = str(neuf) if neuf else ""
+        if o["model"] == "engine.enregistrement" and champs.get("valeurs_json"):   # tables NoSQL : {slug: valeur}
+            brut = champs["valeurs_json"]
+            valeurs = json.loads(brut) if isinstance(brut, str) else dict(brut)
+            for table, slug in slugs_liaison:
+                v = str(valeurs.get(slug) or "").strip()
+                if table == o["fields"].get("table") and v.isdigit():
+                    neuf = carte.get(("engine.enregistrement", int(v)))
+                    valeurs[slug] = str(neuf) if neuf else ""
+            champs["valeurs_json"] = json.dumps(valeurs, ensure_ascii=False) if isinstance(brut, str) else valeurs
         resultat.append({"model": o["model"], "pk": carte[(o["model"], o["pk"])], "fields": champs})
     return resultat
 

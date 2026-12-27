@@ -34,7 +34,8 @@ MAX_ARCHIVE, MAX_SCRIPT, MAX_SCRIPTS = 20_000_000, 500_000, 1000
 
 
 def _racine(entreprise_id):
-    return Path(settings.MEDIA_ROOT) / "competences" / str(int(entreprise_id))
+    """Bibliothèque unique, commune à toutes les entreprises (gérée par le super-administrateur)."""
+    return Path(settings.MEDIA_ROOT) / "competences" / "commune"
 
 
 def _nom(texte):
@@ -81,7 +82,6 @@ def ranger(sender, instance, **_):
         pass  # le rangement ne doit jamais empêcher l'enregistrement du script
 
 
-post_save.connect(ranger, dispatch_uid="competences_ranger")
 
 
 def _rattraper(entreprise, genres):
@@ -139,10 +139,8 @@ def _installer_depot(url, racine, sources):
 
 
 def _gestionnaire(request, entreprise):
-    """Super-administrateur, administrateur de l'entreprise, ou agent à qui l'administrateur a confié « competences »."""
-    from .models import MembreEntreprise
-    return request.user.is_superuser or a_pouvoir(
-        MembreEntreprise.objects.filter(utilisateur=request.user, entreprise=entreprise).first(), "competences")
+    """Seul le super-administrateur installe, modifie ou supprime ; les entreprises utilisent."""
+    return request.user.is_superuser
 
 
 @login_required
@@ -170,7 +168,6 @@ def api_competences_depots(request):
                 reponse = HttpResponse(git.archive(racine, nom), content_type="application/zip")
                 reponse["Content-Disposition"] = f'attachment; filename="{nom}.zip"'
                 return reponse
-            _rattraper(entreprise, TYPES)
             biblio = {g: sorted((f.stem for f in (racine / g).glob("*.py")), key=str.lower) for g in TYPES}
             return JsonResponse({"bibliotheque": biblio, **git.etat(entreprise.id)})
         action, depot = request.POST.get("action"), request.POST.get("depot", "")
@@ -221,16 +218,17 @@ def api_competences(request):
         return JsonResponse({"erreur": t("comp.vide")}, status=400)
     elif genre == "taches" and refus_admin:
         return refus_admin
+    if request.method == "POST" and refus_admin:
+        return refus_admin
     fichier = racine / genre / f"{Path(nom).name}.py"
 
     if request.GET.get("export"):  # le dossier entier de l'entreprise
-        _rattraper(entreprise, TYPES)
         tampon = io.BytesIO()
         with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as z:
             for script in racine.glob("*/*.py"):
                 z.write(script, f"competences/{script.relative_to(racine).as_posix()}")
         reponse = HttpResponse(tampon.getvalue(), content_type="application/zip")
-        reponse["Content-Disposition"] = f'attachment; filename="competences_{entreprise.slug}.zip"'
+        reponse["Content-Disposition"] = f'attachment; filename="competences.zip"'
         return reponse
 
     if request.method == "GET":
@@ -238,7 +236,6 @@ def api_competences(request):
             if not fichier.is_file():
                 return JsonResponse({"erreur": t("comp.vide")}, status=404)
             return JsonResponse({"code": fichier.read_text(encoding="utf-8", errors="replace")})
-        _rattraper(entreprise, [genre])
         return JsonResponse({"competences": sorted((f.stem for f in (racine / genre).glob("*.py")), key=str.lower),
                              "gestion": refus_admin is None})
 
