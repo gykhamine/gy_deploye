@@ -1219,7 +1219,6 @@ function rendreActionsTable(table, slug){
   // Tâche déclenchée à chaque enregistrement de ce formulaire (client ou agent) : facultatif, administrateur et agents (403 pour le client : le bloc reste caché).
   // GET direct (pas api()) : pour un non-administrateur l'API répond 403, le bloc reste simplement caché, sans message d'erreur.
   (async () => {
-    document.querySelector("#btn-entete-tache-form")?.remove();   // bouton de la table précédente
     const bloc = document.querySelector("#form-tache-bloc");
     if(!bloc) return;
     const url = `/api/tables/${table.id}/tache-declenchee/`;
@@ -1247,21 +1246,6 @@ function rendreActionsTable(table, slug){
       etiquette.appendChild(choix);
       bloc.appendChild(etiquette);
       bloc.hidden = false;
-      // Bouton dans l'en-tête : mène directement au choix de la tâche de ce formulaire.
-      const rangee = document.querySelector("#entete .entete-rangee-titre");
-      if(rangee){
-        document.querySelector("#btn-entete-tache-form")?.remove();
-        const b = document.createElement("button");
-        b.id = "btn-entete-tache-form"; b.type = "button"; b.title = d.textes.aide;
-        b.textContent = "⚙"; b.setAttribute("aria-label", d.textes.libelle); b.title = d.textes.libelle + " — " + d.textes.aide;
-        b.onclick = () => {
-          sidebarActiverPage("actions");
-          const barre = document.getElementById("sidebar");
-          if(barre && (window.innerWidth <= 768 ? !barre.classList.contains("ouvert") : barre.classList.contains("masque"))) document.getElementById("btn-toggle-sidebar")?.click();
-          choix.scrollIntoView({block:"center"}); choix.focus();
-        };
-        rangee.appendChild(b);
-      }
     }catch(e){ /* réseau : bloc caché */ }
   })();
   // Statut "dénaturée" : plus aucun toggle manuel (voir TableDynamique.
