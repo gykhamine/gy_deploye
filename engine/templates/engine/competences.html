@@ -39,7 +39,7 @@ let attente, etaitEnCours = false;
 const saisies = {};
 const agir = async o => { await api(DEPOTS, form(o)); await charger(); };
 const actions = parent => { const d = el("div", "", parent); d.className = "actions"; return d; };
-const lire = async o => api(DEPOTS + "?" + new URLSearchParams(o));
+const lireDepot = async o => api(DEPOTS + "?" + new URLSearchParams(o));
 
 function fichier(parent, f, depot, sha){
   const l = el("div", "", parent); l.className = "ligne";
@@ -47,7 +47,7 @@ function fichier(parent, f, depot, sha){
   const b = el("button", f.chemin, l); b.type = "button";
   b.onclick = async () => {
     if (zone.hidden){
-      const d = await lire({depot, chemin: f.chemin, ...(sha ? {sha} : {})});
+      const d = await lireDepot({depot, chemin: f.chemin, ...(sha ? {sha} : {})});
       zone.replaceChildren();
       for (const t of d.diff.split("\n")) el("div", t || " ", zone).className = t[0] === "+" ? "A" : t[0] === "-" ? "D" : "";
     }
@@ -102,7 +102,7 @@ async function charger(){
     for (const c of r.commits){
       const dc = el("details", "", h); el("summary", c.sujet, dc); el("small", c.court + ", " + c.auteur + ", " + c.date, dc);
       let lu = false;
-      dc.addEventListener("toggle", async () => { if (!dc.open || lu) return; lu = true; (await lire({depot: r.nom, sha: c.sha})).fichiers.forEach(f => fichier(dc, f, r.nom, c.sha)); });
+      dc.addEventListener("toggle", async () => { if (!dc.open || lu) return; lu = true; (await lireDepot({depot: r.nom, sha: c.sha})).fichiers.forEach(f => fichier(dc, f, r.nom, c.sha)); });
     }
     if (op.en_cours) s.querySelectorAll("button").forEach(x => x.disabled = true);
   }

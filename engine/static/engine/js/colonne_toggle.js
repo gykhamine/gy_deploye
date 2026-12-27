@@ -30,7 +30,7 @@
   // Mode « tiroir » (data-colonne-tiroir) : sur petit écran la colonne est un tiroir posé sur le contenu, fermé au départ, jamais mémorisé,
   // refermé par un toucher sur le voile ou par window.gyFermerColonne() ; sur grand écran, comportement habituel (colonne à côté du contenu).
   const tiroir = colonne.hasAttribute('data-colonne-tiroir') && !!window.matchMedia;
-  const mq = tiroir ? window.matchMedia('(max-width:760px)') : null;
+  const mq = tiroir ? window.matchMedia(`(max-width:${colonne.getAttribute('data-colonne-tiroir') || 760}px)`) : null;
   const etroit = () => !!mq && mq.matches;
   const enInverse = () => (!!inverse && document.body.classList.contains(inverse)) || etroit();
   const visible = () => enInverse() ? conteneur.classList.contains('gy-colonne-ouverte') : !conteneur.classList.contains('gy-colonne-masquee');

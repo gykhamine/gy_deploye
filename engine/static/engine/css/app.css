@@ -3392,3 +3392,16 @@ body.page-ia .side-doc{position:static;z-index:auto;margin:16px 0 0;padding:12px
 /* BI : un texte plus haut que sa zone commence en haut et défile (centré sinon) ; sur mobile, les titres passent à la ligne. */
 body.page-dashboard_bi .widget-bi-texte .widget-corps{overflow:auto;align-items:safe center}
 @media(max-width:700px){body.page-dashboard_bi .widget-entete .widget-titre{white-space:normal;overflow-wrap:anywhere;min-width:0}}
+
+/* == Entraînement des modèles : en-tête fixe, vraie barre latérale (chaque zone défile seule ; tiroir sur petit écran) == */
+body.page-ia .gy-colonne-voile{display:none}
+@media screen{
+  body.page-ia{height:100vh;height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+  body.page-ia .header{flex:none}
+  body.page-ia .ia-app{flex:1;min-height:0;width:100%;position:relative;grid-template-rows:minmax(0,1fr);align-items:stretch}
+  body.page-ia .ia-side,body.page-ia .ia-main{position:static;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}
+}
+@media screen and (max-width:900px){
+  body.page-ia .ia-side{position:absolute;top:0;bottom:0;left:0;width:min(86vw,340px);z-index:56;border-right:1px solid var(--border);border-bottom:0}
+  body.page-ia .ia-app.gy-colonne-ouverte .gy-colonne-voile{display:block;position:absolute;inset:0;z-index:55;background:color-mix(in srgb,var(--voile,#000000) 50%,transparent)}
+}

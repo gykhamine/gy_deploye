@@ -24,7 +24,7 @@
 <div class="ia-app">
 
   <!-- Barre latérale : la liste des modèles, puis la configuration du modèle à créer -->
-  <aside class="ia-side" data-colonne-laterale data-libelle="{% t 'engine/templates/engine/ia.html:colonne_bascule' %}" aria-label="{% t 'engine/templates/engine/ia.html:24:38' %}">
+  <aside class="ia-side" data-colonne-laterale data-colonne-tiroir="900" data-libelle="{% t 'engine/templates/engine/ia.html:colonne_bascule' %}" aria-label="{% t 'engine/templates/engine/ia.html:24:38' %}">
     <div class="side-bloc">
       <h2 class="side-titre"><span>{% t "engine/templates/engine/ia.html:26:36" %} <small id="mod-total"></small></span><button class="petit" id="btn-nouveau" type="button">{% t "engine/templates/engine/ia.html:26:btn-nouveau" %}</button></h2>
       <div class="mod-liste" id="mod-liste"><span class="mod-vide">{% t "engine/templates/engine/ia.html:75:68" %}</span></div>
@@ -867,7 +867,7 @@ function rendreListe(){
   }).join("") : `<span class="mod-vide">${tj("engine/templates/engine/ia.html:js:377:58")}</span>`;
 }
 
-function choisirModele(id){ SELECTION = id; rendreListe(); afficherVue(); window.scrollTo(0, 0); }
+function choisirModele(id){ SELECTION = id; rendreListe(); afficherVue(); window.gyFermerColonne?.(); document.querySelector(".ia-main").scrollTo(0, 0); }
 function nouveauModele(){ SELECTION = null; rendreListe(); afficherVue(); }
 
 // Reconfigurer : repart d'un modèle existant pour en créer un NOUVEAU (type, tables, colonnes et réglages préremplis, tout reste modifiable).
@@ -900,7 +900,7 @@ function reconfigurerModele(id){
   majProfilCreation();
   $("nm-nom").value = tj("engine/templates/engine/ia.html:js:reconf_nom", {v1: m.nom});
   $("nm-nom").focus();
-  window.scrollTo(0, 0);
+  document.querySelector(".ia-main").scrollTo(0, 0);
   toast(tj("engine/templates/engine/ia.html:js:reconf_toast", {v1: m.nom}));
 }
 
@@ -2057,7 +2057,7 @@ function utiliserModeleDoc(code){
   nouveauModele();                       // vue de création + panneau de configuration
   sel.value = code;
   renderParametres(); renderColonnesEntree(); renderColonnesCible();
-  window.scrollTo(0, 0);
+  document.querySelector(".ia-main").scrollTo(0, 0);
 }
 
 $("btn-doc").onclick = ouvrirDoc;
