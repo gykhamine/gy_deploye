@@ -605,6 +605,17 @@ class UsabiliteMiddleware:
         return reponse
 
 
+def _balise_voix(request):
+    import json
+    from html import escape
+    from django.middleware.csrf import get_token
+    from django.templatetags.static import static
+    textes = {c: t("engine/static/engine/js/voix.js:" + c) for c in (
+        "dicter", "pause", "reprendre", "terminer", "annuler", "cours", "micro", "echec", "lire", "arreter", "preparation", "rien")}
+    return (f'<script src="{static("engine/js/voix.js")}" defer data-csrf="{get_token(request)}" '
+            f'data-textes="{escape(json.dumps(textes))}"></script>').encode()
+
+
 class ChargementMiddleware:
     """Injecte static/engine/js/chargement_global.js (cercle animé + bouton Annuler pendant tout chargement : requêtes et navigations) dans
     toute page HTML, connectée ou non — un seul point au lieu de modifier chaque gabarit. Les deux textes (déjà traduits dans la langue de la
@@ -628,6 +639,8 @@ class ChargementMiddleware:
                 from django.templatetags.static import static
                 attr_intro = ' data-intro="1"' if b'id="intro-overlay"' in contenu else ""
                 balise = (_gtf("engine/middleware.py:600:27", v1=(static("engine/js/chargement_global.js")), v2=("" if tete else " defer"), v3=(escape(t("engine/static/engine/js/chargement_global.js:chargement"))), v4=(escape(t("engine/static/engine/js/chargement_global.js:annuler"))), v5=(attr_intro))).encode()
+                if getattr(request, "user", None) is not None and request.user.is_authenticated:
+                    balise += _balise_voix(request)      # dictée et lecture sur tous les éditeurs (engine/voix.py)
                 if tete:
                     reponse.content = contenu[:tete.end()] + balise + contenu[tete.end():]
                 else:

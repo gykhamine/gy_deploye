@@ -1,4 +1,4 @@
-from . import views_contexte_ia
+from . import views_contexte_ia, voix
 from django.urls import path
 
 from . import views
@@ -21,6 +21,8 @@ from .urls_plateforme import urlpatterns as urlpatterns_plateforme
 app_name = "engine"
 
 urlpatterns = [
+    path("api/voix/dictee/", voix.api_dictee, name="voix_dictee"),
+    path("api/voix/lecture/", voix.api_lecture, name="voix_lecture"),
     path("api/contexte-ia/", views_contexte_ia.api_contexte_ia, name="api_contexte_ia"),
     path("api/competences/", competences.api_competences, name="api_competences"),
     path("api/competences/depots/", competences.api_competences_depots, name="api_competences_depots"),
