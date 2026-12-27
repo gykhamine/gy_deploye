@@ -2,6 +2,7 @@
    Beaucoup de pages défilent dans un bloc intérieur : les boutons agissent sur la plus grande zone qui défile. */
 (function(){
   if (window.gyHautBas) return; window.gyHautBas = true;
+  if (document.getElementById("coque-cadre")) return;      // la coque : la page dans le cadre a déjà ses boutons (sinon doublon)
   let zone = null, prevu = 0;
   const groupe = document.createElement("div"), marge = document.createElement("div");      // marge : la fin reste visible sous les boutons
   groupe.hidden = marge.hidden = true; marge.style.cssText = "height:7em;flex:none";
