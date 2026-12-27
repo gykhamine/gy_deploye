@@ -60,5 +60,6 @@ document.getElementById("f-restauration").addEventListener("submit", async (e) =
   retour.textContent = donnees.erreur || donnees.message || rep.status;
 });
 </script>
+{% load static %}<script src="{% static 'engine/js/haut_bas.js' %}" defer></script>
 </body>
 </html>

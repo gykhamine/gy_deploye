@@ -268,9 +268,10 @@ def _normalite_sortie(nm, qq):
 
 
 def _modes(cpt, ordre):
-    """Valeurs de plus fort effectif ; aucune s'il y a plusieurs valeurs et que toutes ont le même effectif (ex. chacune apparaît une fois : pas de mode)."""
+    """Le mode : la seule valeur de plus fort effectif. Plusieurs ex æquo : pas de mode. Liste vide ou d'une valeur."""
     maxi = max(cpt.values())
-    return [] if len(cpt) > 1 and all(c == maxi for c in cpt.values()) else [v for v in ordre if cpt[v] == maxi][:10]
+    premiers = [v for v in ordre if cpt[v] == maxi]
+    return premiers if len(premiers) == 1 else []
 
 
 def _frequences_discretes(valeurs, effectifs, n):
@@ -338,7 +339,7 @@ def decrire_quanti(valeurs, discrete: bool = False, confiance: float = 0.95) -> 
     if nm:
         sortie["normalite"] = _normalite_sortie(nm, _qq(s))
     u, c = np.unique(s, return_counts=True)
-    sortie["modes"] = [] if u.size > 1 and c.min() == c.max() else u[c == c.max()][:10].tolist()
+    sortie["modes"] = u[c == c.max()].tolist() if (c == c.max()).sum() == 1 else []
     if discrete:
         tab, modes = _frequences_discretes(*np.unique(s, return_counts=True), n)
         sortie.update({"frequences": tab, "modes": modes})

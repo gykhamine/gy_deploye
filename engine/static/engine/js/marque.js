@@ -7,6 +7,8 @@
 // Les couleurs, elles, arrivent par /marque.css (variables CSS), sans script. Aucun texte d'interface n'est écrit ici.
 (function(){
   const SRC = document.currentScript && document.currentScript.src;
+  // Boutons « tout en haut » / « tout en bas », comme dans Serena.
+  if(SRC){ const hb = document.createElement("script"); hb.src = SRC.replace(/marque[^\/]*\.js.*$/, "haut_bas.js"); document.head.appendChild(hb); }
   // Menu d'onglets sur mobile, sur toutes les pages qui chargent ce script.
   if(SRC){ const om = document.createElement("script"); om.src = SRC.replace(/marque[^\/]*\.js.*$/, "onglets_mobile.js"); document.head.appendChild(om); }
   // Tant que le logo de l'entreprise n'est pas posé, /marque.css masque les logos d'origine : on lève ce masque dans tous les cas

@@ -211,7 +211,7 @@ FORMULES_PREDEFINIES = [
             "    if serie.empty:\n"
             "        return None\n"
             "    vc = serie.astype(str).value_counts()\n"
-            "    if len(vc) > 1 and vc.nunique() == 1:\n"
+            "    if len(vc) > 1 and vc.iloc[0] == vc.iloc[1]:\n"
             "        return None\n"
             "    return serie.astype(str).mode().iloc[0]\n"
         ),
@@ -790,7 +790,7 @@ FORMULES_PREDEFINIES = [
             "        return None\n"
             "    jours = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']\n"
             "    vc = serie.dt.dayofweek.value_counts()\n"
-            "    if len(vc) > 1 and vc.nunique() == 1:\n"
+            "    if len(vc) > 1 and vc.iloc[0] == vc.iloc[1]:\n"
             "        return None\n"
             "    indice = int(serie.dt.dayofweek.mode().iloc[0])\n"
             "    return jours[indice]\n"
@@ -1030,7 +1030,7 @@ FORMULES_PREDEFINIES = [
             "    if serie.empty:\n"
             "        return None\n"
             "    vc = serie.value_counts()\n"
-            "    if len(vc) > 1 and vc.nunique() == 1:\n"
+            "    if len(vc) > 1 and vc.iloc[0] == vc.iloc[1]:\n"
             "        return None\n"
             "    return serie.mode().iloc[0]\n"
         ),
