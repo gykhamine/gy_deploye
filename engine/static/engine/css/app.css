@@ -3419,3 +3419,7 @@ body.page-ia .gy-colonne-voile{display:none}
   body.page-ia .ia-side{position:absolute;top:0;bottom:0;left:0;width:min(86vw,340px);z-index:56;border-right:1px solid var(--border);border-bottom:0}
   body.page-ia .ia-app.gy-colonne-ouverte .gy-colonne-voile{display:block;position:absolute;inset:0;z-index:55;background:color-mix(in srgb,var(--voile,#000000) 50%,transparent)}
 }
+
+/* Bouton « tâche du formulaire » : icône seule (la rangée de titre coupe ce qui dépasse), rangée après le bouton Tâches. */
+#entete .entete-rangee-titre #btn-entete-tache-form{order:1;flex:none;width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+#entete .entete-rangee-titre:not(:has(.at-ancre)) #btn-entete-tache-form{margin-left:auto}
