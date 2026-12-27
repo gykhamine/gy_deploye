@@ -112,7 +112,7 @@
   </details>
 </section>
 {% endblock %}
-{% block script %}{% i18n_js %}<script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script><script>
+{% block script %}{% i18n_js %}<script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script><script src="{% static 'engine/js/outils_code.js' %}"></script><script>
 const EST_SUPERUSER = {{ user.is_superuser|yesno:"true,false" }};
 const EXEMPLE_TACHE = "{{ exemple_tache|escapejs }}";
 // Copier / importer un script : mêmes gestes que l'onglet de configuration des rapports (fichier .py ou .txt lu tel quel).
