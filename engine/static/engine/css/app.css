@@ -3419,3 +3419,6 @@ body.page-ia .gy-colonne-voile{display:none}
   body.page-ia .ia-side{position:absolute;top:0;bottom:0;left:0;width:min(86vw,340px);z-index:56;border-right:1px solid var(--border);border-bottom:0}
   body.page-ia .ia-app.gy-colonne-ouverte .gy-colonne-voile{display:block;position:absolute;inset:0;z-index:55;background:color-mix(in srgb,var(--voile,#000000) 50%,transparent)}
 }
+
+/* Tâche du formulaire : un bloc pleine largeur, comme les boutons du panneau Actions. */
+#form-tache-bloc:not([hidden]){display:block;width:100%}
