@@ -35,7 +35,7 @@
   {% if est_admin %}<p><small>{% t "engine/templates/engine/finances.html:droits" %}</small></p>{% endif %}
 </section>
 {% endblock %}
-{% block script %}
+{% block script %}<script src="{% static 'engine/js/monochrome.js' %}"></script>
 <script src="{% static 'engine/js/alertes_taches.js' %}" data-source="finances" defer></script>
 {% i18n_js %}
 <script>

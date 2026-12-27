@@ -442,6 +442,9 @@ def _refus_client(request):
 # ── Permissions dynamiques par vue ────────────────────────────────────────
 # Slugs des vues configurables — reutilises tels quels par le front (onglets
 # de interface_unique + pages dediees). None/absent = pas de restriction.
+from ..delegation import a_pouvoir as _peut  # noqa: E402
+
+
 def _vue_autorisee(membre, slug):
     """True si le membre peut voir cette vue. Admin : toujours. Agent avec
     vues_autorisees=None/vide : pas de restriction (comportement d'avant)."""
@@ -534,6 +537,7 @@ def interface_unique(request, slug=None):
         "EXEMPLE_COUCHE_ONTOLOGIE": EXEMPLE_COUCHE_ONTOLOGIE,
         "EXEMPLE_MODELE_IA": EXEMPLE_MODELE_IA,
         "EXEMPLE_TACHE": EXEMPLE_TACHE,
+        "peut_competences": request.user.is_superuser or _peut(membre, "competences"),
         "vues_autorisees_json": json.dumps(membre.vues_autorisees if membre and membre.role == "agent" else None),
     })
 

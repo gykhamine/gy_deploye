@@ -70,9 +70,10 @@ DROITS = {
     "blockchain": "gestion",
     "spark": "gestion",
     "actions_admin": "gestion",
+    "competences": "gestion",       # bibliothèque de compétences : installer, mettre à jour, commits et push (jeton de Serena)
 }
 
-SENSIBLES = frozenset({"employes", "cles_api", "actions_admin", "spark"})
+SENSIBLES = frozenset({"employes", "cles_api", "actions_admin", "spark", "competences"})
 
 # §étanchéité (audit 2026-11-20) — droits CRITIQUES : ils ouvrent l'exécution de code hors du bac à sable ou la configuration du
 # serveur hôte (installation d'un nouvel ALGORITHME : du code écrit dans un dossier PARTAGÉ par toutes les entreprises et exécuté

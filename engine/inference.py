@@ -4,6 +4,7 @@ lus depuis ConfigurationIA (BD, un enregistrement par entreprise) plutôt
 qu'en dur dans le code. Les valeurs codées en dur ci-dessous ne servent
 que de fallback quand aucune configuration n'existe encore en base.
 """
+import contextvars
 from engine.i18n import t, tf, tl
 from engine.i18n import t as _gt, tf as _gtf, tfr as _gtfr, tl as _gtl  # noqa: E402,F401  # i18n-p7
 import re
@@ -414,6 +415,14 @@ def _charger_config(entreprise=None):
         return None
 
 
+# Mode « copier le contexte » : le prompt est rendu à l'appelant au lieu d'être envoyé au modèle.
+CAPTURE = contextvars.ContextVar("capture_contexte_ia", default=False)
+
+
+class ContexteCapture(BaseException):
+    """BaseException : aucun `except Exception` des générateurs ne doit l'intercepter."""
+
+
 class MoteurInference:
     def __init__(self, host=None, port=None, entreprise=None):
         self._entreprise = entreprise
@@ -460,6 +469,7 @@ class MoteurInference:
             modules_config = self._get("modules_autorises_document", "")
         elif mode == "tache":
             contraintes = self._get("contraintes_tache", DEFAULT_CONTRAINTES_TACHE)
+            contraintes += "\n" + t("comp.page.pont_consigne")
             modules_config = self._get("modules_autorises_tache", "")
         else:
             contraintes = self._get("contraintes_syntaxe", DEFAULT_CONTRAINTES)
@@ -706,6 +716,11 @@ class MoteurInference:
             timeout = getattr(dj_settings, "LLAMA_TIMEOUT", 120)
 
         system_prompt = systeme or self._get("system_prompt", DEFAULT_SYSTEM_PROMPT)
+        if mode in ("script", "document"):   # canaux en bac à sable ; les tâches ne sont pas concernées
+            from .modules_sandbox import MODULES_UTILES
+            prompt += "\n\nModules importables dans le bac à sable : " + ", ".join(sorted(MODULES_UTILES)) + "."
+        if CAPTURE.get():
+            raise ContexteCapture(f"{system_prompt}\n\n{prompt}")
 
         if anthropic:
             payload = {"model": modele, "system": system_prompt,

@@ -1,3 +1,4 @@
+from . import views_contexte_ia
 from django.urls import path
 
 from . import views
@@ -7,7 +8,7 @@ from . import views_modules
 from . import views_blueprint
 from . import views_formulaire_tache
 from . import views_declencheurs_taches
-from . import views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu, views_entites
+from . import competences, views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu, views_entites
 from .urls_paiement import urlpatterns as urlpatterns_paiement
 from .urls_wallet import urlpatterns as urlpatterns_wallet
 from . import views_wallet_especes
@@ -20,6 +21,10 @@ from .urls_plateforme import urlpatterns as urlpatterns_plateforme
 app_name = "engine"
 
 urlpatterns = [
+    path("api/contexte-ia/", views_contexte_ia.api_contexte_ia, name="api_contexte_ia"),
+    path("api/competences/", competences.api_competences, name="api_competences"),
+    path("api/competences/depots/", competences.api_competences_depots, name="api_competences_depots"),
+    path("competences/", competences.vue_competences, name="vue_competences"),
     path("", views.interface_unique, name="interface_unique"),
     path("sante/", vue_sante, name="sante"),  # supervision (engine/securite.py)
     # Test d'utilisabilité statistique (engine/usabilite.py)

@@ -175,6 +175,7 @@ def _chemins_medias(entreprise, objets):
 
     _ajouter_dossier(f"modeles_ia/{entreprise.slug}")
     _ajouter_dossier(f"nosql_tables/{entreprise.id}")
+    _ajouter_dossier(f"competences/{entreprise.id}")
     for slug in TableDynamique.objects.filter(entreprise=entreprise).values_list("slug", flat=True):
         for base in ("champs", "scripts_agent", "scripts_documents"):
             _ajouter_dossier(f"{base}/{slug}")

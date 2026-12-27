@@ -137,6 +137,7 @@ class EngineConfig(AppConfig):
         threading.Thread(target=_faire, name="langue-interface", daemon=True).start()
 
     def ready(self):
+        from . import competences  # noqa: F401  (rangement des scripts, aussi dans les workers)
         """Enregistre les signaux de propagation des liens inter-tables."""
         from .base_par_entreprise import installer as _installer_bases   # SQLite par entreprise (sans effet sinon)
         _installer_bases()

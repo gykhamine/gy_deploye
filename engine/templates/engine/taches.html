@@ -112,7 +112,7 @@
   </details>
 </section>
 {% endblock %}
-{% block script %}{% i18n_js %}<script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script><script src="{% static 'engine/js/outils_code.js' %}"></script><script>
+{% block script %}{% i18n_js %}<script src="{% static 'engine/js/copier_contexte.js' %}" defer></script><script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script><script src="{% static 'engine/js/outils_code.js' %}"></script><script>
 const EST_SUPERUSER = {{ user.is_superuser|yesno:"true,false" }};
 const EXEMPLE_TACHE = "{{ exemple_tache|escapejs }}";
 // Copier / importer un script : mêmes gestes que l'onglet de configuration des rapports (fichier .py ou .txt lu tel quel).
@@ -340,7 +340,7 @@ function ligneTache(t){
     <textarea name="code" rows="10" class="tache-code" data-coloration="python" spellcheck="false">${esc(t.script_genere)}</textarea>
     <div class="barre-actions">
       <button type="button" onclick="poster('/api/taches/${t.id}/modifier-script/','c-${t.id}')">${net(tj("engine/templates/engine/taches.html:js:237:261"))}</button>
-      <button type="button" onclick="poster('/api/taches/${t.id}/regenerer/')">${net(tj("engine/templates/engine/taches.html:js:237:158"))}</button>
+      <button type="button" data-ctx='{"type":"tache","id":${t.id}}' onclick="poster('/api/taches/${t.id}/regenerer/')">${net(tj("engine/templates/engine/taches.html:js:237:158"))}</button>
       <button type="button" onclick="copierScript(document.querySelector('#d-script-${t.id} textarea').value)">${tj("engine/templates/engine/taches.html:js:343:112")}</button>
       <input type="file" accept=".py,.txt" onchange="importer(${t.id},this)" aria-label="${tj("engine/templates/engine/taches.html:js:importer_script")}">
     </div></details>` : "";

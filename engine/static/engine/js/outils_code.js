@@ -16,6 +16,7 @@
 .oc-barre button{width:auto!important;min-width:34px;min-height:32px;margin:0!important;padding:3px 9px!important;font:13px system-ui,sans-serif!important;
   background:var(--fond-tres-sombre,#111)!important;color:var(--text,#e6e6e6)!important;border:1px solid var(--border,#444)!important;border-radius:6px!important;cursor:pointer}
 .oc-barre input{width:auto!important;flex:1 1 110px;min-width:0;margin:0!important;min-height:32px}
+.oc-barre select{flex:1 1 100%;width:100%;min-height:36px;margin:0!important}
 .oc-barre textarea{flex:1 1 100%;width:100%!important;min-height:80px}
 .oc-barre[hidden],.oc-barre [hidden]{display:none!important}
 .oc-info{font-size:12px;opacity:.75}
@@ -182,6 +183,57 @@
       const a = el("a"); a.href = URL.createObjectURL(new Blob([ta.value], {type: "text/x-python"}));
       a.download = "script.py"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
+
+    /* Compétences : scripts déjà écrits de l'entreprise, filtrés selon la zone (engine/competences.py). */
+    const genre = () => { const s = ta.id + " " + ta.className; return [["taches", /tache/], ["documents", /document/], ["formules", /formule|nf-code/],
+      ["bi", /graphique|ng-code/], ["ontologie", /couche|ontologie/], ["ia", /algo|modele-ia/]].find(x => x[1].test(s))?.[0] || "dashboard"; };
+    async function api(params, corps){
+      const jeton = document.querySelector("[name=csrfmiddlewaretoken]")?.value || (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1];
+      const r = await fetch("/api/competences/?" + new URLSearchParams(params), corps ? {method: "POST", headers: {"X-CSRFToken": jeton}, body: corps} : {});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.erreur || T("echec"));
+      return j;
+    }
+    const competences = () => panneau("competences", async () => {
+      const type = genre(), choix = el("select"), nom = el("input"), url = el("input");
+      choix.setAttribute("aria-label", T("competences"));
+      for (const [champ, cle] of [[nom, "comp_nom"], [url, "comp_git"]]){ champ.placeholder = T(cle); champ.setAttribute("aria-label", T(cle)); }
+      const agir = f => async () => { try { await f(); } catch (e) { dire(e.message); } };
+      const poster = (action, champs, params = {type}) => {
+        const f = new FormData(); f.append("action", action);
+        Object.entries(champs || {}).forEach(([k, v]) => f.append(k, v));
+        return api(params, f);
+      };
+      let gestion;
+      const remplir = async voulu => {
+        const j = await api({type}); gestion = j.gestion;
+        choix.replaceChildren(new Option(T(j.competences.length ? "comp_choisir" : "comp_aucune"), ""), ...j.competences.map(n => new Option(n, n)));
+        choix.value = voulu || ""; nom.value = voulu || "";
+      };
+      choix.onchange = agir(async () => {
+        nom.value = choix.value;
+        if (!choix.value) return;
+        const {code} = await api({type, nom: choix.value});
+        if (ta.classList.contains("cm-src-lecture-seule")){ ta.readOnly = false; ta.classList.add("cm-src-edition"); }   // « Lancer » enregistre alors ce script
+        ta.focus({preventScroll: true}); ta.select(); inserer(ta, code); dire(choix.value);
+      });
+      zone.append(choix, nom);
+      bouton(zone, "", "comp_nouvelle", agir(async () => { const r = await poster("enregistrer", {nouveau: nom.value, code: ta.value}); await remplir(r.nom); dire(r.nom); }));
+      bouton(zone, "", "comp_renommer", agir(async () => {
+        if (!choix.value || !nom.value.trim()) return;
+        const r = await poster("renommer", {nouveau: nom.value}, {type, nom: choix.value}); await remplir(r.nom); dire(r.nom);
+      }));
+      try { await remplir(); } catch (e) { return dire(e.message); }
+      if (!gestion) return;
+      const envoyer = (action, champs) => agir(async () => { dire(T("comp_patience")); const r = await poster(action, champs); await remplir(); dire(T("comp_installees", {v1: r.nombre})); })();
+      zone.appendChild(url);
+      bouton(zone, "", "comp_git", () => url.value.trim() && envoyer("installer", {url: url.value.trim()}));
+      bouton(zone, "", "comp_zip", () => { const f = el("input"); f.type = "file"; f.accept = ".zip"; f.onchange = () => f.files[0] && envoyer("installer", {zip: f.files[0]}); f.click(); });
+      bouton(zone, "", "comp_maj", () => envoyer("maj"));
+      bouton(zone, "", "comp_exporter", () => location.assign("/api/competences/?export=1"));
+      bouton(zone, "", "comp_supprimer", agir(async () => { if (choix.value){ await poster("supprimer", {}, {type, nom: choix.value}); await remplir(); } }));
+    });
+    if (!ta.readOnly || ta.classList.contains("cm-src-lecture-seule")) bouton(barre, "", "competences", competences);
 
     bouton(barre, "", "tout_selectionner", () => { ta.focus({preventScroll: true}); ta.select(); });
     bouton(barre, "", "copier", async () => dire(await versPressePapiers(selection() || ta.value) ? T("copie") : T("echec")));

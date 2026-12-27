@@ -844,6 +844,11 @@ def executer_tache(tache, contexte_evenement=None):
     tache.fichier_script = _ecrire_script_tache(tache, tache.script_genere)
     tache.save(update_fields=["fichier_script"])
 
+    # Pont Serena (même serveur) : un script de tâche fait « import serena ». Réservé aux tâches.
+    pont = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pont_serena")
+    if pont not in sys.path:
+        sys.path.append(pont)
+
     try:
         spec = importlib.util.spec_from_file_location(
             f"tache_{tache.id}", tache.fichier_script

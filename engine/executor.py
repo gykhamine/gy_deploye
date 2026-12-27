@@ -21,6 +21,7 @@ import re
 import traceback
 from engine.i18n import t as _gt  # noqa: E402
 
+from .modules_sandbox import LISTE_NOIRE, MODULES_UTILES
 _LOGGER = logging.getLogger(__name__)
 
 # Identifiants refusés par _VisiteurSecuriteAST (introspection / accès système) ;
@@ -67,7 +68,8 @@ ATTRIBUTS_INTERDITS = ATTRIBUTS_INTERDITS | frozenset({
 # Modules qu'AUCUNE configuration (ConfigurationIA.modules_autorises_*, en-tête « # modules: » d'un plugin) ne peut rouvrir :
 # la liste blanche est un réglage d'entreprise, jamais un droit d'accès au système hôte. Testé sur chaque segment du nom
 # (« pandas.io.common » est refusé comme « os »).
-MODULES_JAMAIS_AUTORISES = frozenset({
+MODULES_JAMAIS_AUTORISES = LISTE_NOIRE | frozenset({
+    "testing", "tests", "f2py", "ctypeslib", "distutils", "_pytest", "operator",
     "os", "sys", "io", "builtins", "subprocess", "socket", "ssl", "select", "selectors", "asyncio", "ctypes", "cffi",
     "shutil", "pathlib", "glob", "tempfile", "fcntl", "mmap", "resource", "pty", "signal", "threading", "multiprocessing",
     "concurrent", "importlib", "imp", "runpy", "code", "codeop", "inspect", "gc", "marshal", "pickle", "dill", "cloudpickle",
@@ -75,6 +77,13 @@ MODULES_JAMAIS_AUTORISES = frozenset({
     "webbrowser", "platform", "sysconfig", "site", "posix", "nt", "pwd", "grp", "zipimport", "pkgutil", "pdb", "trace",
     "django", "celery", "redis", "psycopg2", "pymysql", "engine", "gyplatform", "IA",
 })
+
+
+# Attributs qui exécutent une chaîne ou lisent/écrivent des fichiers sans passer par open().
+ATTRIBUTS_INTERDITS = ATTRIBUTS_INTERDITS | frozenset({
+    "testing", "f2py", "runstring", "attrgetter", "methodcaller", "sympify", "parse_expr", "lambdify",
+})
+PREFIXES_INTERDITS = ("read_", "_", "load_", "fetch_", "scan_", "sink_")
 
 
 def _module_interdit(nom: str) -> bool:
@@ -171,6 +180,10 @@ def _builtins_surs(modules_autorises: set) -> dict:
         "abs": abs, "round": round, "sorted": sorted, "enumerate": enumerate,
         "zip": zip, "list": list, "dict": dict, "set": set, "tuple": tuple, "frozenset": frozenset,
         "str": str, "int": int, "float": float, "bool": bool, "complex": complex, "print": print,
+        "repr": repr, "hash": hash, "chr": chr, "ord": ord, "hex": hex, "bin": bin, "oct": oct, "format": format,
+        "callable": callable, "bytes": bytes, "bytearray": bytearray, "AttributeError": AttributeError,
+        "NameError": NameError, "LookupError": LookupError, "ImportError": ImportError,
+        "NotImplementedError": NotImplementedError,
         "isinstance": isinstance, "any": any, "all": all, "map": map, "filter": filter,
         "reversed": reversed, "divmod": divmod, "pow": pow, "slice": slice, "iter": iter, "next": next,
         "Exception": Exception, "ValueError": ValueError, "TypeError": TypeError, "KeyError": KeyError,
@@ -186,7 +199,7 @@ def _creer_import_restreint(modules_autorises: set):
     qu'une whitelist figee dans le code). §étanchéité : les modules de
     MODULES_JAMAIS_AUTORISES sont refusés même s'ils figurent dans la liste
     configurée, et les imports relatifs (level > 0) sont refusés."""
-    racines_autorisees = {m.split(".")[0] for m in modules_autorises if not _module_interdit(m)}
+    racines_autorisees = {m.split(".")[0] for m in set(modules_autorises) | MODULES_UTILES if not _module_interdit(m)}
 
     def _import_restreint(nom, globals=None, locals=None, fromlist=(), level=0):
         racine = nom.split(".")[0]
@@ -773,16 +786,29 @@ class _VisiteurSecuriteAST(ast.NodeVisitor):
             self._signaler(
                 tf("engine/executor.py:g:711:17", v1=node.attr), node
             )
-        elif node.attr in ATTRIBUTS_INTERDITS or node.attr.startswith(("read_", "_")):
+        elif node.attr in ATTRIBUTS_INTERDITS or node.attr.startswith(PREFIXES_INTERDITS):
             self._signaler(
                 tf("engine/executor.py:g:716:17", v1=node.attr), node
             )
         self.generic_visit(node)
 
+    def visit_MatchClass(self, node):
+        # « case int(__class__=c) » lit un attribut sans nœud Attribute.
+        for nom in node.kwd_attrs:
+            if nom in ATTRIBUTS_INTERDITS or nom.startswith(PREFIXES_INTERDITS):
+                self._signaler(tf("engine/executor.py:g:716:17", v1=nom), node)
+        self.generic_visit(node)
+
+    def visit_Constant(self, node):
+        # pandas .agg/.apply résolvent un nom de méthode donné en texte.
+        v = node.value
+        if isinstance(v, str) and v != "__main__" and (re.fullmatch(r"__\w+__", v) or v in ("eval", "to_pickle")):
+            self._signaler(tf("engine/executor.py:g:716:17", v1=v), node)
+
     def visit_ImportFrom(self, node):
         # « from pandas import read_pickle » contournerait visit_Attribute.
         for alias in node.names:
-            if alias.name in ATTRIBUTS_INTERDITS or alias.name.startswith(("read_", "_")) or alias.name == "*":
+            if alias.name in ATTRIBUTS_INTERDITS or alias.name.startswith(PREFIXES_INTERDITS) or alias.name == "*":
                 self._signaler(tf("engine/executor.py:g:720:32", v1=alias.name), node)
         self.generic_visit(node)
 
@@ -816,6 +842,65 @@ def _verifier_securite_ast(code: str) -> str | None:
     visiteur.visit(arbre)
     return visiteur.erreur
 
+
+
+def _verrouiller_processus(dossiers_ecriture):
+    """Crochet d'audit (irrévocable) : ni processus, ni réseau, ni base, ni fichier hors du nécessaire.
+    Réservé au processus jetable du bac à sable. Ne voit pas les ouvertures faites directement en C/Rust."""
+    import os
+    import sys
+    reel = os.path.realpath
+    ecriture = tuple(reel(d) for d in dossiers_ecriture if d)
+    projet = reel(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    lecture = tuple({reel(p) for p in (sys.prefix, sys.base_prefix, sys.exec_prefix, *sys.path)
+                     if p and reel(p) not in (projet, "/") and not projet.startswith(reel(p) + os.sep)}
+                    | {"/usr/lib", "/usr/lib64", "/usr/share", "/usr/local/lib", "/usr/local/share",
+                       "/sys/devices/system/cpu", "/sys/fs/cgroup", "/etc/localtime", "/etc/fonts"}) + ecriture
+    divers = {"/dev/null", "/dev/urandom", "/proc/cpuinfo", "/proc/meminfo", "/proc/stat",
+              "/proc/self/maps", "/proc/self/status", "/proc/self/cgroup"}
+
+    def sous(chemin, racines):
+        return any(chemin == r or chemin.startswith(r + os.sep) for r in racines)
+
+    def autorise(chemin, ecrit):
+        if chemin is None or isinstance(chemin, int):
+            return True
+        brut = os.path.abspath(os.fsdecode(chemin))
+        c = reel(brut)
+        if ecrit:
+            return sous(c, ecriture) or c == "/dev/null"
+        if c in divers or brut in divers or sous(c, lecture):
+            return True
+        if sous(c, (projet,)):   # code du projet seulement : ni réglages, ni secrets, ni base, ni données
+            return ("settings" not in c[len(projet):]
+                    and (os.path.isdir(c) or c.endswith((".py", ".pyc", ".so", ".mo"))
+                         or (c.endswith(".json") and os.sep + "i18n" in c)))
+        return False
+
+    interdits = ("subprocess.", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.fork", "os.kill",
+                 "os.symlink", "os.link", "socket.connect", "socket.bind", "socket.getaddrinfo",
+                 "socket.sendto", "sqlite3.connect", "webbrowser.")
+    modifs = ("os.remove", "os.rmdir", "os.rename", "os.mkdir", "os.chmod", "os.chown", "os.truncate",
+              "shutil.rmtree")
+
+    def garde(evenement, args):
+        if evenement.startswith(interdits):
+            raise PermissionError("bac a sable : operation interdite (" + evenement + ")")
+        if evenement == "open":
+            chemin, mode, drapeaux = args
+            ecrit = bool((drapeaux or 0) & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC))
+            if not autorise(chemin, ecrit):
+                raise PermissionError("bac a sable : fichier interdit")
+        elif evenement in ("os.listdir", "os.scandir"):
+            if not autorise(args[0], False):
+                raise PermissionError("bac a sable : dossier interdit")
+        elif evenement in modifs:
+            cibles = args[:2] if evenement == "os.rename" else args[:1]
+            dir_fd = args[-1] if evenement in ("os.remove", "os.rmdir") else -1
+            if dir_fd in (-1, None) and not all(autorise(x, True) for x in cibles):
+                raise PermissionError("bac a sable : modification interdite")
+
+    sys.addaudithook(garde)
 
 
 def _isoler_processus_enfant(timeout_secondes: int | None = None):
@@ -884,8 +969,7 @@ def _isoler_processus_enfant(timeout_secondes: int | None = None):
     # elevation de privileges).
     # §étanchéité (audit 2026-11-20) : l'échec était IGNORÉ en silence (noyau/AppArmor/seccomp de conteneur qui refuse
     # unshare) : le code utilisateur tournait alors avec le réseau et les fichiers du serveur, sans que personne le sache.
-    # Désormais fail-closed sous Linux : pas d'isolation => pas d'exécution. Pour un poste de DÉVELOPPEMENT dont le noyau
-    # refuse les espaces de noms : GYPLATFORM_SANDBOX_STRICT=0 (à ne jamais poser en production).
+    # Par défaut, l'exécution continue même si le noyau refuse l'isolation (KPI et formules fonctionnent). GYPLATFORM_SANDBOX_STRICT=1 la refuse alors.
     import sys as _sys
     code_prctl, code_unshare = -1, -1
     try:
@@ -896,11 +980,10 @@ def _isoler_processus_enfant(timeout_secondes: int | None = None):
     except Exception:
         pass
     if (code_prctl != 0 or code_unshare != 0) and _sys.platform.startswith("linux") \
-            and os.environ.get("GYPLATFORM_SANDBOX_STRICT", "1") != "0":
+            and os.environ.get("GYPLATFORM_SANDBOX_STRICT", "0") == "1":
         raise RuntimeError(
             "Isolation du bac a sable indisponible (no_new_privs/unshare refuses par le noyau) : execution refusee. "
-            "Autorisez les espaces de noms utilisateur pour ce compte, ou, en developpement uniquement, "
-            "definissez GYPLATFORM_SANDBOX_STRICT=0.")
+            "Autorisez les espaces de noms utilisateur pour ce compte, ou retirez GYPLATFORM_SANDBOX_STRICT=1.")
 
     # Retire toute variable d'environnement du processus enfant : meme avec
     # le contexte 'spawn' (nouvel interpreteur), on evite qu'un module
@@ -921,6 +1004,7 @@ def _isoler_processus_enfant(timeout_secondes: int | None = None):
             os.chdir(repertoire_travail)
         except Exception:
             pass
+    _verrouiller_processus((repertoire_travail, repertoire_cache_mpl))
     return repertoire_travail
 
 

@@ -9,6 +9,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% t "engine/templates/engine/index.html:8:8" %}</title>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
+<script src="{% static 'engine/js/copier_contexte.js' %}" defer></script>
 <script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script><script src="{% static 'engine/js/outils_code.js' %}"></script>
 </head>
 <body class="page-index">
@@ -62,6 +63,7 @@
       <button id="btn-config-ia" data-guide="{% t 'engine/templates/engine/index.html:a:59:45' %}" style="width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:53:314" %}</button>
       <button id="btn-cloture-cycle" data-guide="{% t 'engine/templates/engine/index.html:guide_cloture_cycle' %}" style="display:none;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:54:214" %}</button>
       <button id="btn-taches-sidebar" data-guide="{% t 'engine/templates/engine/index.html:a:61:50' %}" style="width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:55:392" %}</button>
+      {% if peut_competences %}<button onclick="location.href='/competences/'" style="width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "comp.page.titre" %}</button>{% endif %}
       <button id="btn-recommandations" data-guide="{% t 'engine/templates/engine/index.html:a:62:51' %}" style="display:none;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:57:418" %}</button>
       <button id="btn-employes" data-guide="{% t 'engine/templates/engine/index.html:guide_employes' %}" style="display:none;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:56:209" %}</button>
       <button id="btn-config-documents" data-guide="{% t 'engine/templates/engine/index.html:guide_config_documents' %}" style="display:none;width:100%;margin-top:6px;background:transparent;border:1px solid var(--border);color:var(--muted);font-size:12px;white-space:normal;overflow-wrap:break-word">{% t "engine/templates/engine/index.html:57:217" %}</button>
@@ -1166,7 +1168,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <script src="{% static 'engine/js/telechargement.js' %}"></script>
 <script src="{% static 'engine/js/notifications_navigateur.js' %}"></script>
 <script src="{% static 'engine/js/notifications_cloche.js' %}"></script>
-<script src="{% static 'engine/js/gy_couleur.js' %}"></script>
+<script src="{% static 'engine/js/gy_couleur.js' %}"></script><script src="{% static 'engine/js/monochrome.js' %}"></script>
 <script src="{% static 'engine/js/selecteur_couleur.js' %}"></script>
 <script src="{% static 'engine/js/apparence_tables.js' %}"></script>
 <script src="{% static 'engine/js/programme_kpi.js' %}"></script>

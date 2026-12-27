@@ -28,7 +28,7 @@ from engine.i18n import t as _gt  # noqa: E402
 journal = logging.getLogger("engine.securite")
 
 # Jamais servis par HTTP : code généré par l'IA, modèles entraînés, fichiers de travail.
-_DOSSIERS_INTERNES = ("scripts_agent/", "scripts_documents/", "modeles_ia/")
+_DOSSIERS_INTERNES = ("scripts_agent/", "scripts_documents/", "modeles_ia/", "competences/")
 # Servis sans connexion : logos affichés sur les pages publiques (connexion, inscription, accès client).
 _DOSSIERS_PUBLICS = ("logos/", "marque/")   # marque/ : images d'apparence (nom uuid) affichées par les pages publiques de chaque entreprise
 

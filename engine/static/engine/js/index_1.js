@@ -3836,6 +3836,7 @@ function _rebrancher_carte_analyse(carte, a, slug){
   // La carte affiche l'indicateur pendant que le worker Celery génère le
   // script, puis se met à jour en direct — pas de rechargement complet de
   // la page, pas de carte fantôme si ça échoue.
+  carte.querySelector(".btn-regenerer").dataset.ctx = JSON.stringify({type:"demande", id:a.id});
   carte.querySelector(".btn-regenerer").onclick = async (ev) => {
     const avertissement = a.modifie_manuellement
       ? tj("engine/static/engine/js/index_1.js:2934:10")
@@ -3917,6 +3918,7 @@ async function creerCarte(slug){
 // Branche le bouton "Générer via IA" optionnel dans une carte dont le script est vide/manuel
 function _brancher_generer_depuis_carte(carte, d, slug){
   const btn = carte.querySelector(".btn-generer-ia-carte");
+  if(btn) btn.dataset.ctx = JSON.stringify({type:"demande", id:d.id});
   if(!btn) return;
   btn.onclick = async (ev) => {
     if(_genererEnCours) return;
@@ -5469,6 +5471,7 @@ function _construireCarteDocument(doc, tableId){
   // Générer via IA (carte vide) — génération + exécution déléguées à
   // Celery côté serveur : on attend la fin via polling.
   const btnGenererIA = carte.querySelector(".btn-generer-ia-doc");
+  if(btnGenererIA) btnGenererIA.dataset.ctx = JSON.stringify({type:"document", id:doc.id});
   if(btnGenererIA){
     btnGenererIA.onclick = async (ev) => {
       ev.target.textContent = tj("engine/static/engine/js/index_1.js:4546:32"); ev.target.disabled = true;
@@ -5482,6 +5485,7 @@ function _construireCarteDocument(doc, tableId){
 
   // Régénérer
   const btnRegen = carte.querySelector(".btn-regen-doc");
+  if(btnRegen) btnRegen.dataset.ctx = JSON.stringify({type:"document", id:doc.id});
   if(btnRegen){
     btnRegen.onclick = async (ev) => {
       ev.target.textContent = "⏳…"; ev.target.disabled = true;

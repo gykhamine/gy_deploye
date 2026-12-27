@@ -1,0 +1,124 @@
+"""Listes établies d'après l'inventaire de l'environnement (bacs à sable uniquement, les tâches ne sont pas concernées)."""
+
+MODULES_UTILES = frozenset("""
+math cmath statistics random decimal fractions datetime time calendar zoneinfo collections itertools functools
+heapq bisect array copy re json csv textwrap unicodedata difflib hashlib base64 uuid numpy pandas scipy
+statsmodels sklearn matplotlib networkx prophet seaborn pingouin lifelines shapely jax flax optax dateutil
+rapidfuzz
+""".split())
+
+LISTE_NOIRE = frozenset("""
+_abc _aix_support _android_support _apple_support _ast _ast_unparse _asyncio _bisect _blake2 _bz2 _codecs
+_codecs_cn _codecs_hk _codecs_iso2022 _codecs_jp _codecs_kr _codecs_tw _collections _collections_abc _colorize
+_compat_pickle _contextvars _csv _ctypes _curses _curses_panel _datetime _dbm _decimal _elementtree
+_frozen_importlib _frozen_importlib_external _functools _gdbm _hashlib _heapq _hmac _imp _interpchannels
+_interpqueues _interpreters _io _ios_support _json _locale _lsprof _lzma _markupbase _md5 _multibytecodec
+_multiprocessing _opcode _opcode_metadata _operator _osx_support _overlapped _pickle _posixshmem
+_posixsubprocess _py_abc _py_warnings _pydatetime _pydecimal _pyio _pylong _pyrepl _queue _random
+_remote_debugging _scproxy _sha1 _sha2 _sha3 _signal _sitebuiltins _socket _sqlite3 _sre _ssl _stat
+_statistics _string _strptime _struct _suggestions _symtable _sysconfig _thread _threading_local _tkinter
+_tokenize _tracemalloc _types _typing _uuid _warnings _weakref _weakrefset _winapi _wmi _zoneinfo _zstd abc
+absl_py acoustics aerosandbox aiofiles aiohappyeyeballs aiohttp aioice aiortc aiosignal aiosqlite aisqlite
+alembic altair amqp anastruct anndata annotated_doc annotated_types annotationlib anthropic antigravity anyio
+argcomplete argon2_cffi argon2_cffi_bindings argparse array_api_compat arrow arviz arviz_base arviz_plots
+arviz_stats asgiref ast astropy astropy_iers_data asttokens async_lru asyncio atexit attrs audioop_lts
+autobahn autograd autograd_gamma automat automaton autopage av babel bcrypt bdb beaker beautifulsoup4 billiard
+binascii biopython biotite biotraj bitarray bitstring bleach blinker branca brlapi bs4 builtins bz2 cProfile
+cached_property cachetools cantera casadi castellan category_encoders cbor2 celery certifi cffi channels
+channels_redis charset_normalizer chemicals choclo clarabel click click_didyoumean click_plugins click_repl
+cliff cloudpickle cmd cmd2 cmdstanpy code codecs codeop colorama colorlog colorsys comm compileall compression
+concurrent configparser constantly contextlib contextvars contourpy coolprop copyreg cpylog crispy_bootstrap5
+cron_descriptor cryptography cssselect2 ctypes cupshelpers curses cursive customtkinter cvxopt cvxpy cycler
+cython daphne darkdetect darts dasbus dash dash_bootstrap_components dask databricks_sdk dataclasses datasets
+dbm dbus_python deap debtcollector debugpy decorator defusedxml deprecated diff_match_patch dill dis distro
+dj_database_url dj_static django django_address django_admin_anchors django_admin_interface
+django_admin_sortable2 django_ajax django_allauth django_analytical django_anymail django_appconf
+django_auditlog django_autocomplete_light django_axes django_bootstrap5 django_braces django_bulk_update
+django_bulma django_cachalot django_cacheops django_celery_beat django_celery_results django_chartjs
+django_cities django_ckeditor django_cleanup django_codemirror2 django_colorfield django_compressor
+django_cookie_consent django_cors_headers django_countries django_crispy_forms django_cron django_csp
+django_d3 django_datatables_view django_db_geventpool django_debug_toolbar django_decorator_include
+django_defender django_dynamic_formsets django_environ django_explain django_expo_notifications
+django_extensions django_extra_views django_filepond django_filer django_filter django_formset
+django_formtools django_fsm django_gdpr_assist django_google_analytics django_guardian django_haystack
+django_health_check django_honeypot django_hstore django_htmx django_imagekit django_import_export
+django_jazzmin django_js_asset django_json_widget django_jsonform django_leaflet django_legal django_lifecycle
+django_liveview django_maintenance_mode django_mapbox_location_field django_materialize django_matomo
+django_measurement django_mobile django_model_utils django_modeltranslation django_money django_mptt
+django_next_url_mixin django_ninja django_notifications_hq django_oauth_toolkit django_ordered_model
+django_organizations django_oscar django_otp django_payments django_pgactivity django_pgbulk django_pglock
+django_pgtrigger django_phonenumber_field django_picklefield django_pivot django_plans django_plausible
+django_plotly_dash django_polymorphic django_post_office django_prometheus django_push_notifications
+django_pwa django_q2 django_qsessions django_query_inspector django_queryset_csv django_quill_editor
+django_ratelimit django_raw_query django_react_templatetags django_redis django_reversion django_robots
+django_rosetta django_scopes django_select2 django_sequences django_session_timeout django_silk
+django_simple_history django_sms django_sockpuppet django_split_settings django_storages django_stronghold
+django_subscription django_tables2 django_taggit django_tailwind django_tenants django_timezone_field
+django_tinymce django_treebeard django_two_factor_auth django_unfold django_unicorn django_url_filter
+django_user_sessions django_vue django_watchman django_watson django_webpack_loader django_widget_tweaks
+django_yaa_settings djangorestframework djangorestframework_camel_case djangorestframework_simplejwt dnf
+dnspython docker docopt_ng docstring_parser doctest docutils dogpile_cache donfig dpd_components
+drf_extra_fields drf_flex_fields drf_nested_routers drf_spectacular drf_writable_nested easy_thumbnails
+easydev ecos einops eli5 email encodings ensurepip enum enum_compat errno esptool et_xmlfile etils evdev
+eventlet executing exponent_server_sdk factory_boy fail2ban faker fast_array_utils fastapi fasteners
+fastjsonschema faulthandler fcntl feature_engine featuretools fedora_third_party fenics fenics_dijitso
+fenics_ffc fenics_fiat fenics_ufl file_magic filecmp fileinput filelock filetype fipy flask flask_cors
+flexcache flexparser fluids fnmatch folium fonttools formulaic fqdn frozenlist fsspec ftplib funcy futurist gc
+genericpath geographiclib geojson geopandas geopy getopt getpass gettext gimmik gitapi gitdb gitpython glance
+glance_store glob google_auth google_crc32c gprof2dot graphene graphlib graphql_core graphql_relay graphviz
+greenlet grp gunicorn gzip h11 h3 h5py harmonica hepunits hf_xet hgapi highspy hmac holidays html html2text
+http httpcore httplib2 httpx huey huggingface_hub humanize hyperlink iapws id idle idlelib idna ifaddr imageio
+imageio_ffmpeg imaplib imbalanced_learn importlib importlib_metadata importlib_resources incremental
+inflection iniconfig inspect intelhex interface_meta io ipaddress ipykernel ipython ipython_pygments_lexers
+ipywidgets iso8601 isodate isoduration itsdangerous janus jaraco_classes jaraco_context jaraco_functools
+jaxlib jedi jeepney jinja2 jiter jmespath joblib json5 jsonfield jsonpatch jsonpickle jsonpointer jsonschema
+jsonschema_specifications jupyter_builder jupyter_client jupyter_console jupyter_core jupyter_events
+jupyter_lsp jupyter_server jupyter_server_terminals jupyterlab jupyterlab_pygments jupyterlab_server
+jupyterlab_widgets jupytext jwcrypto kaggle kagglesdk keyring keystoneauth1 keystonemiddleware keyword
+kiwisolver kombu langtable lark lazy_loader legacy_api_wrap legacy_cgi libcomps libdnf libdnf5 lime
+line_profiler linecache llvmlite locale locket logging louis lxml lzma mailbox mako markdown_it_py markupsafe
+marshal matplotlib_inline mdit_py_plugins mdurl measurement meep mendeleev mimetypes mistune ml_dtypes mlflow
+mlflow_skinny mlflow_tracing mmap modulefinder moocore more_itertools moviepy mpi4py mpmath mpremote msgpack
+msvcrt multidict multiprocess multiprocessing narwhals natsort nbclient nbconvert nbformat nest_asyncio
+nest_asyncio2 netaddr netrc neuralfoil nfoursid nftables nh3 notebook notebook_shim nt ntpath nturl2path
+nuitka numba numbers numcodecs numexpr oauthlib obspy olefile opcode openai opencv_python openmm openpyxl
+openstacksdk opentelemetry_api opentelemetry_proto opentelemetry_sdk opentelemetry_semantic_conventions
+operator opt_einsum optparse optuna oracledb orbax orbax_checkpoint orjson os os_service_types oslo_cache
+oslo_concurrency oslo_config oslo_context oslo_db oslo_i18n oslo_limit oslo_log oslo_messaging oslo_metrics
+oslo_middleware oslo_policy oslo_reports oslo_serialization oslo_service oslo_upgradecheck oslo_utils
+osprofiler osqp outcome packaging paho_mqtt panda3d panda3d_gltf panda3d_simplepbr pandas_flavor pandocfilters
+parso partd particle paste pastedeploy pathlib patsy pbr pdb perf perfect pexpect pgvector phonenumbers
+phonenumberslite pickle pickletools pilkit pillow pillow_heif pint pip pkgutil platform platformdirs
+playwright plistlib plotly pluggy polars polars_runtime_32 polib pooch poplib posix posixpath pprint
+prettytable prince profile proglog prometheus_client prompt_toolkit propcache protobuf pstats psutil
+psycopg2_binary pty ptyprocess pulp pure_eval purl pwd py_compile py_moneyed py_svg_hush pyaml pyarrow pyasn1
+pyasn1_modules pyasynchat pyasyncore pyaudio pycadf pycairo pycdio pyclbr pycparser pycrypto pycryptodome
+pycups pycurl pydantic pydantic_core pydantic_settings pydeck pydoc pydoc_data pydot pydub pyee pyenchant
+pyerfa pyexpat pyfiglet pyfluids pyfr pygame pygments pygobject pyinotify pyipm pyjwt pykickstart pylibsrtp
+pylorax pymc pymongo pymupdf pymysql pyne pynndescent pynput pyod pyodbc pyogrio pyopenssl pyoptic pyparsing
+pyparted pypdf pypdf2 pyperclip pyproj pyroomacoustics pyscf pyserial pysocks pystrace pystun3 pytailwindcss
+pytensor pytesseract pytest pytest_django python_augeas python_barbicanclient python_crontab python_docx
+python_dotenv python_fsutil python_json_logger python_keystoneclient python_linux_procfs python_pam
+python_pptx python_slugify python_stdnum python_xlib pytools pytz pyudev pyvis pyxdg pyxsteam pyyaml pyzbar
+pyzmq qdldl qrcode quantities queue quopri ray raytracing rcssmin rdkit readline readme_renderer redis
+reedsolo referencing regex reportlab repoze_lru reprlib requests requests_file requests_toolbelt resource
+retrying rfc3339_validator rfc3986 rfc3986_validator rfc3987_syntax rich rich_argparse rich_click rjsmin
+rlcompleter routes rpds_py rpm rtree ruamel_yaml runpy safetensors scanpy sched scikit_base scikit_image
+scikit_optimize scikit_rf scikit_survival screeninfo scs scverse_misc secrets secretstorage select selectors
+selenium selinux send2trash sentry_sdk sepolicy service_identity session_info2 setools setuptools shap
+shellingham shelve shlex shortuuid shutil signal simplegeneric simplejson siphash24 site six sklearn_compat
+sklearn_pandas skops sktime slicer smmap smtplib sniffio socket socketserver sortedcontainers sos sounddevice
+soupsieve sparsediffpy spectrum speechrecognition sqlalchemy sqlite3 sqlparse sre_compile sre_constants
+sre_parse ssl sswg stack_data standard_aifc standard_chunk stanio starlette stat static3 statsd stevedore
+string stringprep struct subprocess svglib swapper sympy symtable sys sysconfig syslog systemd_python tablib
+tabnanny tabulate tarfile taskflow tempfile tenacity tensorstore terminado termios testresources testscenarios
+text_unidecode thermo this threading threadpoolctl tibs tifffile timeit tinycss2 tinydb tkinter token tokenize
+tokenizers tomllib toolz tornado torpy tqdm trace traceback tracemalloc traitlets transformers treescope
+trimesh trio trio_websocket tslearn tty turtle turtledemo twine twisted txaio typer types typing
+typing_extensions typing_inspection tzdata tzlocal ua_parser ua_parser_builtins ua_parser_rs ujson umap_learn
+uncertainties unicodecsv unittest uri_template uritemplate urlgrabber urllib urllib3 ursina uvicorn uvloop
+venv verde vine warnings watchdog wave wcwidth weakref webbrowser webcolors webencodings webob
+websocket_client werkzeug wheel whitenoise widgetsnbextension winreg winsound woodwork wrapt wsgiref wsme
+wsproto xarray xarray_einstats xlsxwriter xml xmlrpc xrft xxhash xyzservices yappi yarl yellowbrick zarr zeep
+zipapp zipfile zipimport zipp zlib zope_interface
+""".split())

@@ -8,6 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% tf "engine/templates/engine/dashboard_bi.html:9:8" v1=table.nom %}</title>
 <script src="{% static 'engine/js/dialogues.js' %}"></script>
+<script src="{% static 'engine/js/copier_contexte.js' %}" defer></script>
 <script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script><script src="{% static 'engine/js/outils_code.js' %}"></script>
 </head>
 <body class="page-dashboard_bi{% if lecture_seule %} lecture-seule-partage{% endif %}">
@@ -104,7 +105,7 @@
 <button id="btn-quitter-plein-ecran" title="{% t 'engine/templates/engine/dashboard_bi.html:82:45' %}">✕</button>
 {% i18n_js %}
 <script src="{% static 'engine/js/plein_ecran.js' %}"></script>
-<script src="{% static 'engine/js/gy_couleur.js' %}"></script>
+<script src="{% static 'engine/js/gy_couleur.js' %}"></script><script src="{% static 'engine/js/monochrome.js' %}"></script>
 <script src="{% static 'engine/js/selecteur_couleur.js' %}"></script>
 {% if lecture_seule %}
 <script src="{% static 'engine/js/dashboard_bi_1.js' %}"></script>
