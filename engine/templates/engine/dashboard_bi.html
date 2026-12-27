@@ -647,7 +647,8 @@ function renderCanevas(){
     else { el = construireWidgetDOM(w, cw); canevas.appendChild(el); }
     el.style.zIndex = Math.min(i + 1, 400);   // ordre d'empilement = ordre des widgets, même si une carte conservée n'a pas bougé dans le DOM
   });
-  canevas.style.minHeight = Math.max(hauteurMax * ROW_H, espaceCanevas().h) + "px";   // remplit l'écran, grandit avec les widgets
+  canevas.classList.toggle("pile", estEmpile());
+  canevas.style.minHeight = estEmpile() ? "" : Math.max(hauteurMax * ROW_H, espaceCanevas().h) + "px";   // remplit l'écran, grandit avec les widgets
 }
 
 // ── Couleur d'une carte (graphique, carte géographique, KPI, zone de texte) ─────────────────────────────────────
@@ -818,13 +819,43 @@ function _construireWidgetDOMBase(w, cw){
   return div;
 }
 
+// Écran étroit (téléphone) : une seule colonne, dans l'ordre de lecture. La grille enregistrée (PC) n'est pas modifiée.
+function estEmpile(){ return espaceCanevas().w < 600; }
 function positionnerWidgetDOM(div, w, cw){
+  const empile = estEmpile();
+  div.classList.toggle("empile", empile);
+  if(empile){   // dans le flux : la hauteur suit le contenu
+    const rang = [...TABLEAU_ACTIF.widgets].sort((a, b) => a.position_y - b.position_y || a.position_x - b.position_x).findIndex(a => a.id === w.id);
+    div.style.cssText += ";left:auto;top:auto;width:100%;height:auto";
+    div.style.order = rang;
+    return;
+  }
+  div.style.order = "";
   const col = (TABLEAU_ACTIF && TABLEAU_ACTIF.colonnes_grille) || 12;
   const x = Math.max(0, Math.min(w.position_x, col - 1)), l = Math.max(1, Math.min(w.largeur, col - x));
   div.style.left   = (x * cw + GAP/2) + "px";
   div.style.top    = (Math.max(0, w.position_y) * ROW_H + GAP/2) + "px";
   div.style.width  = Math.max(cw * l - GAP, 16) + "px";
   div.style.height = Math.max(ROW_H * w.hauteur - GAP, 40) + "px";
+  div._case = {l: parseFloat(div.style.width), h: parseFloat(div.style.height)};
+  requestAnimationFrame(() => ajusterAuGraphique(div));
+}
+
+// PC : la carte d'un graphique prend la forme de son image, sans jamais dépasser sa case de la grille (aucun chevauchement).
+function ajusterAuGraphique(div){
+  const img = div.querySelector(":scope > .widget-corps > img");
+  if(!img || div.classList.contains("empile")) return;
+  if(!img.naturalWidth){ img.addEventListener("load", () => ajusterAuGraphique(div), {once:true}); return; }
+  div.classList.add("ajuste");
+  if(!div._case) return;
+  const ratio = img.naturalHeight / img.naturalWidth, entete = div.querySelector(".widget-entete").offsetHeight;
+  let l = div._case.l, h = entete + (l - 2) * ratio + 2;
+  if(h > div._case.h){   // trop haute : on réduit la largeur (280 px au moins, pour garder les boutons)
+    h = div._case.h;
+    l = Math.min(div._case.l, Math.max((h - entete - 2) / ratio + 2, 280));
+  }
+  div.style.width = l + "px";
+  div.style.height = h + "px";
 }
 
 // ── Drag & resize (grille maison, unités = position_x/y/largeur/hauteur) ──
@@ -834,7 +865,7 @@ function brancherDragEtResize(div, w){
   const poignee = div.querySelector(".poignee-resize");
 
   entete.addEventListener("pointerdown", (ev) => {
-    if(ev.target.tagName === "BUTTON") return;
+    if(ev.target.closest("button") || estEmpile()) return;   // empilé : le doigt fait défiler, rien n'est déplacé
     ev.preventDefault();
     entete.setPointerCapture(ev.pointerId);
     const cw = cellWidth();
