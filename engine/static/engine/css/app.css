@@ -1904,8 +1904,9 @@ body.page-client #zone-recherche button:hover{border-color:var(--accent,#5bc8f5)
 /* Boutons de la table : masqués par défaut, affichés dans un popup ouvert par le bouton flottant (#gy-tactile-fab) */
 body.page-index .gy-tactile{display:none;flex-wrap:wrap;gap:6px;margin:6px 0}
 body.page-index.gy-tactile-ouvert .gy-tactile{display:flex;position:fixed;right:16px;bottom:76px;z-index:1000;max-width:min(92vw,440px);max-height:60vh;overflow:auto;margin:0;padding:10px;background:var(--panel,#0a0a0a);border:1px solid var(--border,#2a2a2a);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
-#gy-tactile-fab{display:none;position:fixed;right:16px;bottom:16px;z-index:1001;width:48px;height:48px;padding:0;border-radius:50%;font-size:20px;line-height:1;align-items:center;justify-content:center;background:var(--panel,#0a0a0a);color:var(--accent,#6bcfff);border:1px solid var(--accent,#6bcfff);box-shadow:0 4px 16px rgba(0,0,0,.5);cursor:pointer}
+#gy-tactile-fab{display:none;position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:1001;width:48px;height:48px;padding:0;border-radius:50%;font-size:20px;line-height:1;align-items:center;justify-content:center;background:var(--panel,#0a0a0a);color:var(--accent,#6bcfff);border:1px solid var(--accent,#6bcfff);box-shadow:0 4px 16px rgba(0,0,0,.5);cursor:pointer}
 #gy-tactile-fab.visible{display:flex}
+body:has(#sidebar.ouvert) #gy-tactile-fab.visible{display:none}
 #gy-tactile-fab[aria-expanded="true"]{background:var(--accent,#6bcfff);color:var(--texte-accent,#000)}
 body.page-index .gy-tactile button{flex:0 1 auto;min-height:32px;padding:4px 12px}
 @media (pointer:coarse){body.page-index .gy-tactile button{flex:1 1 auto;min-height:40px}}

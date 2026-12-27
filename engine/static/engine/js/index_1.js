@@ -3478,8 +3478,7 @@ async function afficherTableauBord(slug){
         _activerCMLectureSeule(carte);
         _brancher_lancer(carte, demande, slug);
       } else if(demande.statut === "echec"){
-        carte.innerHTML = _cartePhaseEchec(demande);
-        _brancher_fermer_echec(carte, demande, slug);
+        _finaliserCarte(carte, demande, slug);
       } else {
         // "execute" : résultat final déjà calculé — carte d'analyse complète.
         _finaliserCarte(carte, demande, slug);
@@ -3630,6 +3629,7 @@ function _brancher_fermer_echec(carte, d, slug){
   // « Insister » : nouveau script demandé à l'IA avec l'erreur exacte ; il reste à cliquer « Lancer ».
   const btnInsister = carte.querySelector(".btn-insister-echec");
   if(btnInsister && d) btnInsister.onclick = async () => {
+    if(d.modifie_manuellement && !await GY.confirmer(tj("engine/static/engine/js/index_1.js:2934:10"))) return;
     btnInsister.textContent = "…"; btnInsister.disabled = true;
     try {
       await api(`/api/demandes/${d.id}/insister/`, {method:"POST"});
@@ -3640,8 +3640,7 @@ function _brancher_fermer_echec(carte, d, slug){
         _activerCMLectureSeule(carte);
         _brancher_lancer(carte, demande, slug);
       } else {
-        carte.innerHTML = _cartePhaseEchec(demande);
-        _brancher_fermer_echec(carte, demande, slug);
+        _finaliserCarte(carte, demande, slug);
       }
     } catch(e) { btnInsister.textContent = tj("engine/static/engine/js/index_1.js:lbl_insister"); btnInsister.disabled = false; }
   };
@@ -3731,7 +3730,8 @@ function _brancher_lancer(carte, d, slug){
   };
 }
 function _finaliserCarte(carte, d, slug){
-  if(d.statut === "echec" || d.erreur_execution || d.erreur){
+  // Un script existe = la carte reste, avec son script, même en échec. La vue « échec seul » ne sert que sans script.
+  if((d.statut === "echec" || d.erreur_execution || d.erreur) && !(d.script_genere ?? d.code ?? "").trim()){
     carte.classList.remove("carte-en-cours");
     carte.innerHTML = _cartePhaseEchec(d);
     _brancher_fermer_echec(carte, d, slug);
@@ -3763,6 +3763,7 @@ function _finaliserCarte(carte, d, slug){
   _rebrancher_carte_analyse(carte, d, slug);
 }
 function _rebrancher_carte_analyse(carte, a, slug){
+  _brancher_fermer_echec(carte, a, slug);
   carte.querySelector(".btn-reduire").onclick = () => {
     const reduit = carte.classList.toggle("reduite");
     carte.querySelector(".btn-reduire").textContent = reduit ? "▸" : "▾";
@@ -3890,8 +3891,7 @@ function _rebrancher_carte_analyse(carte, a, slug){
         _activerCMLectureSeule(carte);
         _brancher_lancer(carte, demande, slug);
       } else {
-        carte.innerHTML = _cartePhaseEchec(demande);
-        _brancher_fermer_echec(carte, demande, slug);
+        _finaliserCarte(carte, demande, slug);
       }
     } catch(e) {
       if(annule || (e && e.name === "AbortError")) return;
@@ -4012,8 +4012,7 @@ async function genererScript(slug){
       _activerCMLectureSeule(carte);
       _brancher_lancer(carte, demande, slug);
     } else {
-      carte.innerHTML = _cartePhaseEchec(demande);
-      _brancher_fermer_echec(carte, demande, slug);
+      _finaliserCarte(carte, demande, slug);
     }
   } catch(e) {
     // Annulation explicite : carte déjà retirée par le handler du bouton.
@@ -5606,8 +5605,7 @@ function construireCarteProposee(a, slug){
         _activerCMLectureSeule(carte);
         _brancher_lancer(carte, demande, slug);
       } else {
-        carte.innerHTML = _cartePhaseEchec(demande);
-        _brancher_fermer_echec(carte, demande, slug);
+        _finaliserCarte(carte, demande, slug);
       }
     } catch(e) { prep.disabled = false; prep.textContent = tj("engine/static/engine/js/index_1.js:4648:61"); }
   };
@@ -5618,6 +5616,16 @@ function construireCarteProposee(a, slug){
   };
   return carte;
 }
+// Ce qui est tapé dans un script sans être encore enregistré survit au rechargement et à « Actualiser » (sur cet appareil).
+function _lireBrouillon(id){
+  try { return JSON.parse(localStorage.getItem("gy-brouillon-" + id)); } catch(e) { return null; }
+}
+document.addEventListener("input", ev => {
+  const ta = ev.target.closest(".carte-analyse .texte-script-manuel");
+  const a = ta && ta.closest(".carte-analyse")._analyse;
+  if(!a || !a.id) return;
+  try { localStorage.setItem("gy-brouillon-" + a.id, JSON.stringify({base: a.code, code: ta.value})); } catch(e) {}
+});
 function construireCarteAnalyse(a){
   // Tolère aussi bien la forme renvoyée par /tableau-bord/ (intention, code,
   // erreur_execution, a_jour, calcule_le, graphiques_legendes) que celle
@@ -5633,6 +5641,8 @@ function construireCarteAnalyse(a){
     calcule_le: a.calcule_le ?? a.cree_le ?? null,
     a_jour: a.a_jour !== undefined ? a.a_jour : true,
   };
+  const brouillon = _lireBrouillon(a.id);
+  const codeAffiche = brouillon && brouillon.base === a.code ? brouillon.code : a.code;   // script changé côté serveur : brouillon périmé
   const carte = document.createElement("div");
   carte.className = a.erreur_execution ? "carte-analyse" : tj("engine/static/engine/js/index_1.js:4673:61");
   carte._analyse = a;
@@ -5663,6 +5673,7 @@ function construireCarteAnalyse(a){
   html += `<div class="meta">${a.calcule_le ? tj("engine/static/engine/js/index_1.js:4699:48") + new Date(a.calcule_le).toLocaleString() : ""}</div>`;
   html += `</div>`;  /* fin .corps-carte */
   html += `<div class="actions-carte">
+    ${a.erreur_execution ? `<button class="btn-insister-echec principal">${tj("engine/static/engine/js/index_1.js:2989:167")}</button>` : ""}
     <button class="btn-voir-script">${tj("engine/static/engine/js/index_1.js:5027:37")}</button>
     <button class="btn-actualiser">${tj("engine/static/engine/js/index_1.js:4703:37")}</button>
     <button class="btn-regenerer">${tj("engine/static/engine/js/index_1.js:4704:36")}</button>
@@ -5678,7 +5689,7 @@ function construireCarteAnalyse(a){
         </span>
       </div>
       <div class="CodeMirror-editeur">
-        <textarea data-coloration="python" class="texte-script-manuel editeur-script-brut" spellcheck="false">${escapeHtml(a.code || "")}</textarea>
+        <textarea data-coloration="python" class="texte-script-manuel editeur-script-brut" spellcheck="false">${escapeHtml(codeAffiche)}</textarea>
       </div>
       <div style="display:flex;gap:8px;margin-top:6px;align-items:center">
         <button class="principal btn-enregistrer-script" style="flex:1">${tj("engine/static/engine/js/index_1.js:4720:74")}</button>

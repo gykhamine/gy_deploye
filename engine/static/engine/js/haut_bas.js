@@ -27,7 +27,13 @@
     }
     zone = meilleure;
     const fenetre = document.querySelector("dialog[open],.modal-fond.ouvert");      // jamais par-dessus une fenêtre ouverte
-    groupe.hidden = !zone || !!fenetre; groupe.style.display = groupe.hidden ? "none" : "flex";
+    const tiroir = document.querySelector("#sidebar.ouvert");                     // ni par-dessus le menu latéral
+    // le bouton ☰ de la table occupe le coin : les deux flèches se rangent au-dessus, sur la même colonne
+    const fab = document.querySelector("#gy-tactile-fab.visible");
+    groupe.style.bottom = "calc(" + (fab ? "64px + .6em" : ".6em") + " + env(safe-area-inset-bottom,0px))";
+    groupe.style.right = "calc(" + (fab ? "17px" : ".6em") + " + env(safe-area-inset-right,0px))";
+    marge.style.height = fab ? "11em" : "7em";
+    groupe.hidden = !zone || !!fenetre || !!tiroir || document.body.classList.contains("gy-tactile-ouvert"); groupe.style.display = groupe.hidden ? "none" : "flex";
     const hote = zone === page ? document.body : zone;
     if (hote && marge.parentNode !== hote) hote.append(marge);
     marge.hidden = !zone;

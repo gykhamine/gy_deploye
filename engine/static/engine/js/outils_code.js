@@ -4,7 +4,7 @@
 (function(){
   "use strict";
   if (window.OutilsCode) return;
-  const SELECTEUR = "textarea[data-coloration], textarea.editeur-script-brut, textarea.tache-code, textarea.cm-erreur-script";
+  const SELECTEUR = "textarea[data-coloration], textarea.editeur-script-brut, textarea.tache-code, textarea.cm-erreur-script, textarea.champ-formule-expression";
   // Messages d'erreur et journaux affichés hors d'une zone de texte : ils reçoivent le bouton « Copier ».
   const SEL_MESSAGE = ".erreur-couche, .tache-resultat.erreur, pre[id^='journal-'], #m-res pre";
   const T = (cle, v) => window.tj ? window.tj("engine/static/engine/js/outils_code.js:" + cle, v) : cle;
@@ -98,9 +98,27 @@
     ta.style.setProperty("background-position", "0 " + -ta.scrollTop + "px", "important");
   }
 
+  // Brouillon des cartes de documents et de tâches : ce qui est tapé sans être enregistré survit au rechargement.
+  // (Les cartes d'analyse ont le leur dans index_1.js.) defaultValue = le script tel que le serveur l'a envoyé.
+  function brouillon(ta){
+    const tache = ta.closest("details[id^='d-script-']");
+    const fichier = ta.classList.contains("texte-script-document") && ta.closest(".fichier-script")?.querySelector(".nom-fichier");
+    const nom = tache ? tache.id : fichier ? fichier.textContent.match(/script_document_\d+/)?.[0] : null;
+    if (!nom) return;
+    const cle = "gy-brouillon-" + nom;
+    try {
+      const b = JSON.parse(localStorage.getItem(cle));
+      if (b && b.base === ta.defaultValue) ta.value = b.code;       // script changé côté serveur : brouillon périmé
+    } catch (e) {}
+    ta.addEventListener("input", () => {
+      try { localStorage.setItem(cle, JSON.stringify({base: ta.defaultValue, code: ta.value})); } catch (e) {}
+    });
+  }
+
   function attacher(ta){
     if (ta._oc || !ta.parentNode || !ta.matches(SELECTEUR)) return;
     ta._oc = true;
+    brouillon(ta);
     const cible = ta.closest(".cc-wrap") || ta, actif = document.activeElement === ta;
     const bloc = el("div", "oc-bloc"), barre = el("div", "oc-barre"), zone = el("div", "oc-barre");
     zone.hidden = true; ta.classList.add("oc-zone");
@@ -291,6 +309,9 @@
     // lecture seule : les boutons qui écrivent disparaissent, et reviennent si la zone redevient modifiable
     const droits = () => barre.querySelectorAll("[data-ecrit]").forEach(b => b.hidden = ta.readOnly || ta.disabled);
     droits(); new MutationObserver(droits).observe(ta, {attributes: true, attributeFilter: ["readonly", "disabled"]});
+    // une zone masquée par la page (éditeur de formule) masque aussi sa barre
+    const suivre = () => bloc.style.display = ta.style.display === "none" ? "none" : "";
+    suivre(); new MutationObserver(suivre).observe(ta, {attributes: true, attributeFilter: ["style"]});
     if (niveau) zoomer(0);
     ["input", "scroll", "focus"].forEach(ev => ta.addEventListener(ev, () => numeroter(ta)));
     // le script peut aussi être rempli par la page, sans frappe
