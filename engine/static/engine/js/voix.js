@@ -41,9 +41,6 @@
     .gy-voix .rec{text-align:center}.gy-voix .rec b{color:#e74c3c}.gy-voix .ctl{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap}
     .gy-voix button{width:2.6em;height:2.6em;margin:0;padding:0;display:grid;place-items:center;flex:none;background:#000;color:#fff;
     border:1px solid #4aa3df;border-radius:8px;cursor:pointer}.gy-voix button.actif{background:#c0392b}.gy-voix button:disabled{opacity:.4}
-    .gy-voix button.gy-lire,button.gy-lire{position:fixed;left:calc(.6em + env(safe-area-inset-left,0px));bottom:calc(.6em + env(safe-area-inset-bottom,0px));
-    z-index:2147483646;width:3em;height:3em;border-radius:50%;display:grid;place-items:center;background:#000;color:#fff;border:1px solid #4aa3df;cursor:pointer}
-    button.gy-lire svg{width:1.4em;height:1.4em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
     .gy-voix.gy-avis{bottom:4.4em;left:.6em;transform:none;width:auto;max-width:80vw}
     .gy-voix svg{width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
   document.head.append(style);
@@ -238,10 +235,14 @@
   };
   // la coque ne contient qu'un cadre : c'est la page affichée dedans qui porte le bouton
   if (!document.getElementById("coque-cadre")) {
-    document.body.append(lire, avis);
-    new MutationObserver(() => {   // une fenêtre modale masquerait le bouton : il la suit
+    document.body.append(avis);
+    (window.gyBulleFile = window.gyBulleFile || []).push(lire);
+    if (!window.gyBulle && !document.getElementById("gy-bulle-js")) {
+      const js = el("script"); js.id = "gy-bulle-js"; js.src = script.src.replace(/voix[^\/]*\.js.*$/, "bulle.js"); document.head.append(js);
+    }
+    new MutationObserver(() => {   // une fenêtre modale masquerait l'avis : il la suit
       const d = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
-      if (lire.parentElement !== d) d.append(lire, avis);
+      if (avis.parentElement !== d) d.append(avis);
     }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ["open"]});
   }
 })();
