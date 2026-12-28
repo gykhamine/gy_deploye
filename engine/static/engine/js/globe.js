@@ -74,6 +74,7 @@
     });
   }
 
+  const doigts = new Map();   // avant la boucle, qui s'en sert dès son premier passage
   let dernier = "";
   (function boucle() {
     requestAnimationFrame(boucle);
@@ -87,7 +88,6 @@
   })();
 
   // Gestes : glisser fait tourner la Terre ; molette ou pincement zoome ; un clic choisit le lieu (météo).
-  const doigts = new Map();
   let bouge = 0;
   const zoomer = dz => { const v = A.lire(); A.poser(v.lat, v.lon, borne(v.z + dz, 1, 19)); };
   c.onpointerdown = e => { c.setPointerCapture(e.pointerId); if (!doigts.size) bouge = 0; doigts.set(e.pointerId, [e.offsetX, e.offsetY]); };

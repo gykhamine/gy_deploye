@@ -3422,3 +3422,7 @@ body.page-ia .gy-colonne-voile{display:none}
 
 /* Tâche du formulaire : un bloc pleine largeur, comme les boutons du panneau Actions. */
 #form-tache-bloc:not([hidden]){display:block;width:100%}
+
+/* Menu latéral carte / météo : liens présentés comme les boutons, sans jamais dépasser. */
+html body.page-geolocalisation #sidebar a.geo-btn,html body.page-geolocalisation #sidebar a.retour{display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:0 0 4px;padding:7px 14px;border:1px solid var(--border);border-radius:6px;background:var(--fond-tres-sombre,#0a0a0a);color:var(--text);font-size:12px!important;line-height:1.4;text-align:center;text-decoration:none;white-space:normal;overflow-wrap:anywhere}
+html body.page-geolocalisation #sidebar{overflow-x:hidden}
