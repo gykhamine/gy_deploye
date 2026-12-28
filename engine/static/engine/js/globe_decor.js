@@ -51,7 +51,7 @@
   const pixels = nx.createImageData(160, 160), nombre = (n, d = 0) => n.toLocaleString(document.documentElement.lang || "fr", {maximumFractionDigits: d});
 
   let simule = Date.now(), avant = 0, rotation = 0;
-  G.vitesse = 3600;   // secondes simulées par seconde, réglée dans le panneau
+  G.vitesse = 1;   // temps réel par défaut : la Terre ne fuit pas sous les doigts   // secondes simulées par seconde, réglée dans le panneau
   G.instant = t => (t === undefined ? simule : (simule = t));
 
   function image(ms) {
@@ -63,6 +63,7 @@
     simule += ecoule * 1000;
     // La Terre tourne sur elle-même vers l'est : un tour par jour sidéral (23 h 56 min).
     rotation += 360.98564736629 * ecoule / 86400;
+    if (v.z >= 1.5) rotation = 0;   // en approche, la Terre reste immobile
     if (rotation > .25) { G.vue.poser(v.lat, mod(v.lon - rotation + 180) - 180, v.z); rotation = 0; }
     const L = c.clientWidth, H = c.clientHeight, r = Math.min(2, devicePixelRatio || 1), t = calme ? 0 : ms / 1000;
     if (c.width !== Math.round(L * r) || c.height !== Math.round(H * r)) { c.width = Math.round(L * r); c.height = Math.round(H * r); }
@@ -73,7 +74,7 @@
     const vers = p => { const dl = (p.lon - v.lon) * RAD;
       return [cos(p.lat) * Math.sin(dl), cos(v.lat) * sin(p.lat) - sin(v.lat) * cos(p.lat) * Math.cos(dl),
               sin(v.lat) * sin(p.lat) + cos(v.lat) * cos(p.lat) * Math.cos(dl)]; };
-    const S = vers(a.soleil), bord = Math.max(40, Math.min(L, H) / 2 - 30);
+    const S = vers(a.soleil);
     const sx = cx + (L / 2 - 20) * S[0], sy = cy - (H / 2 - 20) * S[1];
     // Aucun Soleil dessiné ici : il est à 150 millions de km et n'apparaît qu'en dézoomant jusqu'au système solaire.
 
@@ -115,10 +116,10 @@
     x.globalAlpha = 1;
 
     // Lune : direction vraie ; seule la distance (environ 60 rayons terrestres) est resserrée pour rester à l'écran.
-    const P = vers(a.lune), dm = Math.min(1.7 * R, bord) * a.km / 385000;
+    const P = vers(a.lune), dm = R * a.km / 6371;   // distance à l'échelle : environ 60 rayons terrestres
     const mx = cx + dm * P[0], my = cy - dm * P[1];
     const lune = () => {
-      const m = Math.max(7, R * .09), g = x.createRadialGradient(mx + m * .45, my - m * .45, 1, mx, my, m);
+      const m = R * .2727, g = x.createRadialGradient(mx + m * .45, my - m * .45, 1, mx, my, m);
       g.addColorStop(0, "#f4f4ee"); g.addColorStop(1, "#5d6068");
       x.globalAlpha = loin; x.shadowColor = "#cfd8ff"; x.shadowBlur = 16; x.fillStyle = g;
       x.beginPath(); x.arc(mx, my, m, 0, 7); x.fill();

@@ -54,14 +54,14 @@
   let decal = [0, 0], vus = [];   // place à l'écran de l'astre suivi, et astres visibles
   let simule = Date.now(), avant = 0, echelle = 0, cible = -1, tour = 0, pente = 55 * RAD;
   G.auto = true;
-  temps.onchange = () => { G.auto = +temps.value < 0; G.vitesse = G.auto ? 3600 : +temps.value; if (G.vitesse === 1) { simule = Date.now(); G.instant(simule); } };
+  temps.onchange = () => { G.auto = +temps.value < 0; G.vitesse = G.auto ? 1 : +temps.value; if (G.vitesse === 1) { simule = Date.now(); G.instant(simule); } };
   // cible : -1 vue d'ensemble, 0-7 planètes, 8 Soleil, 9 Lune, 10+ comètes.
   const cadrer = k => { cible = k; decal = [0, 0]; if (k === 14) { cible = -1; echelle = zone.clientWidth / (125000 * 63241.1); return; } const L = zone.clientWidth, km = k < 8 ? (P[k] || [])[4] : k === 8 ? 695700 : 1737.4;
     echelle = k < 0 ? L / 64 : k >= 10 ? L / 6 : L * .32 / (km / UA); };
   ["Vue d'ensemble", ...P.map(p => p[0]), "Soleil", "Lune", ...C.map(k => "Comète " + k[0]), "Galaxie"].forEach((nom, k) => { const b = creer("button", nom, "flex:none"); b.type = "button"; b.className = "geo-btn"; b.onclick = () => { if (vue.style.display === "none") montrer(true); cadrer(k - 1); ["sidebar", "sidebar-overlay"].forEach(id => document.getElementById(id)?.classList.remove("ouvert")); }; panneau.append(b); });
   panneau.prepend(temps); vue.append(c); zone.style.position = zone.style.position || "relative"; zone.append(vue);
   const bloc = creer("div", "", ""); bloc.className = "geo-bloc"; bloc.append(ouvrir, panneau);
-  document.getElementById("marque").after(bloc);
+  document.getElementById("marque")?.after(bloc);
   const rayonTerre = () => echelle * 6371 / UA;
   const montrer = oui => {
     if (oui) { vue.style.display = "block"; simule = G.instant(); cible = -1; decal = [0, 0]; vus = []; echelle = R1 * UA / 6371; doigts.clear(); }

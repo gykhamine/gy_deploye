@@ -8,19 +8,19 @@
   const origine = () => { const [x, y] = px(S.lat, S.lon); return [x - c.clientWidth / 2, y - c.clientHeight / 2]; };
   const ecran = (lat, lon) => { const [x, y] = px(lat, lon), [ox, oy] = origine(); return [x - ox, y - oy]; };
   function dessiner() {
-    const L = c.clientWidth, H = c.clientHeight, r = window.devicePixelRatio || 1, n = 2 ** S.z, [ox, oy] = origine();
+    const L = c.clientWidth, H = c.clientHeight, r = window.devicePixelRatio || 1, tz = Math.round(S.z), n = 2 ** tz, T = 256 * 2 ** (S.z - tz), [ox, oy] = origine();   // tuiles : niveau entier, mises à l'échelle
     c.width = L * r; c.height = H * r; ctx.setTransform(r, 0, 0, r, 0, 0);
-    for (let x = Math.floor(ox / 256); x * 256 < ox + L; x++) for (let y = Math.max(0, Math.floor(oy / 256)); y < n && y * 256 < oy + H; y++) {
+    for (let x = Math.floor(ox / T); x * T < ox + L; x++) for (let y = Math.max(0, Math.floor(oy / T)); y < n && y * T < oy + H; y++) {
       const xm = (x % n + n) % n;
       // Tuile absente : on agrandit la première tuile parente déjà en cache.
-      for (let k = 0; k <= Math.min(8, S.z); k++) {
-        const d = 2 ** k, cle = (S.z - k) + "/" + Math.floor(xm / d) + "/" + Math.floor(y / d), t = 256 / d;
+      for (let k = 0; k <= Math.min(8, tz); k++) {
+        const d = 2 ** k, cle = (tz - k) + "/" + Math.floor(xm / d) + "/" + Math.floor(y / d), t = 256 / d;
         let im = tuiles.get(cle);
         if (!im) { im = new Image(); im.onload = im.onerror = dessiner; im.src = "/api/geolocalisation/tuiles/" + cle + ".png"; tuiles.set(cle, im); }
         if (!im.complete) break;
         if (!im.naturalWidth) continue;
-        const cale = v => Math.round(v * r) / r, g = cale(x * 256 - ox), h = cale(y * 256 - oy);   // aucun joint visible
-        ctx.drawImage(im, (xm % d) * t, (y % d) * t, t, t, g, h, cale((x + 1) * 256 - ox) - g, cale((y + 1) * 256 - oy) - h);
+        const cale = v => Math.round(v * r) / r, g = cale(x * T - ox), h = cale(y * T - oy);   // aucun joint visible
+        ctx.drawImage(im, (xm % d) * t, (y % d) * t, t, t, g, h, cale((x + 1) * T - ox) - g, cale((y + 1) * T - oy) - h);
         break;
       }
     }
