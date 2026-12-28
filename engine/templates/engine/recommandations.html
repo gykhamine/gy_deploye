@@ -107,7 +107,7 @@ const risque = r => r.decision ? r.decision.risque : RISQUE_PAR_DEFAUT[niveau(r)
 
 function boutonLancer(r) {
   const enCours = (DONNEES.suivi || []).some(a => a.code === r.code && a.cible_type === r.cible.type && a.cible_id === r.cible.id && a.effet === "en_cours");
-  const b = el("button", {type: "button", className: "principal", textContent: enCours ? tj("engine/templates/engine/recommandations.html:js:84:67") : tj("engine/templates/engine/recommandations.html:js:lbl_lancer"), disabled: enCours});
+  const b = el("button", {type: "button", className: "principal", textContent: enCours ? tj("engine/templates/engine/recommandations.html:js:84:67") : tj("engine/templates/engine/recommandations.html:js:lbl_lancer") + (r.tache ? " : " + r.tache.nom : ""), disabled: enCours});
   b.onclick = async () => {
     b.disabled = true;
     try { await api("/api/recommandations/lancer/", {code: r.code, cible: r.cible}); toast(tj("engine/templates/engine/recommandations.html:js:87:93")); await charger(true); }
@@ -182,7 +182,7 @@ function ligneReco(r, i) {
     el("div", {className: "reco-cote"},
       el("div", {className: "jauge", role: "img", "aria-label": tj("engine/templates/engine/recommandations.html:js:182:66", {v1: risque(r)})}, el("i", {style: `width:${Math.max(4, Math.min(100, risque(r)))}%`})),
       el("span", {className: "jauge-valeur", textContent: String(risque(r))}),
-      r.type === "action" ? boutonLancer(r) : null));
+      r.type === "action" || r.tache ? boutonLancer(r) : null));
 }
 function afficherListe() {
   const g = $("filtre-gravite").value, c = $("filtre-categorie").value;

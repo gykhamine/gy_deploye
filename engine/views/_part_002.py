@@ -588,10 +588,17 @@ def api_qrcode_rechercher(request, table_id):
     ligne = _resoudre_labels_relation(table, [ligne])[0]
     # Correspondance trouvée : lance la tâche choisie (page Tableau de bord, « Tâche lancée par alerte » > QR code). Ne bloque ni
     # n'interrompt la recherche. La ligne est copiée AVANT le masquage propre à la personne qui scanne : la tâche la reçoit entière.
-    from ..signaux_taches import signaler
-    signaler(entreprise.id, "qrcode", "correspondance",
-             {"table_id": table.id, "enregistrement_id": enr.id, "matricule": enr.matricule, "correspondance": dict(ligne)},
-             table_id=table.id)
+    from ..signaux_taches import signaler, signaler_tache
+    from ..alertes_actions import tache_pour
+    from ..taches_droits import interdite
+    evenement = {"table_id": table.id, "enregistrement_id": enr.id, "matricule": enr.matricule, "correspondance": dict(ligne)}
+    # Deux déclenchements : la tâche de la table, puis celle propre à l'individu (une seule fois si c'est la même).
+    de_table = tache_pour(entreprise.id, "qrcode", "correspondance", table.id)
+    if de_table and not interdite(de_table, request.user, entreprise):
+        signaler(entreprise.id, "qrcode", "correspondance", evenement, table_id=table.id)
+    personnelle = enr.tache_qr
+    if personnelle and personnelle.entreprise_id == entreprise.id and personnelle != de_table and not interdite(personnelle, request.user, entreprise):
+        signaler_tache(personnelle, "qrcode", "correspondance", evenement)
     if membre and membre.role == "lecteur":
         from ..grille import nettoyer_pour_client
         nettoyer_pour_client([ligne])

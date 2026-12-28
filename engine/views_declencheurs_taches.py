@@ -16,6 +16,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 
 from .i18n import t, tf
+from .taches_droits import interdite
 from .models import IndicateurKPI, TableDynamique, TachePlanifiee
 from .views import _entreprise_courante, _interdit_lecteur
 
@@ -50,7 +51,7 @@ def api_kpi_taches_declenchees(request, kpi_id):
             identifiant, tache = corps.get(evenement), None
             if identifiant not in (None, ""):
                 tache = TachePlanifiee.objects.filter(id=identifiant, entreprise=entreprise).first() if str(identifiant).isdigit() else None
-                if tache is None:
+                if tache is None or interdite(tache, request.user, entreprise):
                     return JsonResponse({"erreur": _txt("err_tache")}, status=404)
             setattr(kpi, attribut, tache)
             champs.append(attribut)
@@ -113,8 +114,10 @@ def api_alertes_actions(request):
         type_alerte = str(donnees.get("type_alerte") or "")[:60]
         if not aa.type_valide(source, type_alerte):
             return JsonResponse({"erreur": _txt("err_requete")}, status=400)
+        if source == "qrcode" and not request.user.is_superuser:
+            return JsonResponse({"erreur": t("engine/taches:super_admin")}, status=403)
         tache, introuvable = _tache_de(entreprise, donnees.get("tache_id"))
-        if introuvable:
+        if introuvable or interdite(tache, request.user, entreprise):
             return JsonResponse({"erreur": _txt("err_tache")}, status=404)
         aa.definir(entreprise, source, type_alerte, tache, table)
         libelle = _txt(f"alerte_type:{source}:{type_alerte}")

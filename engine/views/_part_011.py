@@ -1,5 +1,8 @@
 from engine.i18n import tf
 from ..delegation import a_pouvoir as _a_pouvoir
+from ..taches_partagees import diffuser, supprimer
+from ..taches_droits import interdite
+from ..taches_recommandees import annoter
 from engine.i18n import t
 from ._header import *  # noqa
 
@@ -136,6 +139,7 @@ def api_importer_script_tache(request, tache_id):
     tache.save()
     tache.fichier_script = _ecrire_script_tache(tache, code)
     tache.save(update_fields=["fichier_script"])
+    diffuser(tache)
     return JsonResponse({"tache": _serialiser_tache(tache, request.user.is_superuser)})
 
 
@@ -169,6 +173,7 @@ def api_modifier_script_tache(request, tache_id):
     tache.save()
     tache.fichier_script = _ecrire_script_tache(tache, code)
     tache.save(update_fields=["fichier_script"])
+    diffuser(tache)
     return JsonResponse({"tache": _serialiser_tache(tache, request.user.is_superuser)})
 
 
@@ -183,6 +188,8 @@ def api_executer_tache(request, tache_id):
         return _bl
     entreprise = _entreprise_courante(request)
     tache = get_object_or_404(TachePlanifiee, id=tache_id, entreprise=entreprise)
+    if interdite(tache, request.user, entreprise):
+        return JsonResponse({"erreur": t("engine/taches:interdite")}, status=403)
     tache.statut = "en_cours"
     tache.save(update_fields=["statut"])
     _taches.executer_tache_planifiee_tache.delay(tache.id)
@@ -218,6 +225,7 @@ def api_regenerer_tache(request, tache_id):
         tache.intervalle_valeur = int(corps["intervalle_valeur"])
     tache.statut = "en_cours"
     tache.save()
+    diffuser(tache)
     _taches.generer_et_executer_tache_tache.delay(tache.id)
     return JsonResponse({"tache": _serialiser_tache(tache, request.user.is_superuser)})
 
@@ -284,6 +292,8 @@ def api_modifier_tache(request, tache_id):
         tache.condition_parametres = corps["condition_parametres"] or {}; champs.append("condition_parametres")
     if champs:
         tache.save(update_fields=champs)
+        if set(champs) - {"actif"}:
+            diffuser(tache, declencheur=any(c.startswith("condition_") or c == "mode_declenchement" for c in champs))
     return JsonResponse({"tache": _serialiser_tache(tache, request.user.is_superuser)})
 
 
@@ -293,7 +303,6 @@ def api_modifier_tache(request, tache_id):
 def api_supprimer_tache(request, tache_id):
     """Supprime une tâche et son script disque."""
     from ..models import TachePlanifiee
-    import os
     _bs = _interdit_non_superuser(request)
     if _bs:
         return _bs
@@ -302,12 +311,7 @@ def api_supprimer_tache(request, tache_id):
         return _bl
     entreprise = _entreprise_courante(request)
     tache = get_object_or_404(TachePlanifiee, id=tache_id, entreprise=entreprise)
-    if tache.fichier_script and os.path.exists(tache.fichier_script):
-        try:
-            os.remove(tache.fichier_script)
-        except OSError:
-            pass
-    tache.delete()
+    supprimer(tache)   # tâche partagée : retirée de toutes les entreprises
     return JsonResponse({"ok": True})
 
 
@@ -490,6 +494,7 @@ def api_recommandations(request):
         import logging
         logging.getLogger(__name__).exception(t("engine/views/_part_011.py:g:482:47"), entreprise.id)
         resultat["decision"] = None
+    annoter(entreprise, resultat["recommandations"], request.user)   # la tâche que l'utilisateur peut décider d'exécuter
     resultat["catalogue"] = catalogue() + catalogue_geo() + catalogue_archi()   # même total que « regles » (33 critères + géospatial + architecture)
     resultat["fusion"] = {"genere_le": etat["genere_le"], "resume": etat["resume"], "avertissements": etat["avertissements"]}
     from ..recommandations import mesurer_effets
@@ -528,10 +533,13 @@ def api_recommandation_lancer(request):
     cible = corps.get("cible") or {}
     reco = next((r for r in evaluer(fusionner_etat(entreprise))["recommandations"]
                  if r["code"] == corps.get("code") and r["cible"].get("type") == cible.get("type") and r["cible"].get("id") == cible.get("id")), None)
-    lanceur = _LANCEURS_RECO.get(cible.get("type"))
-    if not reco or reco["type"] != "action" or not lanceur:
+    if reco and reco["type"] != "action":
+        annoter(entreprise, [reco], request.user)
+    tache = (reco or {}).get("tache")
+    lanceur = api_executer_tache if tache else _LANCEURS_RECO.get(cible.get("type"))
+    if not reco or not (tache or reco["type"] == "action") or not lanceur:
         return JsonResponse({"erreur": t("engine/views/_part_011.py:g:523:40")}, status=409)
-    reponse = lanceur(request, reco["cible"]["id"])
+    reponse = lanceur(request, tache["id"] if tache else reco["cible"]["id"])
     if reponse.status_code < 400:
         JournalAudit.enregistrer(entreprise=entreprise, utilisateur=request.user, action="recommandation.action", source="reco",
                                  cible_type=reco["cible"]["type"], cible_id=reco["cible"]["id"],

@@ -202,3 +202,14 @@ def signaler(entreprise_id, source: str, type_alerte: str, contexte=None, table_
     except Exception:
         logger.exception("signal %s : %s", source, type_alerte)
         return False
+
+
+def signaler_tache(tache, source: str, type_alerte: str, contexte=None) -> None:
+    """Comme signaler(), pour une tâche désignée directement (tâche d'un individu au scan) : aucun scan n'est perdu si elle tourne déjà."""
+    try:
+        if _en_tache.get() or tache is None or not tache.actif:
+            return
+        _empiler(tache.id, _simple(contexte) | {"source": source, "type_alerte": type_alerte, "recu_a": round(time.time(), 3)})
+        _lancer_en_attente(tache.id)
+    except Exception:
+        logger.exception("signal %s : %s", source, type_alerte)

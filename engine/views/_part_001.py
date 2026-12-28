@@ -537,7 +537,7 @@ def interface_unique(request, slug=None):
         "EXEMPLE_COUCHE_ONTOLOGIE": EXEMPLE_COUCHE_ONTOLOGIE,
         "EXEMPLE_MODELE_IA": EXEMPLE_MODELE_IA,
         "EXEMPLE_TACHE": EXEMPLE_TACHE,
-        "peut_competences": request.user.is_superuser,
+        "peut_competences": request.user.is_superuser or _peut(membre, "competences"),
         "vues_autorisees_json": json.dumps(membre.vues_autorisees if membre and membre.role == "agent" else None),
     })
 

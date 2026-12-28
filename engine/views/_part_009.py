@@ -1429,6 +1429,8 @@ def api_ia_types_modeles_ajouter(request):
     nom, erreur = installer(code, modules, corps.get("profil") if isinstance(corps.get("profil"), dict) else None)
     if erreur:
         return JsonResponse({"erreur": str(erreur)}, status=400)
+    from ..competences import ranger_script
+    ranger_script(entreprise.id, "ia", nom, code)   # dossier « ia » de l'entreprise qui installe
     try:
         types = _ia.types_modeles_disponibles(forcer=True)
     except Exception as e:

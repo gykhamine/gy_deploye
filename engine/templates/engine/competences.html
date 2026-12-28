@@ -3,6 +3,7 @@
 {% block contenu %}
 <main id="comp">
   <h1>{% t "comp.page.titre" %}</h1>
+  {% if entreprises %}<select id="entreprise" aria-label="{% t "comp.page.titre" %}">{% for e in entreprises %}<option value="{{ e.id }}"{% if e.id == entreprise.id %} selected{% endif %}>{{ e.nom }}</option>{% endfor %}</select>{% endif %}
   <div id="haut"></div>
   <p id="statut" role="status"></p>
   <div id="depots"></div>
@@ -10,6 +11,7 @@
 <style>
   #comp { width:100%; max-width:760px; margin:0 auto; padding:20px 16px 48px }
   #comp h1 { font-size:22px; margin-bottom:16px }
+  #entreprise { width:100%; margin-bottom:16px; padding:11px 12px; font:inherit; color:var(--text); background:#000; border:1px solid var(--border); border-radius:6px }
   #comp .carte { padding:16px; margin-bottom:16px }
   #comp h2 { margin-bottom:12px }
   #comp label { display:block; margin-top:14px }
@@ -31,15 +33,18 @@
 <script>
 const K = c => tj("engine/templates/engine/competences.html:js:" + c);
 const API = "/api/competences/", DEPOTS = API + "depots/";
+const CIBLE = new URLSearchParams(location.search).get("entreprise");   // super-administrateur seulement (vérifié côté serveur)
+const vers = (url, o = {}) => url + "?" + new URLSearchParams(CIBLE ? {...o, entreprise: CIBLE} : o);
+if ($("entreprise")) $("entreprise").onchange = e => location.search = "?entreprise=" + e.target.value;
 const el = (nom, texte, parent) => { const e = document.createElement(nom); if (texte) e.textContent = texte; if (parent) parent.appendChild(e); return e; };
 const form = o => { const f = new FormData(); for (const [k, v] of Object.entries(o)) [].concat(v).forEach(x => f.append(k, x)); return f; };
 const bouton = (parent, cle, action) => { const b = el("button", K(cle), parent); b.type = "button"; b.onclick = () => Promise.resolve(action(b)).catch(() => {}); return b; };
 const fichierZip = action => { const f = el("input"); f.type = "file"; f.accept = ".zip"; f.onchange = () => f.files[0] && action(f.files[0]); f.click(); };
 let attente, etaitEnCours = false;
 const saisies = {};
-const agir = async o => { await api(DEPOTS, form(o)); await charger(); };
+const agir = async o => { await api(vers(DEPOTS), form(o)); await charger(); };
 const actions = parent => { const d = el("div", "", parent); d.className = "actions"; return d; };
-const lireDepot = async o => api(DEPOTS + "?" + new URLSearchParams(o));
+const lireDepot = async o => api(vers(DEPOTS, o));
 
 function fichier(parent, f, depot, sha){
   const l = el("div", "", parent); l.className = "ligne";
@@ -59,7 +64,7 @@ function fichier(parent, f, depot, sha){
 
 async function charger(){
   clearTimeout(attente);
-  const d = await api(DEPOTS), op = d.operation;
+  const d = await api(vers(DEPOTS)), op = d.operation;
   $("statut").textContent = op.en_cours ? K("en_cours") : op.erreur || (etaitEnCours ? K("termine") : "");
   if (op.en_cours) attente = setTimeout(charger, 1500);
   etaitEnCours = !!op.en_cours;
@@ -114,7 +119,7 @@ el("h2", K("installer"), inst);
 const url = el("input", "", el("label", K("url"), inst)); url.type = "url"; url.placeholder = "https://…#branche";
 const ai = actions(inst);
 bouton(ai, "cloner", () => url.value.trim() && agir({action: "cloner", url: url.value.trim()})).className = "principal";
-bouton(ai, "installer_zip", () => fichierZip(async z => { await api(API, form({action: "installer", zip: z})); await charger(); }));
+bouton(ai, "installer_zip", () => fichierZip(async z => { await api(vers(API), form({action: "installer", zip: z})); await charger(); }));
 const guide = el("details", "", inst); el("summary", K("guide"), guide); el("p", K("aide"), guide);
 charger();
 </script>

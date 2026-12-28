@@ -749,6 +749,7 @@ def vue_taches(request):
     exemple = ((cfg.script_exemple_tache or "").strip() if cfg else "")
     return render(request, "engine/taches.html", {
         "entreprise": entreprise,
+        "est_admin": request.user.is_superuser or MembreEntreprise.objects.filter(utilisateur=request.user, entreprise=entreprise, role="admin").exists(),
         "exemple_tache": exemple if "def executer(" in exemple else EXEMPLE_TACHE,
     })
 
@@ -789,7 +790,8 @@ def api_taches_liste(request):
         return _bl
     entreprise = _entreprise_courante(request)
     taches = TachePlanifiee.objects.filter(entreprise=entreprise).order_by("-cree_le")
-    return JsonResponse({"taches": [_serialiser_tache(t, request.user.is_superuser) for t in taches]})
+    from ..taches_droits import interdite
+    return JsonResponse({"taches": [_serialiser_tache(t, request.user.is_superuser) for t in taches if not interdite(t, request.user, entreprise)]})
 
 
 

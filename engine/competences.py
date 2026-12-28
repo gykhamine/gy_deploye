@@ -1,18 +1,25 @@
-"""COMPÉTENCES : bibliothèque de scripts par entreprise, dans MEDIA_ROOT/competences/<entreprise>/<type>/<nom>.py.
+"""COMPÉTENCES : une bibliothèque CLOISONNÉE par entreprise, rangée par lieu d'usage : MEDIA_ROOT/competences/<id entreprise>/<dossier>/<nom>.py.
+
+Dossiers (TYPES) : dashboard (analyses et skills des dashboards), bi (graphiques BI), documents, taches, formules, ontologie,
+ia (algorithmes et entraînement des modèles).
 
 Tout script enregistré par l'application y est rangé (signal post_save + rattrapage à l'ouverture de la liste). Des paquets
-s'installent par ZIP ou dépôt Git public (GitHub, GitLab, Gitea) et se mettent à jour depuis leur adresse (.sources.json).
-Modifier un script ne remplace jamais une compétence : la version modifiée devient un NOUVEAU fichier, renommable.
-Jamais servi par HTTP (securite._DOSSIERS_INTERNES). Installer, mettre à jour, supprimer, télécharger le dossier : administrateur
-de l'entreprise ou agent à qui le droit « competences » est confié, compétences « taches » comprises (les exécuter reste réservé à l'éditeur de tâches).
+s'installent par ZIP ou dépôt Git et se mettent à jour depuis leur adresse (.sources.json). Modifier un script ne remplace jamais
+une compétence : la version modifiée devient un NOUVEAU fichier, renommable. Jamais servi par HTTP (securite._DOSSIERS_INTERNES).
+Installer, mettre à jour, supprimer, télécharger : administrateur de l'entreprise ou agent à qui le droit « competences » est confié,
+toujours dans la seule bibliothèque de son entreprise. Seul le super-administrateur Django accède à toutes (?entreprise=<id>) (compétences « taches » comprises ; les exécuter reste réservé à l'éditeur de tâches).
+Les identifiants Git et SSH du serveur ne servent qu'au super-administrateur (competences_git.JETON_SERVEUR).
 """
 import hashlib
 import io
+import ipaddress
 import json
 import re
+import socket
 import urllib.request
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
@@ -34,8 +41,14 @@ MAX_ARCHIVE, MAX_SCRIPT, MAX_SCRIPTS = 20_000_000, 500_000, 1000
 
 
 def _racine(entreprise_id):
-    """Bibliothèque unique, commune à toutes les entreprises (gérée par le super-administrateur)."""
-    return Path(settings.MEDIA_ROOT) / "competences" / "commune"
+    """Bibliothèque propre à UNE entreprise. int() : aucun autre texte ne peut entrer dans le chemin."""
+    return Path(settings.MEDIA_ROOT) / "competences" / str(int(entreprise_id))
+
+
+def _preparer(racine):
+    """Chaque entreprise voit tous ses dossiers, même vides."""
+    for genre in TYPES:
+        (racine / genre).mkdir(parents=True, exist_ok=True)
 
 
 def _nom(texte):
@@ -78,10 +91,22 @@ def ranger(sender, instance, **_):
         racine = _racine(instance.entreprise_id)
         if not _deja_vu(racine, genre, code):
             _ecrire_nouveau(racine / genre, _nom(getattr(instance, titre, "")), code)
-    except OSError:
+    except (OSError, ValueError):
         pass  # le rangement ne doit jamais empêcher l'enregistrement du script
 
 
+for _modele in SOURCES:   # « app.Modele » : branché sans importer les modèles
+    post_save.connect(ranger, sender=f"engine.{_modele}", dispatch_uid=f"competences_{_modele}")
+
+
+def ranger_script(entreprise_id, genre, nom, code):
+    """Rangement d'un script qui n'a pas de modèle en base (algorithme d'entraînement installé)."""
+    try:
+        racine = _racine(entreprise_id)
+        if not _deja_vu(racine, genre, code):
+            _ecrire_nouveau(racine / genre, _nom(nom), code)
+    except OSError:
+        pass
 
 
 def _rattraper(entreprise, genres):
@@ -111,6 +136,31 @@ def _extraire(octets, racine):
     return sorted(scripts)
 
 
+def _adresse_publique(url):
+    """Refuse tout ce qui n'est pas du HTTPS vers une machine publique (adresses saisies par une entreprise)."""
+    parties = urlsplit(url)
+    try:
+        ips = {i[4][0] for i in socket.getaddrinfo(parties.hostname, parties.port or 443, type=socket.SOCK_STREAM)}
+    except (OSError, ValueError, TypeError):
+        ips = set()
+    if parties.scheme != "https" or not ips or not all(ipaddress.ip_address(ip.split("%")[0]).is_global for ip in ips):
+        raise ValueError("comp.adresse")
+
+
+class _Redirection(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, requete, fp, code, msg, entetes, adresse):
+        _adresse_publique(adresse)
+        return super().redirect_request(requete, fp, code, msg, entetes, adresse)
+
+
+def _ouvrir(adresse):
+    from .competences_git import JETON_SERVEUR
+    if JETON_SERVEUR.get():    # super-administrateur : un serveur Git interne reste permis
+        return urllib.request.urlopen(adresse, timeout=30)
+    _adresse_publique(adresse)
+    return urllib.request.build_opener(_Redirection).open(adresse, timeout=30)
+
+
 def _telecharger(url):
     """Archive ZIP d'un dépôt (« url#branche » possible) : forme GitHub / Gitea, puis forme GitLab."""
     depot, _, branche = url.partition("#")
@@ -121,7 +171,7 @@ def _telecharger(url):
         f"{depot}/archive/{branche}.zip", f"{depot}/-/archive/{branche}/{depot.rsplit('/', 1)[-1]}-{branche}.zip"]
     for adresse in formes:
         try:
-            with urllib.request.urlopen(adresse, timeout=30) as reponse:
+            with _ouvrir(adresse) as reponse:
                 octets = reponse.read(MAX_ARCHIVE + 1)
             if len(octets) <= MAX_ARCHIVE and zipfile.is_zipfile(io.BytesIO(octets)):
                 return octets
@@ -139,17 +189,41 @@ def _installer_depot(url, racine, sources):
 
 
 def _gestionnaire(request, entreprise):
-    """Seul le super-administrateur installe, modifie ou supprime ; les entreprises utilisent."""
-    return request.user.is_superuser
+    """Administrateur de CETTE entreprise ou agent délégué (droit « competences ») ; le super-administrateur aussi."""
+    if request.user.is_superuser:
+        return True
+    return a_pouvoir(request.user.membreentreprise_set.filter(entreprise=entreprise).first(), "competences")
+
+
+def _entreprise_visee(request):
+    """(entreprise, refus). La sienne ; seul le super-administrateur Django peut en désigner une autre (?entreprise=<id>)."""
+    from .views import _entreprise_courante
+    entreprise = _entreprise_courante(request)
+    voulue = request.GET.get("entreprise")
+    if not voulue or voulue == str(entreprise.id):
+        return entreprise, None
+    if not request.user.is_superuser:
+        return None, JsonResponse({"erreur": t("rg2.views__part_008.1")}, status=403)
+    from .models import Entreprise
+    autre = Entreprise.objects.filter(pk=int(voulue)).first() if voulue.isdecimal() else None
+    return autre, None if autre else JsonResponse({"erreur": t("comp.vide")}, status=404)
+
+
+def _entreprises(request):
+    """Liste proposée au seul super-administrateur."""
+    if not request.user.is_superuser:
+        return []
+    from .models import Entreprise
+    return [{"id": e.id, "nom": e.nom} for e in Entreprise.objects.order_by("nom", "id")]
 
 
 @login_required
 def vue_competences(request):
-    from .views import _entreprise_courante
-    entreprise = _entreprise_courante(request)
-    if not _gestionnaire(request, entreprise):
+    entreprise, refus = _entreprise_visee(request)
+    if refus or not _gestionnaire(request, entreprise):
         return redirect("/profile/")
-    return render(request, "engine/competences.html", {"entreprise": entreprise, "types": list(TYPES)})
+    return render(request, "engine/competences.html",
+                  {"entreprise": entreprise, "types": list(TYPES), "entreprises": _entreprises(request)})
 
 
 @login_required
@@ -157,11 +231,14 @@ def vue_competences(request):
 def api_competences_depots(request):
     """GET : bibliothèque, dépôts et opération en cours (?zip=<dépôt> : téléchargement). POST : opérations Git."""
     from . import competences_git as git
-    from .views import _entreprise_courante
-    entreprise = _entreprise_courante(request)
+    entreprise, refus = _entreprise_visee(request)
+    if refus:
+        return refus
     if not _gestionnaire(request, entreprise):
         return JsonResponse({"erreur": t("rg2.views__part_008.1")}, status=403)
     racine = _racine(entreprise.id)
+    serveur = request.user.is_superuser
+    git.JETON_SERVEUR.set(serveur)
     try:
         if request.method == "GET":
             if nom := request.GET.get("zip"):
@@ -173,7 +250,7 @@ def api_competences_depots(request):
             return JsonResponse(git.etat(entreprise.id))
         action, depot = request.POST.get("action"), request.POST.get("depot", "")
         if action == "cloner":
-            git.lancer(entreprise.id, action, url=request.POST.get("url", "").strip())
+            git.lancer(entreprise.id, action, serveur=serveur, url=request.POST.get("url", "").strip())
         elif action in ("analyser", "tirer", "pousser", "commiter", "maj_zip"):
             git._dossier(racine, depot)
             options = {"depot": depot}
@@ -188,7 +265,7 @@ def api_competences_depots(request):
                 if not envoi or envoi.size > MAX_ARCHIVE:
                     raise ValueError("comp.vide")
                 (racine / ".envoi.zip").write_bytes(envoi.read())
-            git.lancer(entreprise.id, action, **options)
+            git.lancer(entreprise.id, action, serveur=serveur, **options)
         else:
             raise ValueError("comp.vide")
     except (ValueError, OSError) as e:
@@ -199,23 +276,26 @@ def api_competences_depots(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def api_competences(request):
-    from .views import _entreprise_courante, _interdit_lecteur
-    refus = _interdit_lecteur(request)
+    from .views import _interdit_lecteur
+    refus = None if request.user.is_superuser else _interdit_lecteur(request)
     if refus:
         return refus
-    entreprise = _entreprise_courante(request)
+    entreprise, refus = _entreprise_visee(request)
+    if refus:
+        return refus
     racine = _racine(entreprise.id)
     genre, nom = request.GET.get("type", ""), request.GET.get("nom", "")
 
     admin = _gestionnaire(request, entreprise)
     refus_admin = None if admin else JsonResponse({"erreur": t("rg2.views__part_008.1")}, status=403)
     action = request.POST.get("action")
-    if request.GET.get("export") or action in ("installer", "maj", "supprimer"):
+    sans_dossier = bool(request.GET.get("export")) or action in ("installer", "maj")   # portent sur toute la bibliothèque
+    if sans_dossier or action == "supprimer":
         if refus_admin:
             return refus_admin
-    elif genre not in TYPES:
+    if not sans_dossier and genre not in TYPES:   # un « ../<autre entreprise>/… » ne doit jamais passer
         return JsonResponse({"erreur": t("comp.vide")}, status=400)
-    elif genre == "taches" and refus_admin:
+    if genre == "taches" and refus_admin:
         return refus_admin
     if request.method == "POST" and refus_admin:
         return refus_admin
@@ -235,8 +315,12 @@ def api_competences(request):
             if not fichier.is_file():
                 return JsonResponse({"erreur": t("comp.vide")}, status=404)
             return JsonResponse({"code": fichier.read_text(encoding="utf-8", errors="replace")})
+        _preparer(racine)
+        from .base_par_entreprise import dans_entreprise
+        with dans_entreprise(entreprise.id):   # SQLite par entreprise : lire la base de l'entreprise visée
+            _rattraper(entreprise, [genre])
         return JsonResponse({"competences": sorted((f.stem for f in (racine / genre).glob("*.py")), key=str.lower),
-                             "gestion": refus_admin is None})
+                             "gestion": refus_admin is None, "entreprise": entreprise.id, "entreprises": _entreprises(request)})
 
     if action in ("enregistrer", "renommer"):
         nouveau = _nom(request.POST.get("nouveau"))
@@ -257,7 +341,9 @@ def api_competences(request):
     if action == "supprimer":
         fichier.unlink(missing_ok=True)
         return JsonResponse({"ok": True})
-    racine.mkdir(parents=True, exist_ok=True)
+    _preparer(racine)
+    from .competences_git import JETON_SERVEUR
+    JETON_SERVEUR.set(request.user.is_superuser)
     registre = racine / ".sources.json"
     sources = json.loads(registre.read_text(encoding="utf-8")) if registre.is_file() else {}
     try:

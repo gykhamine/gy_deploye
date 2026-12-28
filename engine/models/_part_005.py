@@ -955,6 +955,9 @@ class TachePlanifiee(models.Model):
         blank=True, default="", max_length=64,
         help_text=td("engine/models/_part_005.py:g:823:19"),
     )
+    # Tâche du super-administrateur : une ligne par entreprise, même identifiant (voir engine/taches_partagees.py).
+    partage = models.UUIDField(null=True, blank=True, db_index=True, editable=False)
+    agents_interdits = models.JSONField(blank=True, default=list)   # ids des comptes agents à qui l'administrateur l'interdit
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)
 

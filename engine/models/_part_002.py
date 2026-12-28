@@ -280,6 +280,8 @@ class Enregistrement(models.Model):
     # au matricule, l'empreinte n'existait auparavant qu'en memoire au moment
     # de la generation du PDF, donc introuvable ensuite lors d'un scan).
     empreinte_carte = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    # Tâche propre à CET individu, lancée quand son QR code est scanné (réglée par le super-administrateur).
+    tache_qr = models.ForeignKey("TachePlanifiee", null=True, blank=True, on_delete=models.SET_NULL, related_name="individus_qr")
 
     # Code d'accès individuel (6 hex), genere UNIQUEMENT quand cette ligne
     # appartient a une table agents et clients (table.est_table_membres=True). Remplace

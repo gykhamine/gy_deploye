@@ -762,8 +762,10 @@ def generer_script_tache(tache):
 
     # ── Graphes d'ontologie et graphiques BI accessibles depuis le script ──
     contexte += (
-        tf("engine/agent.py:g:767:9", v1=tache.entreprise_id)
+        tf("engine/agent.py:g:767:9", v1="ENTREPRISE_ID" if tache.partage else tache.entreprise_id)
     )
+    if tache.partage:
+        contexte += "\n" + _i18n_t("engine/taches:consigne") + "\n"
 
     demande = tache.instructions or _i18n_t("engine/agent.py:g:800:37")
 
@@ -787,6 +789,8 @@ def generer_script_tache(tache):
     tache.save()
     tache.fichier_script = _ecrire_script_tache(tache, script)
     tache.save(update_fields=["fichier_script"])
+    from .taches_partagees import diffuser
+    diffuser(tache)
     return tache
 
 
@@ -840,6 +844,16 @@ def executer_tache(tache, contexte_evenement=None):
         _emettre_agent_execute(tache, succes=False)
         return tache
 
+    from .taches_partagees import id_en_dur
+    if tache.partage and id_en_dur(tache.script_genere, tache.entreprise_id):
+        tache.statut = "echec_execution"
+        tache.erreur = _i18n_t("engine/taches:id_en_dur")
+        tache.save()
+        from .notifications import notifier_tache_terminee
+        notifier_tache_terminee(tache, succes=False, erreur=tache.erreur)
+        _emettre_agent_execute(tache, succes=False)
+        return tache
+
     # Le script exécuté est TOUJOURS celui de la base (jamais un fichier laissé sur disque, qui aurait pu être modifié)
     tache.fichier_script = _ecrire_script_tache(tache, tache.script_genere)
     tache.save(update_fields=["fichier_script"])
@@ -854,6 +868,7 @@ def executer_tache(tache, contexte_evenement=None):
             f"tache_{tache.id}", tache.fichier_script
         )
         module = importlib.util.module_from_spec(spec)
+        module.ENTREPRISE_ID = tache.entreprise_id   # tâches partagées : entreprise qui exécute
         spec.loader.exec_module(module)
         try:
             accepte_contexte = bool(inspect.signature(module.executer).parameters)

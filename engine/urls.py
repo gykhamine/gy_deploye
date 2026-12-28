@@ -8,7 +8,7 @@ from . import views_modules
 from . import views_blueprint
 from . import views_formulaire_tache
 from . import views_declencheurs_taches
-from . import competences, views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu, views_entites, views_meteo
+from . import competences, views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu, views_entites, views_meteo, views_taches_acces
 from .urls_paiement import urlpatterns as urlpatterns_paiement
 from .urls_wallet import urlpatterns as urlpatterns_wallet
 from . import views_wallet_especes
@@ -501,6 +501,9 @@ urlpatterns = [
     path("api/taches/<int:tache_id>/statut/", views.api_statut_tache, name="api_statut_tache"),
     path("api/taches/<int:tache_id>/modifier/", views.api_modifier_tache, name="api_modifier_tache"),
     path("api/taches/<int:tache_id>/supprimer/", views.api_supprimer_tache, name="api_supprimer_tache"),
+    path("api/taches/<int:tache_id>/entreprises/", views_taches_acces.api_tache_entreprises, name="api_tache_entreprises"),
+    path("api/taches/<int:tache_id>/agents/", views_taches_acces.api_tache_agents, name="api_tache_agents"),
+    path("api/tables/<int:table_id>/lignes/<int:ligne_id>/tache-qr/", views_taches_acces.api_ligne_tache_qr, name="api_ligne_tache_qr"),
     path("api/ia/modeles/<int:modele_id>/inferences/<int:inference_id>/statut/", views.api_ia_inference_statut, name="api_ia_inference_statut"),
 
     # ── Notifications (agents/admin) + relais SMS optionnel ────────────────

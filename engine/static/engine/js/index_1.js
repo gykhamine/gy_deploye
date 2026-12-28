@@ -202,6 +202,7 @@ async function ouvrirModalCarte(tableInitiale){
   _majApercusFichiersCarte(table);
   document.getElementById(_carteConfig.qrcode_source === "upload" ? "carte-qr-source-upload" : "carte-qr-source-auto").checked = true;
   document.getElementById("carte-qr-mode").value = _carteConfig.qrcode_mode;
+  _chargerTacheQr(table);
   const optsChamps = (table.champs || []).filter(c => !["image","audio","video"].includes(c.type));
   document.getElementById("carte-qr-champ").innerHTML = optsChamps.map(c => `<option value="${c.slug}">${escapeHtml(c.nom)}</option>`).join("");
   document.getElementById("carte-qr-champ").value = _carteConfig.qrcode_champ;
@@ -2134,6 +2135,12 @@ async function afficherTable(slug, page){
       `/api/tables/${table.id}/lignes/${ligneId}/recu-pdf/`, tj("engine/static/engine/js/index_1.js:1328:63", {v1: table.slug, v2: ligneId}),
       {bouton: ev.currentTarget, succes: tj("engine/static/engine/js/index_1.js:1329:43")});
     tr.querySelector(".btn-fiche-ligne").onclick = () => ouvrirFicheObjet(`enregistrement:${ligneId}`);
+    if(window.GY_SUPER && table.est_table_membres){   // tâche lancée quand le QR code de CET individu est scanné
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = "⚡"; b.title = tj("engine/taches:js:scan_individu"); b.style.cssText = "padding:3px 6px;font-size:12px";
+      b.onclick = () => choisirTacheScan(`/api/tables/${table.id}/lignes/${ligneId}/tache-qr/`);
+      tr.querySelector(".btn-fiche-ligne").after(b);
+    }
     tr.querySelector(".btn-couleur-ligne").onclick = () => {
       const l = data.lignes.find(x => String(x._id) === String(ligneId));
       _colorierLignes(table, slug, [Number(ligneId)], l && l._couleur);
@@ -7495,6 +7502,7 @@ async function chargerProfil(){
     if(!p.est_lecteur) document.getElementById("btn-paiement-config").style.display = "block";
     if(!p.est_lecteur) document.getElementById("btn-wallets-clients").style.display = "block";
     if(p.finances_autorise) document.getElementById("btn-finances").style.display = "block";   // administrateur, ou agent à qui la vue « finances » est accordée
+    window.GY_SUPER = !!p.est_super_admin;
     if(p.est_super_admin) document.getElementById("btn-siem").style.display = "block";   // le SIEM n'est ouvert qu'au super-administrateur (la page refuse tout autre)
     if(p.est_super_admin) ["btn-sauvegarde", "btn-restauration", "btn-entreprises-plateforme"].forEach(id => document.getElementById(id).style.display = "block");   // pages de la plateforme : super-administrateur seulement (les pages refusent tout autre)
     if(!p.est_lecteur) document.getElementById("btn-notifications").style.display = "block";
@@ -8140,5 +8148,34 @@ async function ouvrirTablesClientLigne(tableId, ligneId){
       notifierSucces(tj("engine/static/engine/js/index_1.js:g:tables_client_ok"));
       fermer();
     } catch (e) { /* erreur déjà notifiée par api() */ }
+  };
+}
+
+// Choix d'une tâche au scan d'un individu (super-administrateur ; vérifié côté serveur).
+async function choisirTacheScan(url){
+  const d = await api(url);
+  const boite = document.createElement("dialog"), liste = document.createElement("select");
+  liste.append(new Option(tj("engine/taches:js:aucune"), ""), ...d.taches.map(t => new Option(t.nom, t.id)));
+  liste.value = d.actuelle || "";
+  const ok = document.createElement("button"), annuler = document.createElement("button");
+  ok.type = annuler.type = "button"; ok.textContent = tj("engine/taches:js:enregistrer"); annuler.textContent = tj("engine/taches:js:fermer");
+  ok.onclick = async () => { await api(url, {method: "POST", body: JSON.stringify({tache_id: liste.value})}); boite.close(); notifierSucces(tj("engine/taches:js:enregistre")); };
+  annuler.onclick = () => boite.close();
+  boite.onclose = () => boite.remove();
+  boite.append(tj("engine/taches:js:scan_titre"), document.createElement("br"), liste, document.createElement("br"), ok, annuler);
+  document.body.append(boite); boite.showModal();
+}
+
+// Tâche au scan pour toute la table (super-administrateur) : même réglage que « Tâche lancée par alerte » > QR code, enregistré dès le choix.
+async function _chargerTacheQr(table){
+  const bloc = document.getElementById("carte-qr-tache-bloc"), liste = document.getElementById("carte-qr-tache");
+  bloc.style.display = window.GY_SUPER && table.est_table_membres ? "block" : "none";
+  if(bloc.style.display === "none") return;
+  const d = await api(`/api/alertes/actions/?source=qrcode&table_id=${table.id}`);
+  liste.replaceChildren(new Option(tj("engine/taches:js:aucune"), ""), ...d.taches.map(t => new Option(t.nom, t.id)));
+  liste.value = d.types[0].tache_id || "";
+  liste.onchange = async () => {
+    await api("/api/alertes/actions/", {method: "POST", body: JSON.stringify({source: "qrcode", type_alerte: "correspondance", table_id: table.id, tache_id: liste.value || null})});
+    notifierSucces(tj("engine/taches:js:enregistre"));
   };
 }

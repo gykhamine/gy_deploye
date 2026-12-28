@@ -688,6 +688,10 @@ def _lancer_tache_planifiee(tache_id, generer, contexte_execution=None):
             if tache.statut != "script_genere":
                 return  # echec_generation : deja consigne par generer_script_tache
         executer_tache(tache, contexte_execution)
+        # Tâche partagée RÉPÉTITIVE qui vient d'être générée : elle démarre aussi dans les autres entreprises.
+        if generer and tache.partage and tache.mode_declenchement == "planifie" and tache.intervalle_type != "unique" and tache.intervalle_valeur > 0:
+            for autre in TachePlanifiee.objects.filter(partage=tache.partage, actif=True).exclude(id=tache.id).values_list("id", flat=True):
+                executer_tache_planifiee_tache.delay(autre)
     except Exception:
         logger.exception(t("engine/tasks.py:g:597:26"), tache_id)
         tache.statut = "echec"

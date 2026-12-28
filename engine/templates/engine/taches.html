@@ -114,6 +114,25 @@
 {% endblock %}
 {% block script %}{% i18n_js %}<script src="{% static 'engine/js/copier_contexte.js' %}" defer></script><script src="{% static 'engine/js/coloration_code.js' %}" data-theme="{% static 'engine/json/coloration_python.json' %}"></script><script src="{% static 'engine/js/outils_code.js' %}"></script><script>
 const EST_SUPERUSER = {{ user.is_superuser|yesno:"true,false" }};
+const EST_ADMIN = {{ est_admin|yesno:"true,false" }};
+// Liste à cocher d'une tâche : entreprises (super-administrateur) ou agents autorisés (administrateur).
+function blocAcces(id, genre, titre) {
+  return `<details class="reco-pourquoi" id="d-${genre}-${id}" ontoggle="if (this.open) chargerAcces(this, ${id}, '${genre}')"><summary>${titre}</summary><div></div></details>`;
+}
+async function chargerAcces(bloc, id, genre, ids) {
+  const url = `/api/taches/${id}/${genre}/`;
+  const d = await api(url, ids ? {ids} : undefined), zone = bloc.querySelector("div");
+  zone.replaceChildren(...d.elements.map(x => {
+    const l = document.createElement("label"), c = document.createElement("input");
+    l.style.display = "block"; c.type = "checkbox"; c.value = x.id; c.checked = x.coche;
+    l.append(c, " " + x.nom);
+    return l;
+  }));
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = tj("engine/taches:js:enregistrer");
+  b.onclick = async () => { await chargerAcces(bloc, id, genre, [...zone.querySelectorAll("input:checked")].map(c => Number(c.value))); toast(tj("engine/taches:js:enregistre")); if (genre === "entreprises") location.reload(); };
+  zone.append(b);
+}
 const EXEMPLE_TACHE = "{{ exemple_tache|escapejs }}";
 // Copier / importer un script : mêmes gestes que l'onglet de configuration des rapports (fichier .py ou .txt lu tel quel).
 async function copierScript(texte){
@@ -360,7 +379,8 @@ function ligneTache(t){
     <button type="button" onclick="poster('/api/taches/${t.id}/modifier/', {actif: ${!t.actif}})">${t.actif ? tj("engine/templates/engine/taches.html:js:lbl_suspendre") : net(tj("engine/templates/engine/taches.html:js:238:110"))}</button>
     ${EST_SUPERUSER ? `<button type="button" class="danger" onclick="GY.confirmer(tj('engine/templates/engine/taches.html:js:confirmer_suppression')).then(ok => { if (ok) poster('/api/taches/${t.id}/supprimer/'); })">${net(tj("engine/templates/engine/taches.html:js:238:415"))}</button>` : ""}
   </div>
-</article>`;
+  ${EST_SUPERUSER ? blocAcces(t.id, "entreprises", tj("engine/taches:js:entreprises")) : ""}${EST_ADMIN ? blocAcces(t.id, "agents", tj("engine/taches:js:agents")) : ""}
+  </article>`;
 }
 function afficherListe(){
   const ouverts = [...document.querySelectorAll("#liste details[open]")].map(d => d.id);   // l'état ouvert survit au rechargement

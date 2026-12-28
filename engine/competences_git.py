@@ -1,10 +1,12 @@
-"""Dépôts Git de compétences : media/competences/<entreprise>/depots/<nom>/.
+"""Dépôts Git de compétences : media/competences/<id entreprise>/depots/<nom>/.
 
 Le dépôt est la copie de travail ; la bibliothèque (<type>/<nom>.py) reste ce que les éditeurs lisent. Avant chaque opération Git, les
 compétences liées sont recopiées dans le dépôt ; après un clone, un pull ou un ZIP, le dépôt est recopié dans la bibliothèque.
 Jeton Git : celui de Serena, sur le même serveur (assistant d'identifiants qu'il déclare dans ~/.gitconfig). Autre compte système :
 variable SERENA_GIT_CREDENTIALS = chemin de <dossier de travail>/conf/git-credentials. Aucun jeton n'est saisi ni gardé ici.
+Ces identifiants ne servent qu'au super-administrateur : une entreprise n'accède qu'à des dépôts publics en HTTPS.
 """
+import contextvars
 import io
 import json
 import os
@@ -12,24 +14,42 @@ import re
 import shlex
 import shutil
 import subprocess
+import tempfile
 import time
 import zipfile
 from pathlib import Path
 
-from .competences import MAX_SCRIPT, MAX_SCRIPTS, TYPES, _ecrire_nouveau, _nom, _racine
+from .competences import MAX_SCRIPT, MAX_SCRIPTS, TYPES, _adresse_publique, _ecrire_nouveau, _nom, _racine
 from .taches_fond import shared_task
 
 _URL = re.compile(r"(https?://|ssh://|git@[\w.-]+:)\S+")
+
+
+# Vrai seulement pendant une opération du super-administrateur : identifiants, SSH et réseau interne du serveur permis.
+JETON_SERVEUR = contextvars.ContextVar("competences_jeton_serveur", default=False)
+
+
+def _environnement():
+    """(environnement, options git). Sans JETON_SERVEUR : ni HOME (~/.gitconfig, ~/.netrc, clés SSH), ni jeton, HTTPS seul."""
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    env.pop("GIT_ASKPASS", None)
+    if JETON_SERVEUR.get():
+        jetons = os.environ.get("SERENA_GIT_CREDENTIALS")
+        return env, ["-c", "credential.helper=", "-c", "credential.helper=store --file=" + shlex.quote(jetons)] if jetons else []
+    vide = Path(tempfile.gettempdir()) / f"competences-git-{getattr(os, 'getuid', lambda: 0)()}"
+    vide.mkdir(mode=0o700, exist_ok=True)
+    for cle in ("SSH_AUTH_SOCK", "SSH_ASKPASS", "SERENA_GIT_CREDENTIALS", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"):
+        env.pop(cle, None)
+    env.update(HOME=str(vide), USERPROFILE=str(vide), XDG_CONFIG_HOME=str(vide), GIT_CONFIG_NOSYSTEM="1",
+               GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="https", GIT_SSH_COMMAND="false")
+    return env, ["-c", "credential.helper="]
 
 
 def _git(cwd, *args, ok=(0,)):
     git = shutil.which("git")
     if not git:
         raise RuntimeError("git introuvable")
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    env.pop("GIT_ASKPASS", None)
-    jetons = os.environ.get("SERENA_GIT_CREDENTIALS")
-    debut = ["-c", "credential.helper=", "-c", "credential.helper=store --file=" + shlex.quote(jetons)] if jetons else []
+    env, debut = _environnement()
     try:
         r = subprocess.run([git, *debut, *args], cwd=cwd, env=env, capture_output=True, text=True, errors="replace", timeout=600)
     except subprocess.TimeoutExpired:
@@ -118,6 +138,8 @@ def cloner(racine, url):
     url, _, branche = url.partition("#")
     if not _URL.fullmatch(url):
         raise ValueError("comp.adresse")
+    if not JETON_SERVEUR.get():
+        _adresse_publique(url)
     nom = re.sub(r"[^\w.-]+", "-", url.rstrip("/").removesuffix(".git").replace(":", "/").split("/")[-1]).strip(".-") or "depot"
     carte = _carte(racine)
     if nom in carte:
@@ -137,6 +159,7 @@ def cloner(racine, url):
 def tirer(racine, nom):
     _vers_depot(racine, nom)
     depot = _dossier(racine, nom)
+    _verifier_distant(racine, nom)
     try:
         _git(depot, *_identite(depot, "gyplatform"), "pull", "--no-rebase", "--no-edit")
     except RuntimeError:
@@ -207,15 +230,23 @@ def detail(racine, nom, sha="", chemin=""):
     return {"diff": _git(depot, "diff", "--cached", "--", chemin)[:100000]}
 
 
+def _verifier_distant(racine, nom):
+    if not JETON_SERVEUR.get():
+        _adresse_publique(_carte(racine)[nom]["url"])
+
+
 def analyser(racine, nom):
     """Ce que la mise à jour apporterait, sans rien écrire dans la bibliothèque."""
     depot = _dossier(racine, nom)
+    _verifier_distant(racine, nom)
     _git(depot, "fetch")
     return _liste(depot, "diff", "HEAD...@{u}")
 
 
 def pousser(racine, nom):
-    _git(_dossier(racine, nom), "push", "-u", "origin", "HEAD")
+    depot = _dossier(racine, nom)
+    _verifier_distant(racine, nom)
+    _git(depot, "push", "-u", "origin", "HEAD")
 
 
 def ajouter(racine, nom, chemins):
@@ -280,19 +311,21 @@ def etat(entreprise_id):
     return {"operation": operation, "depots": depots}
 
 
-def lancer(entreprise_id, action, **options):
+def lancer(entreprise_id, action, serveur=False, **options):
     """Une opération à la fois par entreprise, en arrière-plan ; la page suit .etat.json."""
     fichier = _racine(entreprise_id) / ".etat.json"
     avant = _lire_json(fichier)
     if avant.get("en_cours") and time.time() - avant.get("debut", 0) < 900:
         raise ValueError("comp.page.occupe")
     _ecrire_json(fichier, {"en_cours": True, "debut": time.time(), "action": action})
-    _operation.delay(entreprise_id, action, options)
+    _operation.delay(entreprise_id, action, {**options, "serveur": serveur})
 
 
 @shared_task(name="engine.competences_git")
 def _operation(entreprise_id, action, options):
     racine, erreur, entrant = _racine(entreprise_id), "", None
+    options = dict(options)
+    JETON_SERVEUR.set(options.pop("serveur", False))   # posé à chaque tâche : un processus worker est réutilisé
     try:
         if action == "maj_zip":
             envoi = racine / ".envoi.zip"

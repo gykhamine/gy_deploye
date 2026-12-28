@@ -229,14 +229,18 @@
     /* Compétences : scripts déjà écrits de l'entreprise, filtrés selon la zone (engine/competences.py). */
     const genre = () => { const s = ta.id + " " + ta.className; return [["taches", /tache/], ["documents", /document/], ["formules", /formule|nf-code/],
       ["bi", /graphique|ng-code/], ["ontologie", /couche|ontologie/], ["ia", /algo|modele-ia/]].find(x => x[1].test(s))?.[0] || "dashboard"; };
+    let societeChoisie = "";   // entreprise choisie par le super-administrateur ; vide : la sienne
+    const adresse = params => "/api/competences/?" + new URLSearchParams(societeChoisie ? {...params, entreprise: societeChoisie} : params);
     async function api(params, corps){
       const jeton = document.querySelector("[name=csrfmiddlewaretoken]")?.value || (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1];
-      const r = await fetch("/api/competences/?" + new URLSearchParams(params), corps ? {method: "POST", headers: {"X-CSRFToken": jeton}, body: corps} : {});
+      const r = await fetch(adresse(params), corps ? {method: "POST", headers: {"X-CSRFToken": jeton}, body: corps} : {});
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.erreur || T("echec"));
       return j;
     }
     const competences = () => panneau("competences", async () => {
+      societeChoisie = "";
+      const societes = el("select"); societes.hidden = true; societes.setAttribute("aria-label", T("competences"));
       const type = genre(), choix = el("select"), nom = el("input"), url = el("input");
       choix.setAttribute("aria-label", T("competences"));
       for (const [champ, cle] of [[nom, "comp_nom"], [url, "comp_git"]]){ champ.placeholder = T(cle); champ.setAttribute("aria-label", T(cle)); }
@@ -249,6 +253,10 @@
       let gestion;
       const remplir = async voulu => {
         const j = await api({type}); gestion = j.gestion;
+        if (j.entreprises?.length > 1){
+          societes.replaceChildren(...j.entreprises.map(e => new Option(e.nom, e.id)));
+          societes.value = j.entreprise; societes.hidden = false;
+        }
         choix.replaceChildren(new Option(T(j.competences.length ? "comp_choisir" : "comp_aucune"), ""), ...j.competences.map(n => new Option(n, n)));
         choix.value = voulu || ""; nom.value = voulu || "";
       };
@@ -259,7 +267,8 @@
         if (ta.classList.contains("cm-src-lecture-seule")){ ta.readOnly = false; ta.classList.add("cm-src-edition"); }   // « Lancer » enregistre alors ce script
         ta.focus({preventScroll: true}); ta.select(); inserer(ta, code); dire(choix.value);
       });
-      zone.append(choix, nom);
+      societes.onchange = agir(async () => { societeChoisie = societes.value; await remplir(); });
+      zone.append(societes, choix, nom);
       try { await remplir(); } catch (e) { return dire(e.message); }
       if (!gestion) return;
       bouton(zone, "", "comp_nouvelle", agir(async () => { const r = await poster("enregistrer", {nouveau: nom.value, code: ta.value}); await remplir(r.nom); dire(r.nom); }));
@@ -272,7 +281,7 @@
       bouton(zone, "", "comp_git", () => url.value.trim() && envoyer("installer", {url: url.value.trim()}));
       bouton(zone, "", "comp_zip", () => { const f = el("input"); f.type = "file"; f.accept = ".zip"; f.onchange = () => f.files[0] && envoyer("installer", {zip: f.files[0]}); f.click(); });
       bouton(zone, "", "comp_maj", () => envoyer("maj"));
-      bouton(zone, "", "comp_exporter", () => location.assign("/api/competences/?export=1"));
+      bouton(zone, "", "comp_exporter", () => location.assign(adresse({export: 1})));
       bouton(zone, "", "comp_supprimer", agir(async () => { if (choix.value){ await poster("supprimer", {}, {type, nom: choix.value}); await remplir(); } }));
     });
     // Même barre que l'éditeur de Serena : peu de boutons visibles, le reste derrière « ⋯ ».
