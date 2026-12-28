@@ -75,11 +75,7 @@
               sin(v.lat) * sin(p.lat) + cos(v.lat) * cos(p.lat) * Math.cos(dl)]; };
     const S = vers(a.soleil), bord = Math.max(40, Math.min(L, H) / 2 - 30);
     const sx = cx + (L / 2 - 20) * S[0], sy = cy - (H / 2 - 20) * S[1];
-    const disque = () => { const m = Math.max(7, R * .09), g = x.createRadialGradient(sx, sy, 0, sx, sy, m * 4);
-      g.addColorStop(0, "#fff"); g.addColorStop(.25, "#ffe27a"); g.addColorStop(.35, "#ff9d1e66"); g.addColorStop(1, "#ff8a0000");
-      x.globalAlpha = loin; x.fillStyle = g; x.beginPath(); x.arc(sx, sy, m * 4, 0, 7); x.fill(); x.globalAlpha = 1; };
-    // Le Soleil ne passe jamais sur la Terre : derrière elle, ou derrière l'observateur, le disque terrestre le masque.
-    x.save(); x.beginPath(); x.rect(0, 0, L, H); x.arc(cx, cy, R, 0, 7); x.clip("evenodd"); disque(); x.restore();
+    // Aucun Soleil dessiné ici : il est à 150 millions de km et n'apparaît qu'en dézoomant jusqu'au système solaire.
 
     // Jour et nuit : la limite réelle à cet instant.
     for (let j = 0, k = 3; j < 160; j++) for (let i = 0; i < 160; i++, k += 4) {
