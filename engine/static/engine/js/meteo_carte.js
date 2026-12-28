@@ -14,7 +14,10 @@
       const cle = S.z + "/" + (x % n + n) % n + "/" + y;
       let im = tuiles.get(cle);
       if (!im) { im = new Image(); im.onload = dessiner; im.src = "/api/geolocalisation/tuiles/" + cle + ".png"; tuiles.set(cle, im); }
-      if (im.complete && im.naturalWidth) ctx.drawImage(im, x * 256 - ox, y * 256 - oy, 256, 256);
+      if (im.complete && im.naturalWidth) {   // bords calés sur les pixels de l'écran : aucun joint visible
+        const cale = v => Math.round(v * r) / r, g = cale(x * 256 - ox), h = cale(y * 256 - oy);
+        ctx.drawImage(im, g, h, cale((x + 1) * 256 - ox) - g, cale((y + 1) * 256 - oy) - h);
+      }
     }
     const rond = (p, rayon, couleur) => { ctx.beginPath(); ctx.arc(...ecran(p.lat, p.lon), rayon, 0, 7); ctx.fillStyle = couleur; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.stroke(); };
     S.points.forEach(p => rond(p, 6, "#1c7ed6"));

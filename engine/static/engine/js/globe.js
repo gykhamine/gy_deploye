@@ -17,6 +17,7 @@
   c.setAttribute("aria-label", "Globe terrestre");
   c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:none;touch-action:none;cursor:grab";
   carte.after(c);
+  window.GLOBE = {canvas: c, vue: A, seuil: SEUIL};   // lu par globe_decor.js
 
   // Texture : la planète entière en tuiles (64 images au niveau 3).
   const toile = document.createElement("canvas"); toile.width = toile.height = T;

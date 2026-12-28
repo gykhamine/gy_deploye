@@ -316,7 +316,10 @@ function tuiles() {
       im = new Image(); im.referrerPolicy = "strict-origin-when-cross-origin"; im.onload = () => { S.sale = true; };
       im.onerror = () => setTimeout(() => S.tuiles.delete(cle), 60000); im.src = "/api/geolocalisation/tuiles/" + cle + ".png"; S.tuiles.set(cle, im);
     }
-    if (im.complete && im.naturalWidth) ctx.drawImage(im, (x / n - S.vue.cx) * e + S.W / 2, (y / n - S.vue.cy) * e + S.H / 2, taille + 1, taille + 1);
+    if (im.complete && im.naturalWidth) {   // bords calés sur les pixels de l'écran : ni jour ni recouvrement entre tuiles
+      const cale = v => Math.round(v * S.dpr) / S.dpr, g = i => cale((i / n - S.vue.cx) * e + S.W / 2), h = j => cale((j / n - S.vue.cy) * e + S.H / 2);
+      ctx.drawImage(im, g(x), h(y), g(x + 1) - g(x), h(y + 1) - h(y));
+    }
   }
   ctx.globalAlpha = 1; ctx.fillStyle = gyCouleur("--texte-discret", "#7d8b96"); ctx.font = "10px sans-serif"; ctx.textAlign = "right"; ctx.fillText("© OpenStreetMap", S.W - 8, S.H - 62); ctx.textAlign = "left";
 }
