@@ -300,6 +300,16 @@ function grille() {
     const y = Math.round(versEcran(lat, 0)[1]) + 0.5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S.W, y); ctx.stroke(); ctx.fillText(lat.toFixed(dec) + "°", 3, y - 3);
   }
 }
+function imageTuile(cle) {
+  let im = S.tuiles.get(cle);
+  if (!im) {
+    if (S.tuiles.size > 400) S.tuiles.clear();
+    im = new Image(); im.referrerPolicy = "strict-origin-when-cross-origin"; im.onload = () => { S.sale = true; };
+    im.onerror = () => { S.sale = true; setTimeout(() => S.tuiles.delete(cle), 60000); };
+    im.src = "/api/geolocalisation/tuiles/" + cle + ".png"; S.tuiles.set(cle, im);
+  }
+  return im;
+}
 function tuiles() {
   if (S.vue.z < 1.5) return;
   const tz = clamp(Math.round(S.vue.z), 0, 19), n = Math.pow(2, tz), e = echelle(), taille = e / n;
@@ -309,16 +319,17 @@ function tuiles() {
   ctx.globalAlpha = S.opaciteFond != null ? S.opaciteFond : 0.55;   // réglable dans « Calques » (geo_calques.js)
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
     if (y < 0 || y >= n) continue;
-    const cle = tz + "/" + (((x % n) + n) % n) + "/" + y;
-    let im = S.tuiles.get(cle);
-    if (!im) {
-      if (S.tuiles.size > 400) S.tuiles.clear();
-      im = new Image(); im.referrerPolicy = "strict-origin-when-cross-origin"; im.onload = () => { S.sale = true; };
-      im.onerror = () => setTimeout(() => S.tuiles.delete(cle), 60000); im.src = "/api/geolocalisation/tuiles/" + cle + ".png"; S.tuiles.set(cle, im);
-    }
-    if (im.complete && im.naturalWidth) {   // bords calés sur les pixels de l'écran : ni jour ni recouvrement entre tuiles
+    const xm = ((x % n) + n) % n;
+    // Tuile absente : on agrandit le morceau correspondant de la première tuile parente déjà en cache.
+    for (let k = 0; k <= Math.min(8, tz); k++) {
+      const d = 2 ** k, im = imageTuile((tz - k) + "/" + Math.floor(xm / d) + "/" + Math.floor(y / d));
+      if (!im.complete) break;
+      if (!im.naturalWidth) continue;
+      // bords calés sur les pixels de l'écran : ni jour ni recouvrement entre tuiles
       const cale = v => Math.round(v * S.dpr) / S.dpr, g = i => cale((i / n - S.vue.cx) * e + S.W / 2), h = j => cale((j / n - S.vue.cy) * e + S.H / 2);
-      ctx.drawImage(im, g(x), h(y), g(x + 1) - g(x), h(y + 1) - h(y));
+      const t = 256 / d;
+      ctx.drawImage(im, (xm % d) * t, (y % d) * t, t, t, g(x), h(y), g(x + 1) - g(x), h(y + 1) - h(y));
+      break;
     }
   }
   ctx.globalAlpha = 1; ctx.fillStyle = gyCouleur("--texte-discret", "#7d8b96"); ctx.font = "10px sans-serif"; ctx.textAlign = "right"; ctx.fillText("© OpenStreetMap", S.W - 8, S.H - 62); ctx.textAlign = "left";

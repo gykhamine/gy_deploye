@@ -11,12 +11,17 @@
     const L = c.clientWidth, H = c.clientHeight, r = window.devicePixelRatio || 1, n = 2 ** S.z, [ox, oy] = origine();
     c.width = L * r; c.height = H * r; ctx.setTransform(r, 0, 0, r, 0, 0);
     for (let x = Math.floor(ox / 256); x * 256 < ox + L; x++) for (let y = Math.max(0, Math.floor(oy / 256)); y < n && y * 256 < oy + H; y++) {
-      const cle = S.z + "/" + (x % n + n) % n + "/" + y;
-      let im = tuiles.get(cle);
-      if (!im) { im = new Image(); im.onload = dessiner; im.src = "/api/geolocalisation/tuiles/" + cle + ".png"; tuiles.set(cle, im); }
-      if (im.complete && im.naturalWidth) {   // bords calés sur les pixels de l'écran : aucun joint visible
-        const cale = v => Math.round(v * r) / r, g = cale(x * 256 - ox), h = cale(y * 256 - oy);
-        ctx.drawImage(im, g, h, cale((x + 1) * 256 - ox) - g, cale((y + 1) * 256 - oy) - h);
+      const xm = (x % n + n) % n;
+      // Tuile absente : on agrandit la première tuile parente déjà en cache.
+      for (let k = 0; k <= Math.min(8, S.z); k++) {
+        const d = 2 ** k, cle = (S.z - k) + "/" + Math.floor(xm / d) + "/" + Math.floor(y / d), t = 256 / d;
+        let im = tuiles.get(cle);
+        if (!im) { im = new Image(); im.onload = im.onerror = dessiner; im.src = "/api/geolocalisation/tuiles/" + cle + ".png"; tuiles.set(cle, im); }
+        if (!im.complete) break;
+        if (!im.naturalWidth) continue;
+        const cale = v => Math.round(v * r) / r, g = cale(x * 256 - ox), h = cale(y * 256 - oy);   // aucun joint visible
+        ctx.drawImage(im, (xm % d) * t, (y % d) * t, t, t, g, h, cale((x + 1) * 256 - ox) - g, cale((y + 1) * 256 - oy) - h);
+        break;
       }
     }
     const rond = (p, rayon, couleur) => { ctx.beginPath(); ctx.arc(...ecran(p.lat, p.lon), rayon, 0, 7); ctx.fillStyle = couleur; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.stroke(); };

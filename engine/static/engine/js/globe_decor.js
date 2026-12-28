@@ -53,28 +53,45 @@
     return {ls, ua, nu, e, lm, bm, km, soleil: sol(ls, 0), lune: sol(lm, bm),
       eclairee: (1 - cos(bm) * cos(lm - ls)) / 2, croissante: sin(lm - ls) > 0};
   }
+  G.eph = ephemerides;
   const nuit = document.createElement("canvas"), nx = nuit.getContext("2d"); nuit.width = nuit.height = 160;
   const pixels = nx.createImageData(160, 160), nombre = (n, d = 0) => n.toLocaleString(document.documentElement.lang || "fr", {maximumFractionDigits: d});
+
+  const VITESSES = [[3600, "1 h/s"], [86400, "1 j/s"], [1, "×1"]];
+  let choix = 0, simule = Date.now(), avant = 0, rotation = 0;
+  const bouton = document.createElement("button");
+  bouton.type = "button"; bouton.textContent = VITESSES[0][1];
+  bouton.style.cssText = "position:absolute;top:10px;right:10px;z-index:4;padding:6px 12px;border-radius:6px;border:1px solid #ffffff55;background:#07101f;color:#fff;cursor:pointer";
+  bouton.onclick = () => { choix = (choix + 1) % VITESSES.length; bouton.textContent = VITESSES[choix][1]; if (VITESSES[choix][0] === 1) simule = Date.now(); };
+  soleil.after(bouton);
 
   function image(ms) {
     requestAnimationFrame(image);
     const v = G.vue.lire(), visible = v.z < G.seuil && G.canvas.clientWidth > 0;
-    c.style.display = soleil.style.display = visible ? "block" : "none";
+    c.style.display = bouton.style.display = visible ? "block" : "none";
+    const ecoule = Math.min(.1, (ms - avant) / 1000) * VITESSES[choix][0]; avant = ms;
     if (!visible) return;
+    simule += ecoule * 1000;
+    // La Terre tourne sur elle-même vers l'est : un tour par jour sidéral (23 h 56 min).
+    rotation += 360.98564736629 * ecoule / 86400;
+    if (rotation > .25) { G.vue.poser(v.lat, mod(v.lon - rotation + 180) - 180, v.z); rotation = 0; }
     const L = c.clientWidth, H = c.clientHeight, r = Math.min(2, devicePixelRatio || 1), t = calme ? 0 : ms / 1000;
     if (c.width !== Math.round(L * r) || c.height !== Math.round(H * r)) { c.width = Math.round(L * r); c.height = Math.round(H * r); }
     x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, L, H);
     const R = 256 * 2 ** v.z / (2 * Math.PI), cx = L / 2, cy = H / 2, loin = borne((G.seuil - v.z) / .6);
-    const maintenant = Date.now(), a = ephemerides(maintenant);
+    const maintenant = simule, a = ephemerides(maintenant);
     // Direction vraie d'un astre dans le repère de la vue : X à droite, Y en haut, Z vers l'observateur.
     const vers = p => { const dl = (p.lon - v.lon) * RAD;
       return [cos(p.lat) * Math.sin(dl), cos(v.lat) * sin(p.lat) - sin(v.lat) * cos(p.lat) * Math.cos(dl),
               sin(v.lat) * sin(p.lat) + cos(v.lat) * cos(p.lat) * Math.cos(dl)]; };
     const S = vers(a.soleil), bord = Math.max(40, Math.min(L, H) / 2 - 30);
-    const sx = cx + bord * S[0], sy = cy - bord * S[1];
-    soleil.style.left = sx - 23 + "px"; soleil.style.top = sy - 23 + "px"; soleil.style.right = "auto";
-    // Caché derrière la Terre ; atténué quand il est derrière l'observateur.
-    soleil.style.opacity = S[2] < 0 ? (Math.hypot(sx - cx, sy - cy) > R ? loin : 0) : loin * .45;
+    const loinS = Math.min((L / 2 - 14) / (Math.abs(S[0]) || 1e-6), (H / 2 - 14) / (Math.abs(S[1]) || 1e-6));
+    const sx = cx + loinS * S[0], sy = cy - loinS * S[1];
+    if (S[2] > 0 || Math.hypot(S[0], S[1]) > .15) {
+      const g = x.createRadialGradient(sx, sy, 0, sx, sy, 60);
+      g.addColorStop(0, "#fff"); g.addColorStop(.1, "#ffe27a"); g.addColorStop(.17, "#ff9d1e"); g.addColorStop(.35, "#ff8a0055"); g.addColorStop(1, "#ff8a0000");
+      x.globalAlpha = loin; x.fillStyle = g; x.beginPath(); x.arc(sx, sy, 60, 0, 7); x.fill(); x.globalAlpha = 1;
+    }
 
     // Jour et nuit : la limite réelle à cet instant.
     for (let j = 0, k = 3; j < 160; j++) for (let i = 0; i < 160; i++, k += 4) {
@@ -126,29 +143,40 @@
       x.globalAlpha = 1;
     };
     if (P[2] < 0) derriereTerre(lune); else lune();
-    systeme(a, maintenant, H);
+    systeme(a, maintenant);
   }
 
   // Vue du dessus de l'écliptique : angles et forme de l'orbite terrestre exacts, tailles non à l'échelle.
-  let trace = [], traceA = 0;
-  function systeme(a, maintenant, H) {
-    const l = Math.min(190, c.clientWidth * .46), ox = 8 + l / 2, oy = H - l / 2 - 34, ro = l * .36, rl = l * .11;
+  let trace = [], annee = [], traceA = 0;
+  function systeme(a, maintenant) {
+    const l = Math.min(150, c.clientWidth * .42), ox = 8 + l / 2, oy = 52 + l / 2, ro = l * .36, rl = l * .11;
     const pos = (long, r, X, Y) => [X + r * cos(long), Y - r * sin(long)];
     const rond = (p, r, couleur) => { x.fillStyle = couleur; x.beginPath(); x.arc(p[0], p[1], r, 0, 7); x.fill(); };
-    x.fillStyle = "#07101fd9"; x.fillRect(8, oy - l / 2, l, l + 28);
+    x.fillStyle = "#07101fd9"; x.fillRect(8, oy - l / 2, l, l + 104);
     const lt = a.ls + 180, peri = lt - a.nu;
     x.strokeStyle = "#7fa8d8"; x.lineWidth = 1; x.beginPath();
     for (let n = 0; n <= 360; n += 4) x.lineTo(...pos(peri + n, ro * (1 - a.e * a.e) / (1 + a.e * cos(n)), ox, oy));
     x.stroke();
     const terre = pos(lt, ro * a.ua, ox, oy);
     // Trajet de la Lune autour de la Terre sur un mois sidéral, recalculé toutes les heures.
-    if (maintenant - traceA > 36e5) { traceA = maintenant;
-      trace = Array.from({length: 56}, (_, n) => { const f = ephemerides(maintenant + (n - 27.5) * 27.32 / 55 * 864e5); return [f.lm, f.km]; }); }
+    if (Math.abs(maintenant - traceA) > 432e5) { traceA = maintenant;
+      trace = Array.from({length: 56}, (_, n) => { const f = ephemerides(maintenant + (n - 27.5) * 27.32 / 55 * 864e5); return [f.lm, f.km, f.bm]; });
+      annee = Array.from({length: 61}, (_, n) => ephemerides(maintenant + (n - 30) * 6.0875 * 864e5).soleil.lat); }
     x.strokeStyle = "#ffffff55"; x.beginPath(); trace.forEach(([g, d]) => x.lineTo(...pos(g, rl * d / 385000, ...terre))); x.stroke();
-    rond([ox, oy], 7, "#ffcf4d"); rond(terre, 4.5, "#4aa8ff"); rond(pos(a.lm, rl * a.km / 385000, ...terre), 2.5, "#eee");
+    rond([ox, oy], 7, "#ffcf4d"); rond(pos(a.lm + 180, 3, ...terre), 4.5, "#4aa8ff"); rond(pos(a.lm, rl * a.km / 385000, ...terre), 2.5, "#eee");
     x.fillStyle = "#e8eefc"; x.font = "11px system-ui, sans-serif"; x.textAlign = "left";
     x.fillText("☉ " + nombre(a.ua * 149.597871, 2) + " M km", 14, oy + l / 2 + 8);
     x.fillText("☾ " + nombre(a.km) + " km, " + nombre(a.eclairee * 100) + " % " + (a.croissante ? "↑" : "↓"), 14, oy + l / 2 + 22);
+    x.fillText(new Date(maintenant).toISOString().slice(0, 16).replace("T", " ") + " UTC", 14, oy + l / 2 + 36);
+    // Oscillations haut / bas : Lune par rapport à l'écliptique (±5,1°), Soleil par rapport à l'équateur (±23,4°, les saisons).
+    const courbe = (valeurs, max, y, couleur, maintenantY, texte) => {
+      x.strokeStyle = "#ffffff33"; x.beginPath(); x.moveTo(14, y); x.lineTo(l, y); x.stroke();
+      x.strokeStyle = couleur; x.beginPath(); valeurs.forEach((val, n) => x.lineTo(14 + (l - 14) * n / (valeurs.length - 1), y - 12 * val / max)); x.stroke();
+      rond([(14 + l) / 2, y - 12 * maintenantY / max], 3, couleur);
+      x.fillStyle = "#e8eefc"; x.fillText(texte + " " + nombre(maintenantY, 1) + "°", 14, y - 13);
+    };
+    courbe(trace.map(p => p[2]), 5.3, oy + l / 2 + 66, "#eeeeee", a.bm, "☾");
+    courbe(annee, 23.5, oy + l / 2 + 96, "#ffcf4d", a.soleil.lat, "☉");
   }
   requestAnimationFrame(image);
 })();
