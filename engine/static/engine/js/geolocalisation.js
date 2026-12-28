@@ -762,10 +762,10 @@ document.addEventListener("keydown", e => {
 
 // ── Dimensionnement : la carte prend TOUTE la taille du canevas ──────────────
 function redim() {
-  const r = zone.getBoundingClientRect(); S.dpr = window.devicePixelRatio || 1; S.W = Math.max(1, r.width); S.H = Math.max(1, r.height);
+  S.W = Math.max(1, cv.offsetWidth); S.H = Math.max(1, cv.offsetHeight); S.dpr = Math.min(window.devicePixelRatio || 1, zone.classList.contains("z3d") ? 1.25 : 4);
   cv.width = Math.round(S.W * S.dpr); cv.height = Math.round(S.H * S.dpr); S.sale = true;
 }
-if (window.ResizeObserver) new ResizeObserver(redim).observe(zone); else window.addEventListener("resize", redim);
+if (window.ResizeObserver) [zone, cv].forEach(el => new ResizeObserver(redim).observe(el)); else window.addEventListener("resize", redim);
 redim();
 
 // ── Rafraîchissement : la carte suit la table. Le serveur prévient par WebSocket (evenement « geo_positions » de l'entreprise) dès qu'un flux écrit dans une ──

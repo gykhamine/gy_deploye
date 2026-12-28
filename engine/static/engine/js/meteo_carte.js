@@ -51,7 +51,7 @@
   c.onpointercancel = () => { glisse = null; };
   c.onpointerup = e => {
     if (glisse && !glisse.bouge) {
-      const b = c.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, [ox, oy] = origine();
+      const x = e.offsetX, y = e.offsetY, [ox, oy] = origine();
       const p = S.points.find(q => { const [a, d] = ecran(q.lat, q.lon); return Math.hypot(a - x, d - y) < 12; });
       if (p) choisir(p.lat, p.lon); else choisir(...geo(ox + x, oy + y));
     }

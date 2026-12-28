@@ -1,4 +1,4 @@
-// Décor du globe (purement esthétique) : Soleil, Lune, vent solaire et satellites. Les positions sont simulées, pas réelles.
+// Décor du globe. Soleil, Lune, jour/nuit et orbites : positions réelles à l'instant présent. Vent solaire et satellites : simulés.
 (() => {
   const G = window.GLOBE;
   if (!G) return;
@@ -27,6 +27,35 @@
   const vent = Array.from({length: Math.round(110 * petit)}, () => ({p: Math.random(), e: hasard(-1, 1), v: hasard(.05, .11)}));
   const calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // Éphémérides réelles (J. Meeus, « Astronomical Algorithms », chap. 25 et 47, termes principaux).
+  const sin = d => Math.sin(d * RAD), cos = d => Math.cos(d * RAD), mod = d => ((d % 360) + 360) % 360;
+  function ephemerides(ms) {
+    const jd = ms / 864e5 + 2440587.5, T = (jd - 2451545) / 36525;
+    // Terre autour du Soleil : ellipse de Kepler, le Soleil à un foyer.
+    const e = .016708634 - .000042037 * T, M = mod(357.5291092 + 35999.0502909 * T);
+    let E = M * RAD; for (let i = 0; i < 5; i++) E -= (E - e * Math.sin(E) - M * RAD) / (1 - e * Math.cos(E));
+    const nu = 2 * Math.atan(Math.sqrt((1 + e) / (1 - e)) * Math.tan(E / 2)) / RAD;
+    const ls = mod(280.46646 + 36000.76983 * T + nu - M), ua = 1.000001018 * (1 - e * Math.cos(E));
+    // Lune autour de la Terre, avec les perturbations dues au Soleil (évection, variation…).
+    const D = 297.8501921 + 445267.1114034 * T, m = 134.9633964 + 477198.8675055 * T, F = 93.272095 + 483202.0175233 * T;
+    const somme = (f, t) => t.reduce((a, [k, x]) => a + k * f(x), 0);
+    const lm = mod(218.3164477 + 481267.88123421 * T + somme(sin, [[6.288774, m], [1.274027, 2*D-m], [.658314, 2*D], [.213618, 2*m],
+      [-.185116, M], [-.114332, 2*F], [.058793, 2*D-2*m], [.057066, 2*D-M-m], [.053322, 2*D+m], [.045758, 2*D-M], [-.040923, M-m],
+      [-.03472, D], [-.030383, M+m]]));
+    const bm = somme(sin, [[5.128122, F], [.280602, m+F], [.277693, m-F], [.173237, 2*D-F], [.055413, 2*D-m+F], [.046271, 2*D-m-F], [.032573, 2*D+F]]);
+    const km = 385000.56 + somme(cos, [[-20905.355, m], [-3699.111, 2*D-m], [-2955.968, 2*D], [-569.925, 2*m], [48.888, M],
+      [246.158, 2*D-2*m], [-152.138, 2*D-M-m], [-170.733, 2*D+m], [-204.586, 2*D-M], [-129.62, M-m], [108.743, D]]);
+    // Point de la Terre situé juste sous l'astre (latitude, longitude).
+    const eps = 23.439291 - .0130042 * T, tsid = 280.46061837 + 360.98564736629 * (jd - 2451545);
+    const sol = (l, b) => ({
+      lat: Math.asin(sin(b) * cos(eps) + cos(b) * sin(eps) * sin(l)) / RAD,
+      lon: mod(Math.atan2(sin(l) * cos(eps) - Math.tan(b * RAD) * sin(eps), cos(l)) / RAD - tsid + 180) - 180});
+    return {ls, ua, nu, e, lm, bm, km, soleil: sol(ls, 0), lune: sol(lm, bm),
+      eclairee: (1 - cos(bm) * cos(lm - ls)) / 2, croissante: sin(lm - ls) > 0};
+  }
+  const nuit = document.createElement("canvas"), nx = nuit.getContext("2d"); nuit.width = nuit.height = 160;
+  const pixels = nx.createImageData(160, 160), nombre = (n, d = 0) => n.toLocaleString(document.documentElement.lang || "fr", {maximumFractionDigits: d});
+
   function image(ms) {
     requestAnimationFrame(image);
     const v = G.vue.lire(), visible = v.z < G.seuil && G.canvas.clientWidth > 0;
@@ -36,8 +65,23 @@
     if (c.width !== Math.round(L * r) || c.height !== Math.round(H * r)) { c.width = Math.round(L * r); c.height = Math.round(H * r); }
     x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, L, H);
     const R = 256 * 2 ** v.z / (2 * Math.PI), cx = L / 2, cy = H / 2, loin = borne((G.seuil - v.z) / .6);
-    const sx = L - 37, sy = 41;
-    soleil.style.opacity = Math.hypot(sx - cx, sy - cy) > R + 20 ? loin : 0;
+    const maintenant = Date.now(), a = ephemerides(maintenant);
+    // Direction vraie d'un astre dans le repère de la vue : X à droite, Y en haut, Z vers l'observateur.
+    const vers = p => { const dl = (p.lon - v.lon) * RAD;
+      return [cos(p.lat) * Math.sin(dl), cos(v.lat) * sin(p.lat) - sin(v.lat) * cos(p.lat) * Math.cos(dl),
+              sin(v.lat) * sin(p.lat) + cos(v.lat) * cos(p.lat) * Math.cos(dl)]; };
+    const S = vers(a.soleil), bord = Math.max(40, Math.min(L, H) / 2 - 30);
+    const sx = cx + bord * S[0], sy = cy - bord * S[1];
+    soleil.style.left = sx - 23 + "px"; soleil.style.top = sy - 23 + "px"; soleil.style.right = "auto";
+    // Caché derrière la Terre ; atténué quand il est derrière l'observateur.
+    soleil.style.opacity = S[2] < 0 ? (Math.hypot(sx - cx, sy - cy) > R ? loin : 0) : loin * .45;
+
+    // Jour et nuit : la limite réelle à cet instant.
+    for (let j = 0, k = 3; j < 160; j++) for (let i = 0; i < 160; i++, k += 4) {
+      const X = (i + .5) / 80 - 1, Y = 1 - (j + .5) / 80, q = 1 - X * X - Y * Y;
+      pixels.data[k] = q < 0 ? 0 : 150 * borne(.5 - 5 * (X * S[0] + Y * S[1] + Math.sqrt(q) * S[2]));
+    }
+    nx.putImageData(pixels, 0, 0); x.drawImage(nuit, cx - R, cy - R, 2 * R, 2 * R);
     const derriereTerre = f => { x.save(); x.beginPath(); x.rect(0, 0, L, H); x.arc(cx, cy, R, 0, 7); x.clip("evenodd"); f(); x.restore(); };
 
     // Vent solaire : des traînées parties du Soleil, déviées par le champ magnétique.
@@ -69,8 +113,9 @@
     });
     x.globalAlpha = 1;
 
-    // Lune : elle tourne seule, et suit aussi la rotation de la Terre au doigt.
-    const a = t * .12 + v.lon * RAD + 2.4, mx = cx + Math.min(1.7 * R, L / 2 - 20) * Math.cos(a), my = cy + 1.3 * R * Math.sin(a);
+    // Lune : direction vraie ; seule la distance (environ 60 rayons terrestres) est resserrée pour rester à l'écran.
+    const P = vers(a.lune), dm = Math.min(1.7 * R, bord) * a.km / 385000;
+    const mx = cx + dm * P[0], my = cy - dm * P[1];
     const lune = () => {
       const m = Math.max(7, R * .09), g = x.createRadialGradient(mx + m * .45, my - m * .45, 1, mx, my, m);
       g.addColorStop(0, "#f4f4ee"); g.addColorStop(1, "#5d6068");
@@ -80,7 +125,30 @@
       [[-.3, .1, .22], [.2, .35, .15], [.05, -.4, .13]].forEach(([i, j, k]) => { x.beginPath(); x.arc(mx + i * m, my + j * m, k * m, 0, 7); x.fill(); });
       x.globalAlpha = 1;
     };
-    if (Math.sin(a) < 0) derriereTerre(lune); else lune();
+    if (P[2] < 0) derriereTerre(lune); else lune();
+    systeme(a, maintenant, H);
+  }
+
+  // Vue du dessus de l'écliptique : angles et forme de l'orbite terrestre exacts, tailles non à l'échelle.
+  let trace = [], traceA = 0;
+  function systeme(a, maintenant, H) {
+    const l = Math.min(190, c.clientWidth * .46), ox = 8 + l / 2, oy = H - l / 2 - 34, ro = l * .36, rl = l * .11;
+    const pos = (long, r, X, Y) => [X + r * cos(long), Y - r * sin(long)];
+    const rond = (p, r, couleur) => { x.fillStyle = couleur; x.beginPath(); x.arc(p[0], p[1], r, 0, 7); x.fill(); };
+    x.fillStyle = "#07101fd9"; x.fillRect(8, oy - l / 2, l, l + 28);
+    const lt = a.ls + 180, peri = lt - a.nu;
+    x.strokeStyle = "#7fa8d8"; x.lineWidth = 1; x.beginPath();
+    for (let n = 0; n <= 360; n += 4) x.lineTo(...pos(peri + n, ro * (1 - a.e * a.e) / (1 + a.e * cos(n)), ox, oy));
+    x.stroke();
+    const terre = pos(lt, ro * a.ua, ox, oy);
+    // Trajet de la Lune autour de la Terre sur un mois sidéral, recalculé toutes les heures.
+    if (maintenant - traceA > 36e5) { traceA = maintenant;
+      trace = Array.from({length: 56}, (_, n) => { const f = ephemerides(maintenant + (n - 27.5) * 27.32 / 55 * 864e5); return [f.lm, f.km]; }); }
+    x.strokeStyle = "#ffffff55"; x.beginPath(); trace.forEach(([g, d]) => x.lineTo(...pos(g, rl * d / 385000, ...terre))); x.stroke();
+    rond([ox, oy], 7, "#ffcf4d"); rond(terre, 4.5, "#4aa8ff"); rond(pos(a.lm, rl * a.km / 385000, ...terre), 2.5, "#eee");
+    x.fillStyle = "#e8eefc"; x.font = "11px system-ui, sans-serif"; x.textAlign = "left";
+    x.fillText("☉ " + nombre(a.ua * 149.597871, 2) + " M km", 14, oy + l / 2 + 8);
+    x.fillText("☾ " + nombre(a.km) + " km, " + nombre(a.eclairee * 100) + " % " + (a.croissante ? "↑" : "↓"), 14, oy + l / 2 + 22);
   }
   requestAnimationFrame(image);
 })();
