@@ -3,16 +3,9 @@
   const G = window.GLOBE;
   if (!G) return;
   const RAD = Math.PI / 180, borne = v => Math.max(0, Math.min(1, v));
-  const style = document.createElement("style");
-  style.textContent = `.gl-soleil{position:absolute;top:18px;right:14px;width:46px;height:46px;border-radius:50%;pointer-events:none;
-    background:radial-gradient(circle,#fff 0 30%,#ffe27a 55%,#ff9d1e 72%,transparent 74%);box-shadow:0 0 30px 12px #ffb52e99,0 0 90px 40px #ff8a0044;animation:gl-pouls 4s ease-in-out infinite}
-  @keyframes gl-pouls{50%{box-shadow:0 0 42px 18px #ffc24ecc,0 0 130px 60px #ff8a0055}}
-  @media (prefers-reduced-motion:reduce){.gl-soleil{animation:none}}`;
-  document.head.append(style);
-  const c = document.createElement("canvas"), x = c.getContext("2d"), soleil = document.createElement("div");
+  const c = document.createElement("canvas"), x = c.getContext("2d");
   c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
-  soleil.className = "gl-soleil";
-  G.canvas.after(c, soleil);
+  G.canvas.after(c);
 
   // Densité inspirée du ciel actuel : une foule en orbite basse, peu en orbite moyenne, un anneau géostationnaire (altitudes resserrées).
   const hasard = (a, b) => a + Math.random() * (b - a);
@@ -57,19 +50,15 @@
   const nuit = document.createElement("canvas"), nx = nuit.getContext("2d"); nuit.width = nuit.height = 160;
   const pixels = nx.createImageData(160, 160), nombre = (n, d = 0) => n.toLocaleString(document.documentElement.lang || "fr", {maximumFractionDigits: d});
 
-  const VITESSES = [[3600, "1 h/s"], [86400, "1 j/s"], [1, "×1"]];
-  let choix = 0, simule = Date.now(), avant = 0, rotation = 0;
-  const bouton = document.createElement("button");
-  bouton.type = "button"; bouton.textContent = VITESSES[0][1];
-  bouton.style.cssText = "position:absolute;top:10px;right:10px;z-index:4;padding:6px 12px;border-radius:6px;border:1px solid #ffffff55;background:#07101f;color:#fff;cursor:pointer";
-  bouton.onclick = () => { choix = (choix + 1) % VITESSES.length; bouton.textContent = VITESSES[choix][1]; if (VITESSES[choix][0] === 1) simule = Date.now(); };
-  soleil.after(bouton);
+  let simule = Date.now(), avant = 0, rotation = 0;
+  G.vitesse = 3600;   // secondes simulées par seconde, réglée dans le panneau
+  G.instant = t => (t === undefined ? simule : (simule = t));
 
   function image(ms) {
     requestAnimationFrame(image);
     const v = G.vue.lire(), visible = v.z < G.seuil && G.canvas.clientWidth > 0;
-    c.style.display = bouton.style.display = visible ? "block" : "none";
-    const ecoule = Math.min(.1, (ms - avant) / 1000) * VITESSES[choix][0]; avant = ms;
+    c.style.display = visible ? "block" : "none";
+    const ecoule = Math.min(.1, (ms - avant) / 1000) * Math.min(G.vitesse, 86400); avant = ms;
     if (!visible) return;
     simule += ecoule * 1000;
     // La Terre tourne sur elle-même vers l'est : un tour par jour sidéral (23 h 56 min).
@@ -85,13 +74,12 @@
       return [cos(p.lat) * Math.sin(dl), cos(v.lat) * sin(p.lat) - sin(v.lat) * cos(p.lat) * Math.cos(dl),
               sin(v.lat) * sin(p.lat) + cos(v.lat) * cos(p.lat) * Math.cos(dl)]; };
     const S = vers(a.soleil), bord = Math.max(40, Math.min(L, H) / 2 - 30);
-    const loinS = Math.min((L / 2 - 14) / (Math.abs(S[0]) || 1e-6), (H / 2 - 14) / (Math.abs(S[1]) || 1e-6));
-    const sx = cx + loinS * S[0], sy = cy - loinS * S[1];
-    if (S[2] > 0 || Math.hypot(S[0], S[1]) > .15) {
-      const g = x.createRadialGradient(sx, sy, 0, sx, sy, 60);
-      g.addColorStop(0, "#fff"); g.addColorStop(.1, "#ffe27a"); g.addColorStop(.17, "#ff9d1e"); g.addColorStop(.35, "#ff8a0055"); g.addColorStop(1, "#ff8a0000");
-      x.globalAlpha = loin; x.fillStyle = g; x.beginPath(); x.arc(sx, sy, 60, 0, 7); x.fill(); x.globalAlpha = 1;
-    }
+    const sx = cx + (L / 2 - 20) * S[0], sy = cy - (H / 2 - 20) * S[1];
+    const disque = () => { const m = Math.max(7, R * .09), g = x.createRadialGradient(sx, sy, 0, sx, sy, m * 4);
+      g.addColorStop(0, "#fff"); g.addColorStop(.25, "#ffe27a"); g.addColorStop(.35, "#ff9d1e66"); g.addColorStop(1, "#ff8a0000");
+      x.globalAlpha = loin; x.fillStyle = g; x.beginPath(); x.arc(sx, sy, m * 4, 0, 7); x.fill(); x.globalAlpha = 1; };
+    // Le Soleil ne passe jamais sur la Terre : derrière elle, ou derrière l'observateur, le disque terrestre le masque.
+    x.save(); x.beginPath(); x.rect(0, 0, L, H); x.arc(cx, cy, R, 0, 7); x.clip("evenodd"); disque(); x.restore();
 
     // Jour et nuit : la limite réelle à cet instant.
     for (let j = 0, k = 3; j < 160; j++) for (let i = 0; i < 160; i++, k += 4) {
@@ -143,7 +131,7 @@
       x.globalAlpha = 1;
     };
     if (P[2] < 0) derriereTerre(lune); else lune();
-    systeme(a, maintenant);
+    if (G.carteOrbite) systeme(a, maintenant);
   }
 
   // Vue du dessus de l'écliptique : angles et forme de l'orbite terrestre exacts, tailles non à l'échelle.
@@ -177,6 +165,22 @@
     };
     courbe(trace.map(p => p[2]), 5.3, oy + l / 2 + 66, "#eeeeee", a.bm, "☾");
     courbe(annee, 23.5, oy + l / 2 + 96, "#ffcf4d", a.soleil.lat, "☉");
+  }
+  // Carte orbitale : repliée par défaut, affichée ou masquée depuis la sidebar.
+  const barre = document.getElementById("sidebar"), marque = document.getElementById("marque");
+  if (barre && marque) {
+    const bloc = document.createElement("div"), b = document.createElement("button");
+    bloc.className = "geo-bloc"; b.type = "button"; b.className = "geo-btn"; b.textContent = "Carte orbitale"; b.setAttribute("aria-pressed", "false");
+    b.onclick = () => {
+      G.carteOrbite = !G.carteOrbite; b.setAttribute("aria-pressed", String(G.carteOrbite));
+      b.textContent = G.carteOrbite ? "Masquer la carte orbitale" : "Carte orbitale";
+      if (!G.carteOrbite) return;
+      // La carte se lit sur le globe : on y revient, et on referme le tiroir sur téléphone.
+      if (G.quitterAstres) G.quitterAstres();
+      const v = G.vue.lire(); if (v.z >= G.seuil) G.vue.poser(v.lat, v.lon, 2);
+      barre.classList.remove("ouvert"); const voile = document.getElementById("sidebar-overlay"); if (voile) voile.classList.remove("ouvert");
+    };
+    bloc.append(b); marque.after(bloc);
   }
   requestAnimationFrame(image);
 })();

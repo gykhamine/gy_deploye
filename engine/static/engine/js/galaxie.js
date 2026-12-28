@@ -59,3 +59,16 @@
     x.fillStyle = "#e8eefc"; x.fillText("Largeur de la vue : " + (large < 10 ? large.toPrecision(2) : Math.round(large).toLocaleString("fr")) + " al", 12, 58);
   };
 })();
+// Fond de ciel : étoiles et galaxies lointaines (simulées), à l'infini, qui tournent avec le regard.
+(() => {
+  let g = 23; const alea = () => (g = g * 16807 % 2147483647) / 2147483647;
+  const points = n => Array.from({length: n}, () => { const z = 2 * alea() - 1, a = 2 * Math.PI * alea(), q = Math.sqrt(1 - z * z); return [q * Math.cos(a), q * Math.sin(a), z, alea()]; });
+  const etoiles = points(1400), galaxies = points(36);
+  window.CIEL = (x, L, H, base) => {
+    const R = Math.hypot(L, H) / 2, ecran = p => [0, 1].map(i => (p[0] * base[i][0] + p[1] * base[i][1] + p[2] * base[i][2]) * R * (i ? -1 : 1) + (i ? H : L) / 2);
+    etoiles.forEach(p => { const [u, v] = ecran(p), t = .5 + p[3]; x.fillStyle = p[3] > .7 ? "#dfe8ffcc" : "#aebbd877"; x.fillRect(u, v, t, t); });
+    galaxies.forEach((p, n) => { const [u, v] = ecran(p), r = 2 + 5 * p[3];
+      x.fillStyle = n % 2 ? "#ffd9b033" : "#bcd0ff33"; x.beginPath(); x.ellipse(u, v, r, r * .4, n, 0, 7); x.fill();
+      x.fillStyle = "#fff8"; x.fillRect(u - .7, v - .7, 1.4, 1.4); });
+  };
+})();

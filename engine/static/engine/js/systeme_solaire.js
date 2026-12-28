@@ -43,25 +43,34 @@
   const BOUTON = "position:absolute;padding:6px 12px;border-radius:6px;border:1px solid #ffffff55;background:#07101f;color:#fff;cursor:pointer";
   const vue = creer("div", "", "position:absolute;inset:0;z-index:6;display:none;background:#02040a;overflow:hidden");
   const c = creer("canvas", "", "width:100%;height:100%;display:block;touch-action:none"), x = c.getContext("2d");
-  const fermer = creer("button", "✕", BOUTON + ";top:10px;right:10px"), temps = creer("button", "10 j/s", BOUTON + ";top:10px;left:10px");
-  const liste = creer("div", "", "position:absolute;left:0;right:0;bottom:8px;display:flex;gap:6px;overflow-x:auto;padding:0 8px");
-  const ouvrir = creer("button", "☉ Système solaire", BOUTON + ";bottom:70px;right:10px;z-index:5");
-  const VIT = [[10, "10 j/s"], [100, "100 j/s"], [1 / 24, "1 h/s"], [0, "⏸"], [1, "1 j/s"]];
-  let iv = 0, simule = Date.now(), avant = 0, echelle = 0, cible = -1, tour = 0, pente = 55 * RAD;
-  temps.onclick = () => { iv = (iv + 1) % VIT.length; temps.textContent = VIT[iv][1]; };
+  const ouvrir = creer("button", "Astres", ""); ouvrir.type = "button"; ouvrir.className = "geo-btn";
+  const panneau = creer("div", "", "display:none;flex-direction:column;gap:6px;max-height:45vh;overflow-y:auto");
+  const temps = creer("select", "", BOUTON.replace("absolute", "static"));
+  [[3600, "1 h/s"], [86400, "1 j/s"], [864000, "10 j/s"], [8640000, "100 j/s"], [1, "Temps réel"], [0, "Pause"]].forEach(([v, n]) => { const o = creer("option", n, ""); o.value = v; temps.append(o); });
+  const basculer = oui => { panneau.style.display = oui ? "flex" : "none"; ouvrir.setAttribute("aria-expanded", oui); };
+  ouvrir.onclick = () => basculer(panneau.style.display === "none");
+  basculer(false);
+  const R1 = 256 * 2 / (2 * Math.PI);   // rayon du globe (px) au zoom 1
+  let simule = Date.now(), avant = 0, echelle = 0, cible = -1, tour = 0, pente = 55 * RAD;
+  temps.onchange = () => { G.vitesse = +temps.value; if (G.vitesse === 1) { simule = Date.now(); G.instant(simule); } };
   // cible : -1 vue d'ensemble, 0-7 planètes, 8 Soleil, 9 Lune, 10+ comètes.
   const cadrer = k => { cible = k; if (k === 14) { cible = -1; echelle = zone.clientWidth / (125000 * 63241.1); return; } const L = zone.clientWidth, km = k < 8 ? (P[k] || [])[4] : k === 8 ? 695700 : 1737.4;
-    echelle = k < 0 ? L / 64 : k >= 10 ? L / 6 : L * .32 / (km / UA);
-    if (k >= 0 && k < 10) { iv = 2; temps.textContent = VIT[2][1]; } };
-  ["☉ Tout", ...P.map(p => p[0]), "Soleil", "Lune", ...C.map(k => "☄ " + k[0]), "🌌 Galaxie"].forEach((nom, k) => { const b = creer("button", nom, BOUTON.replace("absolute", "static") + ";flex:none"); b.onclick = () => cadrer(k - 1); liste.append(b); });
-  vue.append(c, temps, fermer, liste); zone.style.position = zone.style.position || "relative"; zone.append(vue, ouvrir);
-  const montrer = oui => { vue.style.display = oui ? "block" : "none"; if (oui) { simule = Date.now(); cadrer(-1); } };
-  ouvrir.onclick = () => montrer(true); fermer.onclick = () => montrer(false);
-  G.canvas.addEventListener("wheel", e => { if (e.deltaY > 0 && G.vue.lire().z <= 1.01) montrer(true); });
+    echelle = k < 0 ? L / 64 : k >= 10 ? L / 6 : L * .32 / (km / UA); };
+  ["Vue d'ensemble", ...P.map(p => p[0]), "Soleil", "Lune", ...C.map(k => "Comète " + k[0]), "Galaxie"].forEach((nom, k) => { const b = creer("button", nom, "flex:none"); b.type = "button"; b.className = "geo-btn"; b.onclick = () => { if (vue.style.display === "none") montrer(true); cadrer(k - 1); ["sidebar", "sidebar-overlay"].forEach(id => document.getElementById(id)?.classList.remove("ouvert")); }; panneau.append(b); });
+  panneau.prepend(temps); vue.append(c); zone.style.position = zone.style.position || "relative"; zone.append(vue);
+  const bloc = creer("div", "", ""); bloc.className = "geo-bloc"; bloc.append(ouvrir, panneau);
+  document.getElementById("marque").after(bloc);
+  const rayonTerre = () => echelle * 6371 / UA;
+  const montrer = oui => {
+    if (oui) { vue.style.display = "block"; simule = G.instant(); cible = -1; echelle = R1 * UA / 6371; doigts.clear(); }
+    else { vue.style.display = "none"; G.instant(simule); const v = G.vue.lire(); G.vue.poser(v.lat, v.lon, Math.max(1, Math.min(2.9, Math.log2(rayonTerre() * 2 * Math.PI / 256)))); }
+  };
+  G.quitterAstres = () => { if (vue.style.display !== "none") montrer(false); };
+  G.dezoom = dz => { if (vue.style.display === "none") montrer(true); zoomer(2 ** dz); };
   const zoomer = f => { const L = zone.clientWidth, km = cible < 0 ? 6371 : cible === 8 ? 695700 : cible === 9 ? 1737.4 : cible >= 0 && cible < 8 ? P[cible][4] : 0;
     if (echelle < L / 90) f = f * f;   // au-delà des planètes, le zoom va deux fois plus vite
     echelle = Math.max(L / (1e11 * 63241.1), Math.min(km ? L * 8 / (km / UA) : 3e9, echelle * f));
-    if ((cible === 2 || cible < 0) && echelle * km / UA > L * .7) { montrer(false); const v = G.vue.lire(); G.vue.poser(v.lat, v.lon, 1.6); } };
+    if (f > 1 && (cible === 2 || cible < 0) && rayonTerre() >= R1) montrer(false); };
   c.addEventListener("wheel", e => { e.preventDefault(); zoomer(Math.exp(-e.deltaY * .002)); }, {passive: false});
   const doigts = new Map();
   c.onpointerdown = e => { c.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.offsetX, e.offsetY]); };
@@ -75,15 +84,14 @@
   };
   function image(ms) {
     requestAnimationFrame(image);
-    ouvrir.style.display = G.vue.lire().z < G.seuil ? "block" : "none";
     const dt = Math.min(.1, (ms - avant) / 1000); avant = ms;
     if (vue.style.display === "none") return;
-    simule += dt * VIT[iv][0] * 864e5;
+    simule += dt * G.vitesse * 1000;
     const L = c.clientWidth, H = c.clientHeight, r = Math.min(2, devicePixelRatio || 1), T = siecles(simule);
     c.width = L * r; c.height = H * r; x.setTransform(r, 0, 0, r, 0, 0);
     if (echelle < L / 2000) {   // au-delà de 2000 UA de large : étoiles voisines puis galaxie
       const ct = Math.cos(tour), st = Math.sin(tour), cp = Math.cos(pente), sp = Math.sin(pente);
-      window.GALAXIE(x, echelle, L, H, [[ct, -st, 0], [st * cp, ct * cp, sp]], ms); return;
+      window.CIEL(x, L, H, [[ct, -st, 0], [st * cp, ct * cp, sp]]); window.GALAXIE(x, echelle, L, H, [[ct, -st, 0], [st * cp, ct * cp, sp]], ms); return;
     }
     const els = P.map(p => elements(p, T)), pos = els.map(position), t = pos[2], f = G.eph(simule), cb = Math.cos(f.bm * RAD);
     const lune = [t[0] + f.km / UA * cb * Math.cos(f.lm * RAD), t[1] + f.km / UA * cb * Math.sin(f.lm * RAD), t[2] + f.km / UA * Math.sin(f.bm * RAD)];
@@ -92,6 +100,7 @@
     const centre = cible < 0 ? t.map(w => w * vers) : cible === 8 ? [0, 0, 0] : cible < 8 ? pos[cible] : cible === 9 ? lune : queues[cible - 10];
     const ct = Math.cos(tour), st = Math.sin(tour), cp = Math.cos(pente), sp = Math.sin(pente);
     const base = [[ct, -st, 0], [st * cp, ct * cp, sp], [-st * sp, -ct * sp, cp]];
+    window.CIEL(x, L, H, base);
     const astre = (nom, q, km, couleur, axe, heures) => {
       const [u, v] = ecran(q), R = Math.max(2, echelle * km / UA), d = Math.hypot(...q);
       if (u < -3 * R || u > L + 3 * R || v < -3 * R || v > H + 3 * R) return [u, v, R];
