@@ -31,7 +31,7 @@
   async function envoyer(url, corps) {
     const jeton = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1];
     const rep = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json", "X-CSRFToken": jeton}, body: JSON.stringify(corps)});
-    const d = await rep.json();
+    const d = await rep.json().catch(() => ({erreur: "le serveur a répondu " + rep.status}));
     if (!rep.ok) throw new Error(d.erreur);
     return d;
   }
@@ -40,7 +40,7 @@
     liste.textContent = "Recherche…";
     try {
       const rep = await fetch(racine.dataset.url.replace("meteo/analyse/", "geolocalisation/adresse/") + "?q=" + encodeURIComponent(champ("m-lieu").value));
-      const d = await rep.json();
+      const d = await rep.json().catch(() => ({erreur: "le serveur a répondu " + rep.status}));
       if (!rep.ok) throw new Error(d.erreur);
       liste.textContent = d.resultats.length ? "" : "Aucun lieu trouvé.";
       d.resultats.slice(0, 5).forEach(l => {
@@ -66,7 +66,7 @@
     try {
       const jeton = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1];
       const rep = await fetch(racine.dataset.url, {method: "POST", headers: {"Content-Type": "application/json", "X-CSRFToken": jeton}, body: JSON.stringify({date: document.getElementById("m-date").value, colonnes})});
-      const d = await rep.json();
+      const d = await rep.json().catch(() => ({erreur: "le serveur a répondu " + rep.status}));
       if (!rep.ok) throw new Error(d.erreur);
       afficher(d.mesures);
     } catch (e) { zone.textContent = "Analyse impossible : " + e.message; }

@@ -1,39 +1,82 @@
-{% load static %}<!DOCTYPE html>
+{% load static i18n_extras %}<!DOCTYPE html>
 <html lang="{{ langue_html|default:'fr' }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Météo, {{ table.nom }}</title>
 <link rel="stylesheet" href="{% static 'engine/css/app.css' %}"><link rel="stylesheet" href="{% url 'engine:marque_css' %}">
 <style>
-.meteo{display:flex;flex-wrap:wrap;gap:16px;padding:16px;height:100vh;overflow:auto;box-sizing:border-box;align-content:flex-start}
-.meteo aside{flex:1 1 220px;max-width:300px}.meteo main{flex:999 1 300px;min-width:0}
-.meteo label{display:block;margin:8px 0}.meteo select{width:100%}
-.meteo section{border-top:1px solid var(--border,#8886);padding:12px 0}
-.meteo svg{width:100%;height:150px;display:block}
+#m-resultats section{border-top:1px solid var(--border);padding:8px 0}#m-resultats svg{width:100%;height:90px;display:block}
+#m-zoom{position:absolute;left:50%;bottom:12px;display:flex;gap:4px}#m-zoom button{width:36px;height:36px}
+#m-credit{position:absolute;right:6px;bottom:2px;font-size:10px;color:var(--muted)}
 </style>
 </head>
-<body class="page-meteo">
-<div class="meteo" data-url="/api/tables/{{ table.id }}/meteo/analyse/">
-<aside>
-  <p><a href="{% url 'engine:vue_geolocalisation' table.id %}">Retour à la géolocalisation</a></p>
-  <h1>Météo, {{ table.nom }}</h1>
-  <h2>Prévisions en ligne</h2>
-  <label>Lieu <input id="m-lieu" placeholder="Ville, quartier"></label>
+<body class="page-meteo page-geolocalisation page-dashboard_bi">
+<div id="sidebar-overlay"></div>
+<div id="app" class="meteo" data-url="/api/tables/{{ table.id }}/meteo/analyse/">
+<div id="sidebar">
+<div id="marque"><img class="logo-gy" src="{% static 'engine/img/logo_agent_gy.png' %}" alt="Agent GY"> Météo</div>
+<div class="geo-bloc"><a class="geo-btn" href="{% url 'engine:vue_geolocalisation' table.id %}">Géolocalisation</a></div>
+<div class="geo-section">Panneaux</div>
+<div class="geo-bloc">
+<button type="button" class="geo-btn geo-menu-btn" data-ouvrir="lieu" aria-pressed="false">Lieu et prévisions</button>
+<button type="button" class="geo-btn geo-menu-btn" data-ouvrir="positions" aria-pressed="false">Positions de la table</button>
+<button type="button" class="geo-btn geo-menu-btn" data-ouvrir="releves" aria-pressed="false">Relevés de la table</button>
+<button type="button" class="geo-btn geo-menu-btn" data-ouvrir="meteo" aria-pressed="false">Météo</button>
+</div>
+<div class="geo-bloc"><a class="retour" href="/tables/{{ table.slug }}/?retour=1">Retour à {{ table.nom }}</a></div>
+</div>
+<div id="principal">
+<div id="entete"><div class="entete-rangee-titre"><div class="entete-gauche"><button id="btn-toggle-sidebar" aria-label="Menu">☰</button></div></div></div>
+<div id="zone-carte">
+<canvas id="carte" aria-label="Carte météo"></canvas>
+<div id="geo-flot-g" class="geo-flot geo-flot-g">
+<section class="geo-carte" id="gc-lieu" data-carte="lieu" data-defaut="ouverte" hidden>
+<header class="geo-carte-tete"><span class="geo-carte-titre">Lieu et prévisions</span>
+<button type="button" class="gc-btn" data-gc="replier" aria-label="Replier">–</button><button type="button" class="gc-btn" data-gc="fermer" aria-label="Masquer">✕</button></header>
+<div class="geo-carte-corps"><div class="geo-bloc">
+  <label class="geo-champ">Lieu <input id="m-lieu" placeholder="Ville, quartier"></label>
   <button class="geo-btn" id="m-chercher">Chercher le lieu</button>
   <div id="m-lieux"></div>
-  <label>Latitude <input id="m-lat" inputmode="decimal"></label>
-  <label>Longitude <input id="m-lon" inputmode="decimal"></label>
+  <label class="geo-champ">Latitude <input id="m-lat" inputmode="decimal"></label>
+  <label class="geo-champ">Longitude <input id="m-lon" inputmode="decimal"></label>
   <button class="geo-btn principal" id="m-prevoir">Voir les prévisions</button>
   <p>Météo : <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0). Lieux : © contributeurs OpenStreetMap.</p>
-  <h2>Relevés de la table</h2>
-  <label>Date <select id="m-date">{% for c in dates %}<option value="{{ c.slug }}">{{ c.nom }}</option>{% endfor %}</select></label>
+</div></div></section>
+<section class="geo-carte" id="gc-positions" data-carte="positions" data-defaut="ouverte" hidden>
+<header class="geo-carte-tete"><span class="geo-carte-titre">Positions de la table</span>
+<button type="button" class="gc-btn" data-gc="replier" aria-label="Replier">–</button><button type="button" class="gc-btn" data-gc="fermer" aria-label="Masquer">✕</button></header>
+<div class="geo-carte-corps"><div class="geo-bloc">
+<div id="m-positions" class="geo-note">Chargement…</div>
+</div></div></section>
+<section class="geo-carte" id="gc-releves" data-carte="releves" data-defaut="ouverte" hidden>
+<header class="geo-carte-tete"><span class="geo-carte-titre">Relevés de la table</span>
+<button type="button" class="gc-btn" data-gc="replier" aria-label="Replier">–</button><button type="button" class="gc-btn" data-gc="fermer" aria-label="Masquer">✕</button></header>
+<div class="geo-carte-corps"><div class="geo-bloc">
+  <label class="geo-champ">Date <select id="m-date">{% for c in dates %}<option value="{{ c.slug }}">{{ c.nom }}</option>{% endfor %}</select></label>
   {% for cle, nom, unite, propose in mesures %}
-  <label>{{ nom }} ({{ unite }})<select data-mesure="{{ cle }}"><option value="">Aucune colonne</option>{% for slug, libelle in colonnes %}<option value="{{ slug }}"{% if slug == propose %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
+  <label class="geo-champ">{{ nom }} ({{ unite }})<select data-mesure="{{ cle }}"><option value="">Aucune colonne</option>{% for slug, libelle in colonnes %}<option value="{{ slug }}"{% if slug == propose %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
   {% endfor %}
   <button class="geo-btn principal" id="m-analyser">Analyser</button>
-</aside>
-<main id="m-resultats" aria-live="polite">Vérifiez les colonnes, puis lancez l’analyse.</main>
+</div></div></section>
+<section class="geo-carte" id="gc-meteo" data-carte="meteo" data-defaut="ouverte" hidden>
+<header class="geo-carte-tete"><span class="geo-carte-titre">Météo</span>
+<button type="button" class="gc-btn" data-gc="replier" aria-label="Replier">–</button><button type="button" class="gc-btn" data-gc="fermer" aria-label="Masquer">✕</button></header>
+<div class="geo-carte-corps"><div class="geo-bloc">
+<div id="m-resultats" class="geo-note" aria-live="polite">Cliquez sur la carte ou sur une position pour voir les prévisions.</div>
+</div></div></section>
 </div>
+<div id="m-zoom"><button type="button" id="m-plus" aria-label="Zoomer">+</button><button type="button" id="m-moins" aria-label="Dézoomer">−</button></div>
+<div id="m-credit">© contributeurs OpenStreetMap</div>
+</div>
+</div>
+</div>
+{% i18n_js %}
+<script>window.GEO = {tableId: "meteo_{{ table.id }}"};</script>
 <script src="{% static 'engine/js/meteo.js' %}"></script>
+<script src="{% static 'engine/js/meteo_carte.js' %}"></script>
+<script src="{% static 'engine/js/globe.js' %}"></script>
+<script src="{% static 'engine/js/geo_cartes.js' %}"></script>
+<script src="{% static 'engine/js/sidebar_toggle.js' %}"></script>
+<script src="{% static 'engine/js/icones.js' %}"></script>
 </body>
 </html>
