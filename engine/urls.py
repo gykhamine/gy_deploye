@@ -8,7 +8,7 @@ from . import views_modules
 from . import views_blueprint
 from . import views_formulaire_tache
 from . import views_declencheurs_taches
-from . import competences, views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu, views_entites
+from . import competences, views_propriete_tables, views_erreur, views_marque, views_langue, views_couleur, views_geo, views_series, views_statistiques, views_analyses, views_syntheses, views_transformation, views_media, views_identification, views_messagerie, views_agenda, views_finances, views_fantome_ontologie, views_traces_ontologie, views_acces_client, views_analyse_media, views_saisons, views_ontologie_apercu, views_entites, views_meteo
 from .urls_paiement import urlpatterns as urlpatterns_paiement
 from .urls_wallet import urlpatterns as urlpatterns_wallet
 from . import views_wallet_especes
@@ -197,6 +197,9 @@ urlpatterns = [
     # ── Tableaux de bord BI (canevas graphique façon Power BI) ─────────────
     path("tables/<int:table_id>/dashboard-bi/", views.vue_dashboard_bi, name="vue_dashboard_bi"),
     path("tables/<int:table_id>/geolocalisation/", views_geo.vue_geolocalisation, name="vue_geolocalisation"),
+    path("tables/<int:table_id>/meteo/", views_meteo.vue_meteo, name="vue_meteo"),
+    path("api/tables/<int:table_id>/meteo/analyse/", views_meteo.api_meteo_analyse, name="api_meteo_analyse"),
+    path("api/tables/<int:table_id>/meteo/prevision/", views_meteo.api_meteo_prevision, name="api_meteo_prevision"),
     path("api/geolocalisation/tuiles/<int:z>/<int:x>/<int:y>.png", views_geo.api_geo_tuile, name="api_geo_tuile"),
     path("api/geolocalisation/tuiles/etat/", views_geo.api_geo_tuiles_etat, name="api_geo_tuiles_etat"),
     path("api/geolocalisation/tuiles/zip/", views_geo.api_geo_tuiles_zip, name="api_geo_tuiles_zip"),

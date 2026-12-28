@@ -38,6 +38,7 @@ GROUPES = [
         ("series_temporelles", "mod-series_temporelles", "series_temporelles", "/tables/{id}/series-temporelles/"),
         ("analyse_media", "mod-analyse_media", "analyse_media", "/tables/{id}/analyse-media/"),
         ("geolocalisation", "mod-geolocalisation", "geolocalisation", "/tables/{id}/geolocalisation/"),
+        ("meteo", "mod-meteo", "geolocalisation", "/tables/{id}/meteo/"),
     ]),
     ("confiance", [
         ("ontologie", "mod-ontologie", "ontologie", "/ontologie/"),

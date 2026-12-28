@@ -47,13 +47,14 @@ for f in E.rglob("*.py"):
     texte = f.read_text(encoding="utf-8")
     for m in re.finditer(r'alertes_actions\.declencher\([^"]*?"(\w+)", ([^,]+),', texte):
         appels.setdefault(m.group(1), []).append((f.name, m.group(2).strip()))
-# messagerie et finances émettent par engine/signaux_taches.py (signaler), pas par alertes_actions.declencher : voir tests_messagerie_signaux.py
-verifier(set(appels) | {"geo", "messagerie", "finances"} == set(CAT), f"chaque source du catalogue est émise quelque part : {sorted(appels)}")
+# messagerie, finances et recherche QR émettent par engine/signaux_taches.py (signaler), pas par alertes_actions.declencher : voir tests_messagerie_signaux.py
+verifier(set(appels) | {"geo", "messagerie", "finances", "qrcode"} == set(CAT), f"chaque source du catalogue est émise quelque part : {sorted(appels)}")
 verifier("alertes_actions.declencher(table.entreprise_id, \"geo\"" in (E / "geo_surveillance.py").read_text(encoding="utf-8"), "géo : lancement par type d'alerte")
 
+verifier('signaler(entreprise.id, "qrcode", "correspondance"' in (E / "views" / "_part_002.py").read_text(encoding="utf-8"), "recherche QR : lance la tâche à la correspondance")
 # 4. API et pages
 verifier("api/alertes/actions/" in (E / "urls.py").read_text(encoding="utf-8"), "route api/alertes/actions/")
-pages = {"geolocalisation": "geo", "dashboard_bi": "tables", "paiement_config": "depots", "index": "vision,tables", "agenda": "agenda",
+pages = {"geolocalisation": "geo", "dashboard_bi": "tables", "paiement_config": "depots", "index": "vision,tables,qrcode", "agenda": "agenda",
          "finances": "finances", "recommandations": "recommandation", "messagerie": "messagerie"}
 for page, source in pages.items():
     t = (E / "templates" / "engine" / f"{page}.html").read_text(encoding="utf-8")

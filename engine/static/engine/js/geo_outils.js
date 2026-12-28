@@ -242,9 +242,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && T.
 async function majRoute(force) {
   const zone = $("ot-route");
   if (!zone) return;
-  majCourt(force);
-  if (!T.depart || !T.dest || !routeActive()) { T.route = null; zone.textContent = ""; ++T.nr; redessiner(); return; }
-  if (!force && routeTentee() && !(T.route.hors_ligne && Date.now() - (T.route.t || 0) > 20000)) return;   // tracé conservé : nouvel essai au plus toutes les 20 s
+  if (!T.depart || !T.dest || !routeActive()) { majCourt(force); T.route = null; zone.textContent = ""; ++T.nr; redessiner(); return; }
+  if (!force && routeTentee() && !(T.route.hors_ligne && Date.now() - (T.route.t || 0) > 20000)) return majCourt(force);   // tracé conservé : nouvel essai au plus toutes les 20 s
   const n = ++T.nr, mode = modeRoute(), depart = [T.depart.lat, T.depart.lon], dest = [T.dest.lat, T.dest.lon];
   const resumeAvant = zone.innerHTML;   // pour le remettre tel quel si la connexion manque
   zone.textContent = tj("engine/static/engine/js/geo_outils.js:234:23");
@@ -292,6 +291,7 @@ async function majRoute(force) {
     if (!memeCible(ancien) || ancien.ok) aviser("perdu", tj("engine/static/engine/js/geo_outils.js:264:59") + (e && (e.erreur || e.message) ? (e.erreur || e.message) : tj("engine/static/engine/js/geo_outils.js:lbl_service_indispo")) + tj("engine/static/engine/js/geo_outils.js:264:184"), tj("engine/static/engine/js/geo_outils.js:264:211"));
   }
   redessiner();
+  majCourt(force);   // le tracé « couloir » passe APRÈS le mode choisi : ils ne se disputent plus le service
 }
 
 // ── Position actuelle (polling ou manuelle) et destination : on compare simplement où l'on est à où l'on va ──

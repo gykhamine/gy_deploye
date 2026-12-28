@@ -143,6 +143,8 @@ def _simple(contexte) -> dict:
     for k, v in (contexte or {}).items():
         if isinstance(v, (str, int, float, bool)) or v is None:
             sortie[str(k)] = v if not isinstance(v, str) else v[:400]
+        elif isinstance(v, dict) and k == "correspondance":   # la ligne trouvée par QR code : un seul niveau, valeurs rendues simples
+            sortie[k] = {str(c): (x if isinstance(x, (bool, int, float)) or x is None else str(x)[:400]) for c, x in v.items()}
     return sortie
 
 
@@ -181,7 +183,7 @@ def _lancer_en_attente(tache_id) -> bool:
     return True
 
 
-def signaler(entreprise_id, source: str, type_alerte: str, contexte=None) -> bool:
+def signaler(entreprise_id, source: str, type_alerte: str, contexte=None, table_id=None) -> bool:
     """Signale à la tâche choisie pour (`source`, `type_alerte`) qu'un événement vient d'arriver. Renvoie True si une tâche est concernée
     (lancée maintenant, ou gardée pour partir dès la fin de son exécution en cours). Ne lève jamais."""
     try:
@@ -190,7 +192,7 @@ def signaler(entreprise_id, source: str, type_alerte: str, contexte=None) -> boo
         from . import alertes_actions
         if not alertes_actions.type_valide(source, type_alerte):
             return False
-        tache = alertes_actions.tache_pour(entreprise_id, source, type_alerte)
+        tache = alertes_actions.tache_pour(entreprise_id, source, type_alerte, table_id)
         if tache is None or not tache.actif or tache.entreprise_id != entreprise_id:
             return False
         evenement = _simple(contexte) | {"source": source, "type_alerte": type_alerte, "recu_a": round(time.time(), 3)}

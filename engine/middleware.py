@@ -384,7 +384,7 @@ class VuesAutoriseesMiddleware:
         (_re.compile(r"^/api/tables/\d+/(lignes/|fusions/)"), "donnees", frozenset({"POST", "PUT", "PATCH", "DELETE"})),
         # ── Toutes les autres fonctionnalités : l'administrateur peut aussi les accorder ou les retirer à un agent ──
         # (pages ET API). Toujours ouverts : profil, langue, notifications, déconnexion, espace client, santé.
-        (_re.compile(r"^/api/tables/\d+/(geolocalisation|config-carte|logistique)/|^/api/geolocalisation/|^/tables/\d+/geolocalisation/"), "geolocalisation", None),
+        (_re.compile(r"^/api/tables/\d+/(geolocalisation|config-carte|logistique|meteo)/|^/api/geolocalisation/|^/tables/\d+/(geolocalisation|meteo)/"), "geolocalisation", None),
         (_re.compile(r"^/api/tables/\d+/series-temporelles/|^/tables/\d+/series-temporelles/"), "series_temporelles", None),
         (_re.compile(r"^/api/tables/\d+/(statistiques|stats)/|^/tables/\d+/statistiques/"), "statistiques", None),
         (_re.compile(r"^/api/tables/\d+/analyse-media/|^/tables/\d+/analyse-media/"), "analyse_media", None),

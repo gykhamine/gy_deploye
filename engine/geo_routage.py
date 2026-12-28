@@ -22,6 +22,7 @@ from engine.i18n import t as _gt, tf as _gtf, tfr as _gtfr, tl as _gtl  # noqa: 
 from engine.i18n import t as _i18n_t
 from engine.i18n import t as _i18n_t, tf, tl
 
+import contextvars
 import json
 import logging
 import math
@@ -49,10 +50,61 @@ COULOIR = "couloir"         # mode strict : chemin le plus court qui reste à mo
 RACCOURCIS = "raccourcis"   # mode livreur : compare plusieurs routes et plusieurs réseaux (voiture + ruelles), garde la plus rapide
 VITESSE_RUELLES_MS = 6.9    # ~25 km/h : vitesse moyenne d'un livreur (moto) sur le réseau de ruelles, pour comparer au réseau voiture
 LIBELLES = {COULOIR: "couloir 80 m", "bateau": "bateau", "voiture": "voiture", "velo": _gtfr("engine/geo_routage.py:50:88"), "pied": tl("engine/geo_routage.py:g:40:104"), RACCOURCIS: "raccourcis", MOTO: "moto"}
-LIMITES = {"pas_fil_m": 100.0, "points_fil": 60, "ecart_repasse_m": 80.0, "delai_s": 12.0, "octets": 8_000_000, "cache": 300, "duree_cache_s": 3600, "points": 4000, "distance_max_m": 3_000_000, "accroche_alerte_m": 200.0, "couloir_m": 80.0, "pas_couloir_min_m": 40.0}
+LIMITES = {"pas_fil_m": 100.0, "points_fil": 60, "ecart_repasse_m": 80.0, "delai_s": 12.0, "budget_s": 8.0, "attente_s": 12.0, "octets": 8_000_000, "cache": 300, "duree_cache_s": 3600, "points": 4000, "distance_max_m": 3_000_000, "accroche_alerte_m": 200.0, "couloir_m": 80.0, "pas_couloir_min_m": 40.0}
 PENALITE_VIRAGE_M = 30.0                           # mode couloir : un virage « vaut » 30 m de détour (préfère le tracé simple à un chemin en zigzag)
 RESEAUX_COULOIR = ("voiture", "velo", "pied")   # réseaux comparés par le mode couloir
 _verrou, _cache = threading.Lock(), {}
+_file = threading.Lock()          # une seule requête à la fois vers le service ; le cache, lui, reste lisible pendant ce temps
+# TEMPS MAXIMAL d'un calcul : budget_s de travail, plus attente_s au plus à patienter dans la file (l'attente n'entame pas le budget).
+# {"fin": échéance, "attente": attente encore permise, "tronque": une requête a échoué ou un essai a été abandonné}.
+_budget = contextvars.ContextVar("geo_routage_budget", default=None)
+
+
+def _reste() -> float:
+    b = _budget.get()
+    return LIMITES["delai_s"] if b is None else b["fin"] - time.monotonic()
+
+
+def _incomplet():
+    """Signale que le calcul en cours est incomplet : il ne sera pas mis en cache et l'écran l'indiquera."""
+    if _budget.get() is not None:
+        _budget.get()["tronque"] = True
+
+
+def _appeler(url):
+    """Appel au service, à son tour, dans le temps qui reste au calcul."""
+    if _reste() < 0.5:
+        _incomplet()
+        raise ErreurRoute(_i18n_t("engine/geo_routage.py:g:93:27"))
+    b, debut = _budget.get(), time.monotonic()
+    if not _file.acquire(timeout=max(LIMITES["delai_s"] if b is None else b["attente"], 0.0)):
+        _incomplet()
+        raise ErreurRoute(_i18n_t("engine/geo_routage.py:occupe"))
+    try:
+        if b is not None:
+            attendu = time.monotonic() - debut
+            b["fin"] += attendu
+            b["attente"] -= attendu
+        return _interroger(url)
+    except ErreurRoute:
+        _incomplet()
+        raise
+    finally:
+        _file.release()
+
+
+def _stocker(cle, res):
+    with _verrou:
+        if len(_cache) >= LIMITES["cache"]:
+            _cache.pop(next(iter(_cache)))
+        _cache[cle] = (time.time(), res)
+
+
+def _garder(cle, res):
+    """Met en cache un résultat COMPLET seulement : un calcul incomplet sera repris la fois suivante (ses requêtes réussies sont déjà en cache)."""
+    b = _budget.get()
+    if not (b and b["tronque"]):
+        _stocker(cle, res)
 
 
 def _modele(profil: str) -> tuple:
@@ -133,7 +185,7 @@ def _interroger(url):
     """Appelle le service de routage ; renvoie le JSON, ou lève ErreurRoute (réseau absent, refus, réponse illisible)."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=LIMITES["delai_s"]) as r:
+        with urllib.request.urlopen(req, timeout=max(0.5, min(LIMITES["delai_s"], _reste()))) as r:
             brut = r.read(LIMITES["octets"] + 1)
     except urllib.error.HTTPError as e:
         # OSRM répond 400 avec un JSON {"code": "NoRoute", ...} : on lit quand même le corps pour donner le vrai motif.
@@ -286,8 +338,10 @@ def _suivre_ligne(depart, arrivee, profil: str, pas_m: float):
             url = modele.format(profil=PROFILS[profil], coords=";".join(f"{lo:.6f},{la:.6f}" for la, lo in pts))
         except (KeyError, IndexError, ValueError):
             raise ErreurRoute(_i18n_t("engine/geo_routage.py:g:219:31"))
-        rep = _interroger(url)
+    rep = _appeler(url)
     if not isinstance(rep, dict) or rep.get("code") != "Ok" or not rep.get("routes"):
+        if not isinstance(rep, dict) or rep.get("code") not in ("Ok", "NoRoute", "NoSegment"):
+            _incomplet()                              # refus du service (quota, panne), pas une absence de route
         return None                                   # un point de passage inaccessible : l'appelant garde les autres tracés
     res = _avertir_modes(_construire(rep["routes"][0], rep, profil, la1, lo1, la2, lo2, direct), profil, distingue)
     coords = _sans_boucles(res["geometrie"])
@@ -299,8 +353,7 @@ def _suivre_ligne(depart, arrivee, profil: str, pas_m: float):
     vus = {(round(c[0], 5), round(c[1], 5)) for c in coords}
     et = [e for e in res["etapes"] if (round(e["lat"], 5), round(e["lon"], 5)) in vus and (e["type"] not in ("depart", "arrive"))]
     res["etapes"] = [e for e in res["etapes"] if e["type"] == "depart"][:1] + et + [e for e in res["etapes"] if e["type"] == "arrive"][-1:]
-    with _verrou:
-        _cache[cle] = (time.time(), res)
+    _stocker(cle, res)                                # une seule requête, réussie : ce tracé-là est complet
     return res
 
 
@@ -310,13 +363,28 @@ def _tracer_fidele(depart, arrivee, profil: str) -> list:
     pas = max(LIMITES["pas_fil_m"], direct / LIMITES["points_fil"])
     res = _suivre_ligne(depart, arrivee, profil, pas)
     if res and ecart_ligne(res["geometrie"], depart, arrivee)[1] > LIMITES["ecart_repasse_m"] and pas / 2 >= 40:
-        fin = _suivre_ligne(depart, arrivee, profil, max(40.0, pas / 2))
+        try:
+            fin = _suivre_ligne(depart, arrivee, profil, max(40.0, pas / 2))
+        except ErreurRoute:
+            fin = None
         if fin and ecart_ligne(fin["geometrie"], depart, arrivee)[0] < ecart_ligne(res["geometrie"], depart, arrivee)[0]:
             res = fin
     return [res] if res else []
 
 
 def itineraire(depart, arrivee, profil: str = "voiture") -> dict:
+    """Itinéraire par les routes : `budget_s` secondes de calcul, plus `attente_s` au plus dans la file."""
+    jeton = _budget.set({"fin": time.monotonic() + LIMITES["budget_s"], "attente": LIMITES["attente_s"], "tronque": False})
+    try:
+        res = _itineraire(depart, arrivee, profil)
+        if _budget.get()["tronque"]:
+            res = dict(res, ecourte=True, avertissements=list(res.get("avertissements") or []) + [_i18n_t("engine/geo_routage.py:ecourte")])
+        return res
+    finally:
+        _budget.reset(jeton)
+
+
+def _itineraire(depart, arrivee, profil: str) -> dict:
     """Itinéraire par les routes. Mode « raccourcis » : voiture, ruelles, marche ; on garde le tracé qui s'éloigne le moins de la ligne à vol d'oiseau
     (le calcul voiture seul préfère les grands axes et peut doubler la distance ; les ruelles sont plus courtes). Les autres modes : un seul réseau."""
     if profil == BATEAU:
@@ -331,12 +399,13 @@ def itineraire(depart, arrivee, profil: str = "voiture") -> dict:
     if cle and cle in _cache and time.time() - _cache[cle][0] < LIMITES["duree_cache_s"]:
         return _cache[cle][1]
     candidats, erreurs = [], []
-    for reseau in RESEAUX_MIXTES[profil]:   # raccourcis : voiture + ruelles + marche ; moto : voiture + ruelles
+    for reseau in RESEAUX_MIXTES[profil]:       # 1) la route de chaque réseau : indispensable
         try:
             candidats.extend((reseau, r) for r in _variantes(depart, arrivee, reseau))
         except ErreurRoute as e:
             erreurs.append(e)
-        try:                                 # + tracé qui colle à la ligne à vol d'oiseau (points de passage sur la ligne rouge)
+    for reseau in RESEAUX_MIXTES[profil]:       # 2) affinage (tracés collés à la ligne rouge), tant qu'il reste du temps
+        try:
             candidats.extend((reseau, r) for r in _tracer_fidele(depart, arrivee, reseau))
         except ErreurRoute:
             pass
@@ -353,8 +422,7 @@ def itineraire(depart, arrivee, profil: str = "voiture") -> dict:
     if res.get("detour") and res["detour"] > 2.0:
         res["avertissements"] = list(res.get("avertissements") or []) + [tf("engine/geo_routage.py:g:287:74", v1=res['detour'])]
     if cle:
-        with _verrou:
-            _cache[cle] = (time.time(), res)
+        _garder(cle, res)
     return res
 
 
@@ -367,7 +435,10 @@ def _tracer_couloir(depart, arrivee, reseau: str) -> list:
     while True:
         if round(pas) not in deja:
             deja.add(round(pas))
-            res = _suivre_ligne(depart, arrivee, reseau, pas)
+            try:
+                res = _suivre_ligne(depart, arrivee, reseau, pas)
+            except ErreurRoute:
+                break
             if res:
                 sortie.append(res)
         if pas <= plancher:
@@ -394,11 +465,12 @@ def _couloir(depart, arrivee) -> dict:
             return trouve[1]
     direct = geo_outils.inverse(la1, lo1, la2, lo2)["distance_m"]
     candidats, erreurs = [], []
-    for reseau in RESEAUX_COULOIR:
+    for reseau in RESEAUX_COULOIR:       # 1) la route de chaque réseau : indispensable
         try:
             candidats.extend((reseau, r) for r in _variantes(depart, arrivee, reseau))
         except ErreurRoute as e:
             erreurs.append(e)
+    for reseau in RESEAUX_COULOIR:       # 2) affinage (tracés collés à la ligne rouge), tant qu'il reste du temps
         try:
             candidats.extend((reseau, r) for r in _tracer_couloir(depart, arrivee, reseau))
         except ErreurRoute:
@@ -429,10 +501,7 @@ def _couloir(depart, arrivee) -> dict:
         res["avertissements"].append(_i18n_tf("rg2.geo_routage.4", v1=largeur, v2=ecart_choisi[1], v3=res['virages']))
     elif direct > 1 and res["distance_m"] > direct * 1.5:
         res["avertissements"].append(tf("engine/geo_routage.py:g:354:38", v1=res['distance_m'] / direct, v2=largeur))
-    with _verrou:
-        if len(_cache) >= LIMITES["cache"]:
-            _cache.pop(next(iter(_cache)))
-        _cache[cle] = (time.time(), res)
+    _garder(cle, res)
     return res
 
 
@@ -505,13 +574,14 @@ def _itineraire_simple(depart, arrivee, profil: str = "voiture", toutes: bool = 
             url = modele.format(profil=PROFILS[profil], coords=f"{lo1:.6f},{la1:.6f};{lo2:.6f},{la2:.6f}")
         except (KeyError, IndexError, ValueError):
             raise ErreurRoute(_i18n_t("engine/geo_routage.py:g:431:31"))
-        rep = _interroger(url)
+    rep = _appeler(url)
     code = rep.get("code") if isinstance(rep, dict) else None
     if code == "NoRoute":
         raise ErreurRoute(tf("engine/geo_routage.py:g:435:27", v1=LIBELLES[profil]))
     if code == "NoSegment":
         raise ErreurRoute(_i18n_t("engine/geo_routage.py:g:437:27"))
     if code != "Ok" or not rep.get("routes"):
+        _incomplet()
         raise ErreurRoute(_i18n_t("engine/geo_routage.py:g:439:27"))
     sorties = []
     for r in (rep["routes"] if toutes else rep["routes"][:1]):

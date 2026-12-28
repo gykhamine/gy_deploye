@@ -16,6 +16,7 @@
 <div id="sidebar">
   <div id="marque"><img class="logo-gy" src="{% static 'engine/img/logo_agent_gy.png' %}" alt="{% t 'engine/templates/engine/geolocalisation.html:17:96' %}"> {% t "engine/templates/engine/geolocalisation.html:17:107" %}</div>
 
+    <div class="geo-bloc"><a class="geo-btn" href="{% url 'engine:vue_meteo' table.id %}">Analyse météo</a></div>
     <div class="geo-section">{% t "engine/templates/engine/geolocalisation.html:cartes:section_carte" %}</div>
   <div class="geo-bloc">
     <button class="geo-btn principal" id="btn-analyser">{% t "engine/templates/engine/geolocalisation.html:67:57" %}</button>

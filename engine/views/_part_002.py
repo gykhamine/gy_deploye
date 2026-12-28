@@ -586,6 +586,12 @@ def api_qrcode_rechercher(request, table_id):
 
     ligne = enr.to_dict() | {"_id": enr.id}
     ligne = _resoudre_labels_relation(table, [ligne])[0]
+    # Correspondance trouvée : lance la tâche choisie (page Tableau de bord, « Tâche lancée par alerte » > QR code). Ne bloque ni
+    # n'interrompt la recherche. La ligne est copiée AVANT le masquage propre à la personne qui scanne : la tâche la reçoit entière.
+    from ..signaux_taches import signaler
+    signaler(entreprise.id, "qrcode", "correspondance",
+             {"table_id": table.id, "enregistrement_id": enr.id, "matricule": enr.matricule, "correspondance": dict(ligne)},
+             table_id=table.id)
     if membre and membre.role == "lecteur":
         from ..grille import nettoyer_pour_client
         nettoyer_pour_client([ligne])

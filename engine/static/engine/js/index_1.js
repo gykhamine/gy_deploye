@@ -2103,6 +2103,8 @@ async function afficherTable(slug, page){
   if(btnExportCsv) btnExportCsv.onclick = (ev) => _exporter("csv", ev.currentTarget);
   document.getElementById("btn-export-json").onclick = (ev) => _exporter("json", ev.currentTarget);
 
+  // La fenêtre « Tâche lancée par alerte » propose alors aussi le réglage propre à la table ouverte.
+  document.querySelector('script[src*="alertes_taches"]')?.setAttribute("data-table-id", table.id);
   const btnScannerQr = document.getElementById("btn-scanner-qr");
   if(btnScannerQr) btnScannerQr.onclick = async () => {
     let fichier;

@@ -21,6 +21,8 @@ CATALOGUE = {
         "positions_distinctes", "suite_incoherente", "source_ignoree", "date_manquante", "axe_par_lignes")},
     "vision": {"par_table": True, "types": ("vision_info", "vision_alerte", "vision_critique")},
     "tables": {"par_table": True, "types": ("seuil_lignes_alerte", "seuil_lignes_plafond")},
+    # Recherche par QR code (cartes, produits) : une correspondance trouvée en base (api_qrcode_rechercher).
+    "qrcode": {"par_table": True, "types": ("correspondance",)},
     "agenda": {"par_table": False, "types": ("agenda_retard",)},
     # Finances : chaque mouvement du journal du wallet (voir finances_signaux.py). sortie_especes existait déjà, il garde son nom.
     "finances": {"par_table": False, "types": (
